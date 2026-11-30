@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { MapPin, ArrowRight, Coffee, Clock, Wifi, Sparkles, AlertCircle, ShoppingBag } from 'lucide-react';
+import { MapPin, ArrowRight, Coffee, Clock, Wifi, Sparkles, AlertCircle, ShoppingBag, LayoutGrid, List } from 'lucide-react';
 import { useCart } from './context/CartContext';
 import { StoreFAQModal } from './components/StoreFAQModal';
 import { ServiceCallButton } from './components/ServiceCallButton';
@@ -35,6 +35,7 @@ function OrderWelcomeContent() {
   const [activeOrderItemCount, setActiveOrderItemCount] = useState<number>(0);
   const [showFaqModal, setShowFaqModal] = useState(false);
   const [faqCategory, setFaqCategory] = useState('Tất cả');
+  const [tableViewMode, setTableViewMode] = useState<'grid' | 'list'>('grid');
 
   const handleSelectTable = (selectedId: string, selectedName: string) => {
     setTableId(selectedId);
@@ -53,8 +54,13 @@ function OrderWelcomeContent() {
       ''
     ).trim();
 
-    // Gọi API validate table (hỗ trợ cả tìm bàn thông minh và lấy danh sách bàn)
-    fetch(`/api/customer-order/validate-table?table=${encodeURIComponent(tableParam)}`)
+    // Gọi API validate table (hỗ trợ cả tìm bàn thông minh và lấy danh sách bàn, có timeout 4.5s chống treo trên điện thoại)
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 4500);
+
+    fetch(`/api/customer-order/validate-table?table=${encodeURIComponent(tableParam)}`, {
+      signal: controller.signal,
+    })
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data.availableTables)) {
@@ -100,7 +106,10 @@ function OrderWelcomeContent() {
         setIsValidTable(false);
         setTableError('Không thể xác thực bàn lúc này. Vui lòng chọn bàn từ danh sách hoặc gọi nhân viên.');
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        window.clearTimeout(timeoutId);
+        setIsLoading(false);
+      });
   }, [searchParams, setTableInfo]);
 
   const handleStartOrder = () => {
@@ -154,27 +163,68 @@ function OrderWelcomeContent() {
             <span>Tôi đặt mang về (Takeaway)</span>
           </button>
 
-          {/* Danh sách các bàn đang mở */}
+          {/* Danh sách các bàn đang mở (Có nút chuyển đổi Grid ⇄ List) */}
           {availableTables.length > 0 && (
             <div className="text-left">
               <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
-                <span>Chọn số bàn tại quán:</span>
-                <span className="text-orange-600 font-semibold">{availableTables.filter(t => t.tableId !== 'Khách mua về').length} bàn</span>
+                <span>Chọn số bàn tại quán ({availableTables.filter(t => t.tableId !== 'Khách mua về').length} bàn):</span>
+                <div className="inline-flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setTableViewMode('grid')}
+                    className={`p-1 rounded-md transition-colors cursor-pointer ${
+                      tableViewMode === 'grid' ? 'bg-white text-orange-600 shadow-2xs' : 'text-slate-500'
+                    }`}
+                    title="Dạng lưới"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTableViewMode('list')}
+                    className={`p-1 rounded-md transition-colors cursor-pointer ${
+                      tableViewMode === 'list' ? 'bg-white text-orange-600 shadow-2xs' : 'text-slate-500'
+                    }`}
+                    title="Dạng danh sách"
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
-                {availableTables
-                  .filter(t => t.tableId !== 'Khách mua về')
-                  .map(t => (
-                    <button
-                      key={t.tableId}
-                      onClick={() => handleSelectTable(t.tableId, t.tableName)}
-                      className="p-3 rounded-xl border border-slate-200 hover:border-orange-500 hover:bg-orange-50/50 text-slate-800 hover:text-orange-700 font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer shadow-2xs"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-orange-600" />
-                      <span className="truncate w-full text-center">{t.tableName}</span>
-                    </button>
-                  ))}
-              </div>
+              {tableViewMode === 'grid' ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+                  {availableTables
+                    .filter(t => t.tableId !== 'Khách mua về')
+                    .map(t => (
+                      <button
+                        key={t.tableId}
+                        onClick={() => handleSelectTable(t.tableId, t.tableName)}
+                        className="p-3 rounded-xl border border-slate-200 hover:border-orange-500 hover:bg-orange-50/50 text-slate-800 hover:text-orange-700 font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer shadow-2xs"
+                      >
+                        <MapPin className="w-3.5 h-3.5 text-orange-600" />
+                        <span className="truncate w-full text-center">{t.tableName}</span>
+                      </button>
+                    ))}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto pr-1">
+                  {availableTables
+                    .filter(t => t.tableId !== 'Khách mua về')
+                    .map(t => (
+                      <button
+                        key={t.tableId}
+                        onClick={() => handleSelectTable(t.tableId, t.tableName)}
+                        className="px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-orange-500 hover:bg-orange-50/50 text-slate-800 hover:text-orange-700 font-bold text-xs flex items-center justify-between transition-all active:scale-[0.99] cursor-pointer shadow-2xs"
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <MapPin className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                          <span className="truncate">{t.tableName}</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
           )}
 

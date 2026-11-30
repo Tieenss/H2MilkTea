@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>08. Xác Thực Đa Kênh OTP, Phân Quyền RBAC & Khóa Phiên 1 Thiết Bị — H2MilkTea POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .dot-canvas {
+      background-color: #020617;
+      background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.14) 1px, transparent 0);
+      background-size: 22px 22px;
+    }
+    .svg-node { cursor: pointer; transition: opacity 0.22s ease, filter 0.22s ease, transform 0.2s ease; }
+    .svg-node:hover { filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.4)); }
+    .svg-edge { transition: opacity 0.22s ease, stroke-width 0.22s ease; }
+    .canvas-focusing .svg-node:not(.is-active) { opacity: 0.22; }
+    .canvas-focusing .svg-edge:not(.is-active) { opacity: 0.14; }
+    .svg-node.is-active > rect.node-box { stroke-width: 2.4; filter: drop-shadow(0 0 12px rgba(52, 211, 153, 0.45)); }
+    .svg-edge.is-active path.edge-line {
+      stroke-width: 2.6;
+      stroke-dasharray: 7 4;
+      animation: dashFlow 1s linear infinite;
+    }
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 22; }
+      to { stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- TOP COMMAND BAR -->
+  <header class="border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold shrink-0">
+        SƠ ĐỒ 08
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-white truncate">
+          Xác Thực Đa Kênh OTP, Phân Quyền RBAC &amp; Khóa Phiên 1 Thiết Bị
+        </h1>
+        <p class="text-[11px] text-slate-400 truncate">
+          Dual-Sync Login • Wizard Quên Mật Khẩu 3 Bước • Guard 3 Lớp &amp; Remote Kickout • Feature Flags 3 Tầng
+        </p>
+      </div>
+    </div>
+
+    <!-- INTERACTIVE CONTROLS -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Scenario Filter -->
+      <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[11px]" id="flowFilters">
+        <button data-flow="all" onclick="filterFlow('all')" class="flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition">Toàn bộ</button>
+        <button data-flow="login" onclick="filterFlow('login')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Login &amp; Fallback</button>
+        <button data-flow="otp" onclick="filterFlow('otp')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">OTP 3 Bước</button>
+        <button data-flow="session" onclick="filterFlow('session')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Khóa 1 Thiết Bị</button>
+        <button data-flow="rbac" onclick="filterFlow('rbac')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">RBAC 3 Tầng</button>
+      </div>
+
+      <!-- Walkthrough Play Controls -->
+      <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1">
+        <button onclick="prevStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước trước">←</button>
+        <button id="playBtn" onclick="togglePlay()" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">Mô phỏng</span>
+        </button>
+        <button onclick="nextStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước tiếp">→</button>
+        <span id="stepBadge" class="px-1.5 text-[11px] font-mono text-slate-400">0/8</span>
+      </div>
+
+      <!-- Zoom -->
+      <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs font-mono">
+        <button onclick="setZoom(-0.12)" class="px-2 py-0.5 hover:bg-slate-800 rounded text-slate-300">-</button>
+        <button onclick="resetZoom()" id="zoomLabel" class="px-2 py-0.5 hover:bg-slate-800 rounded text-emerald-400">100%</button>
+        <button onclick="setZoom(0.12)" class="px-2 py-0.5 hover:bg-slate-800 rounded text-slate-300">+</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LIVE STEP NARRATION BANNER -->
+  <div id="walkBanner" class="hidden border-b border-emerald-500/30 bg-emerald-950/40 px-4 py-2 flex items-center justify-between gap-3 text-xs">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+      <span id="walkStepTitle" class="font-bold text-emerald-300 shrink-0"></span>
+      <span id="walkStepDesc" class="text-slate-200 truncate"></span>
+    </div>
+    <button onclick="stopWalkthrough()" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0">Đóng mô phỏng</button>
+  </div>
+
+  <!-- MAIN SPLIT WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+    <!-- LEFT: INTERACTIVE SVG CANVAS -->
+    <div class="flex-1 flex flex-col min-w-0 p-3 sm:p-4 gap-4 overflow-auto">
+      <div class="dot-canvas rounded-2xl border border-slate-800 shadow-2xl overflow-auto relative flex-1 min-h-[540px]">
+        <div id="svgStage" class="origin-top-left transition-transform duration-200 p-2 min-w-[1120px]">
+          <svg id="archSvg" viewBox="0 0 1200 680" class="w-full h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+              </marker>
+              <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee" />
+              </marker>
+              <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+              </marker>
+              <marker id="arr-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185" />
+              </marker>
+              <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" />
+              </marker>
+              <marker id="arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb923c" />
+              </marker>
+            </defs>
+
+            <!-- ZONE 1: DUAL-SYNC LOGIN & FALLBACK -->
+            <g data-zone="login">
+              <rect x="18" y="18" width="364" height="296" rx="14" fill="rgba(15, 23, 42, 0.55)" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+              <rect x="30" y="10" width="265" height="20" rx="6" fill="#0f172a" stroke="#0891b2" stroke-width="1" />
+              <text x="42" y="23.5" fill="#22d3ee" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">1. DUAL-SYNC LOGIN &amp; ROOT SAFETY NET</text>
+            </g>
+
+            <!-- ZONE 2: 3-STEP FORGOT PASSWORD & MULTI-CHANNEL OTP -->
+            <g data-zone="otp">
+              <rect x="400" y="18" width="782" height="296" rx="14" fill="rgba(15, 23, 42, 0.55)" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+              <rect x="414" y="10" width="320" height="20" rx="6" fill="#0f172a" stroke="#d97706" stroke-width="1" />
+              <text x="426" y="23.5" fill="#fbbf24" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">2. WIZARD QUÊN MẬT KHẨU 3 BƯỚC &amp; OTP ĐA KÊNH</text>
+            </g>
+
+            <!-- ZONE 3: 3-LAYER SINGLE ACTIVE SESSION GUARD -->
+            <g data-zone="session">
+              <rect x="18" y="334" width="606" height="328" rx="14" fill="rgba(15, 23, 42, 0.55)" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+              <rect x="30" y="326" width="335" height="20" rx="6" fill="#0f172a" stroke="#e11d48" stroke-width="1" />
+              <text x="42" y="339.5" fill="#fb7185" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">3. KHÓA PHIÊN 1 THIẾT BỊ (3 LỚP) &amp; REMOTE KICKOUT</text>
+            </g>
+
+            <!-- ZONE 4: 3-TIER FEATURE FLAG RBAC -->
+            <g data-zone="rbac">
+              <rect x="642" y="334" width="540" height="328" rx="14" fill="rgba(15, 23, 42, 0.55)" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+              <rect x="656" y="326" width="295" height="20" rx="6" fill="#0f172a" stroke="#059669" stroke-width="1" />
+              <text x="668" y="339.5" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">4. FEATURE FLAG RBAC 3 TẦNG (10 CỜ)</text>
+            </g>
+
+            <!-- ==================== EDGES ==================== -->
+            <g class="svg-edge" data-edge="login-sb" data-from="n_login_ui" data-to="n_sb_auth" data-flow="login">
+              <path class="edge-line" d="M 192 86 L 214 86" fill="none" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arr-cyan)" />
+            </g>
+            <g class="svg-edge" data-edge="sb-dsnv" data-from="n_sb_auth" data-to="n_dsnv" data-flow="login">
+              <path class="edge-line" d="M 250 116 L 250 132 L 116 132 L 116 152" fill="none" stroke="#34d399" stroke-width="1.6" marker-end="url(#arr-emerald)" />
+              <rect x="135" y="123" width="96" height="16" rx="4" fill="#0f172a" stroke="#334155" stroke-width="0.8" />
+              <text x="183" y="134" fill="#34d399" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">Tra cứu DSNV</text>
+            </g>
+            <g class="svg-edge" data-edge="sb-fallback" data-from="n_sb_auth" data-to="n_root_fallback" data-flow="login">
+              <path class="edge-line" d="M 294 116 L 294 152" fill="none" stroke="#fb7185" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-rose)" />
+              <rect x="299" y="125" width="76" height="16" rx="4" fill="#0f172a" stroke="#be123c" stroke-width="0.8" />
+              <text x="337" y="136" fill="#fb7185" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">DB trống/lỗi</text>
+            </g>
+            <g class="svg-edge" data-edge="dsnv-cookies" data-from="n_dsnv" data-to="n_cookies" data-flow="login">
+              <path class="edge-line" d="M 116 216 L 116 238" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)" />
+            </g>
+            <g class="svg-edge" data-edge="fallback-cookies" data-from="n_root_fallback" data-to="n_cookies" data-flow="login">
+              <path class="edge-line" d="M 294 216 L 294 238" fill="none" stroke="#fb7185" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-rose)" />
+            </g>
+            <g class="svg-edge" data-edge="cookies-session" data-from="n_cookies" data-to="n_sess_api" data-flow="login session">
+              <path class="edge-line" d="M 126 296 L 126 372" fill="none" stroke="#fb923c" stroke-width="2" marker-end="url(#arr-orange)" />
+              <rect x="52" y="310" width="146" height="16" rx="4" fill="#0f172a" stroke="#ea580c" stroke-width="0.8" />
+              <text x="125" y="321" fill="#fdba74" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">POST /api/auth/session</text>
+            </g>
+
+            <!-- OTP edges -->
+            <g class="svg-edge" data-edge="otp1-email" data-from="n_otp_step1" data-to="n_otp_email" data-flow="otp">
+              <path class="edge-line" d="M 592 78 L 626 78" fill="none" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)" />
+            </g>
+            <g class="svg-edge" data-edge="otp1-sms" data-from="n_otp_step1" data-to="n_otp_sms" data-flow="otp">
+              <path class="edge-line" d="M 592 102 L 610 102 L 610 144 L 626 144" fill="none" stroke="#fb923c" stroke-width="1.8" marker-end="url(#arr-orange)" />
+            </g>
+            <g class="svg-edge" data-edge="sms-email-fwd" data-from="n_otp_sms" data-to="n_otp_email" data-flow="otp">
+              <path class="edge-line" d="M 745 118 L 745 106" fill="none" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arr-emerald)" />
+            </g>
+            <g class="svg-edge" data-edge="otp1-store" data-from="n_otp_email" data-to="n_otp_store" data-flow="otp">
+              <path class="edge-line" d="M 862 84 L 902 84" fill="none" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arr-violet)" />
+            </g>
+            <g class="svg-edge" data-edge="otp1-otp2" data-from="n_otp_step1" data-to="n_otp_step2" data-flow="otp">
+              <path class="edge-line" d="M 508 126 L 508 220" fill="none" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)" />
+              <rect x="444" y="166" width="128" height="16" rx="4" fill="#0f172a" stroke="#d97706" stroke-width="0.8" />
+              <text x="508" y="177" fill="#fcd34d" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">Nhập mã OTP / Link</text>
+            </g>
+            <g class="svg-edge" data-edge="otp2-store" data-from="n_otp_step2" data-to="n_otp_store" data-flow="otp">
+              <path class="edge-line" d="M 580 222 L 580 192 L 1030 192 L 1030 128" fill="none" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-violet)" />
+              <rect x="750" y="184" width="150" height="16" rx="4" fill="#0f172a" stroke="#7c3aed" stroke-width="0.8" />
+              <text x="825" y="195" fill="#c4b5fd" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">Đối chiếu app_settings OTP</text>
+            </g>
+            <g class="svg-edge" data-edge="otp2-otp3" data-from="n_otp_step2" data-to="n_otp_step3" data-flow="otp">
+              <path class="edge-line" d="M 646 254 L 680 254" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)" />
+            </g>
+            <g class="svg-edge" data-edge="otp3-sync" data-from="n_otp_step3" data-to="n_pass_sync" data-flow="otp">
+              <path class="edge-line" d="M 906 254 L 940 254" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)" />
+            </g>
+
+            <!-- Session Guard edges -->
+            <g class="svg-edge" data-edge="sess-meta" data-from="n_sess_api" data-to="n_sess_meta" data-flow="session">
+              <path class="edge-line" d="M 216 408 L 240 408" fill="none" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arr-violet)" />
+            </g>
+            <g class="svg-edge" data-edge="admin-kick" data-from="n_admin_kick" data-to="n_sess_api" data-flow="session">
+              <path class="edge-line" d="M 522 374 L 522 355 L 170 355 L 170 370" fill="none" stroke="#fb7185" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-rose)" />
+              <rect x="288" y="347" width="136" height="15" rx="4" fill="#0f172a" stroke="#e11d48" stroke-width="0.8" />
+              <text x="356" y="357.5" fill="#fda4af" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">DELETE /api/auth/session</text>
+            </g>
+            <g class="svg-edge" data-edge="sess-rt" data-from="n_sess_api" data-to="n_guard_rt" data-flow="session">
+              <path class="edge-line" d="M 126 444 L 126 472" fill="none" stroke="#fb923c" stroke-width="1.8" marker-end="url(#arr-orange)" />
+            </g>
+            <g class="svg-edge" data-edge="sess-poll" data-from="n_sess_meta" data-to="n_guard_poll" data-flow="session">
+              <path class="edge-line" d="M 332 444 L 332 472" fill="none" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arr-amber)" />
+            </g>
+            <g class="svg-edge" data-edge="vis-poll" data-from="n_guard_vis" data-to="n_guard_poll" data-flow="session">
+              <path class="edge-line" d="M 444 508 L 424 508" fill="none" stroke="#22d3ee" stroke-width="1.6" marker-end="url(#arr-cyan)" />
+            </g>
+            <g class="svg-edge" data-edge="rt-kick" data-from="n_guard_rt" data-to="n_kick_action" data-flow="session">
+              <path class="edge-line" d="M 126 542 L 126 566" fill="none" stroke="#fb7185" stroke-width="1.8" marker-end="url(#arr-rose)" />
+            </g>
+            <g class="svg-edge" data-edge="poll-kick" data-from="n_guard_poll" data-to="n_kick_action" data-flow="session">
+              <path class="edge-line" d="M 332 542 L 332 566" fill="none" stroke="#fb7185" stroke-width="1.8" marker-end="url(#arr-rose)" />
+            </g>
+            <g class="svg-edge" data-edge="vis-kick" data-from="n_guard_vis" data-to="n_kick_action" data-flow="session">
+              <path class="edge-line" d="M 522 542 L 522 566" fill="none" stroke="#fb7185" stroke-width="1.6" marker-end="url(#arr-rose)" />
+            </g>
+
+            <!-- RBAC edges & cross-zone link -->
+            <g class="svg-edge" data-edge="rbac-admin-store" data-from="n_rbac_admin" data-to="n_rbac_store" data-flow="rbac">
+              <path class="edge-line" d="M 924 408 L 904 408" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)" />
+            </g>
+            <g class="svg-edge" data-edge="rbac-store-sess" data-from="n_rbac_store" data-to="n_sess_api" data-flow="rbac session">
+              <path class="edge-line" d="M 664 396 L 632 396 L 632 324 L 200 324 L 200 370" fill="none" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-rose)" />
+              <rect x="440" y="316" width="184" height="15" rx="4" fill="#0f172a" stroke="#e11d48" stroke-width="0.8" />
+              <text x="532" y="326.5" fill="#fda4af" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">enforce_single_device_session</text>
+            </g>
+            <g class="svg-edge" data-edge="rbac-t1" data-from="n_rbac_store" data-to="n_rbac_t1" data-flow="rbac">
+              <path class="edge-line" d="M 742 442 L 742 468" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)" />
+            </g>
+            <g class="svg-edge" data-edge="rbac-t1-t2" data-from="n_rbac_t1" data-to="n_rbac_t2" data-flow="rbac">
+              <path class="edge-line" d="M 820 505 L 832 505" fill="none" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)" />
+            </g>
+            <g class="svg-edge" data-edge="rbac-t2-t3" data-from="n_rbac_t2" data-to="n_rbac_t3" data-flow="rbac">
+              <path class="edge-line" d="M 990 505 L 1002 505" fill="none" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arr-cyan)" />
+            </g>
+            <g class="svg-edge" data-edge="rbac-t1-eval" data-from="n_rbac_t1" data-to="n_rbac_eval" data-flow="rbac">
+              <path class="edge-line" d="M 742 540 L 742 566" fill="none" stroke="#fb7185" stroke-width="1.6" marker-end="url(#arr-rose)" />
+            </g>
+            <g class="svg-edge" data-edge="rbac-t2-eval" data-from="n_rbac_t2" data-to="n_rbac_eval" data-flow="rbac">
+              <path class="edge-line" d="M 912 540 L 912 566" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-emerald)" />
+            </g>
+            <g class="svg-edge" data-edge="rbac-t3-eval" data-from="n_rbac_t3" data-to="n_rbac_eval" data-flow="rbac">
+              <path class="edge-line" d="M 1082 540 L 1082 566" fill="none" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arr-cyan)" />
+            </g>
+
+            <!-- ==================== NODES ==================== -->
+            <!-- Zone 1 Nodes -->
+            <g class="svg-node" id="n_login_ui" data-node="n_login_ui" data-flow="login" onclick="selectNode('n_login_ui')">
+              <rect class="node-box" x="40" y="54" width="152" height="62" rx="9" fill="rgba(6, 182, 212, 0.14)" stroke="#22d3ee" stroke-width="1.5" />
+              <text x="116" y="76" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Màn Hình Đăng Nhập</text>
+              <text x="116" y="92" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">authUtils.login()</text>
+              <text x="116" y="106" fill="#22d3ee" font-size="8" font-weight="600" text-anchor="middle">Auto @h2.com mapping</text>
+            </g>
+
+            <g class="svg-node" id="n_sb_auth" data-node="n_sb_auth" data-flow="login" onclick="selectNode('n_sb_auth')">
+              <rect class="node-box" x="216" y="54" width="150" height="62" rx="9" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" />
+              <text x="291" y="76" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Supabase Auth</text>
+              <text x="291" y="92" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">signInWithPassword()</text>
+              <text x="291" y="106" fill="#34d399" font-size="8" font-weight="600" text-anchor="middle">JWT Session Token</text>
+            </g>
+
+            <g class="svg-node" id="n_dsnv" data-node="n_dsnv" data-flow="login" onclick="selectNode('n_dsnv')">
+              <rect class="node-box" x="40" y="154" width="152" height="62" rx="9" fill="rgba(139, 92, 246, 0.16)" stroke="#a78bfa" stroke-width="1.5" />
+              <text x="116" y="176" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Hồ Sơ Nhân Sự DSNV</text>
+              <text x="116" y="192" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">Supabase → /api/db → JSON</text>
+              <text x="116" y="206" fill="#a78bfa" font-size="8" font-weight="600" text-anchor="middle">Vai trò &amp; Quyền View</text>
+            </g>
+
+            <g class="svg-node" id="n_root_fallback" data-node="n_root_fallback" data-flow="login" onclick="selectNode('n_root_fallback')">
+              <rect class="node-box" x="216" y="154" width="150" height="62" rx="9" fill="rgba(244, 63, 94, 0.15)" stroke="#fb7185" stroke-width="1.5" />
+              <text x="291" y="176" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Root Admin Fallback</text>
+              <text x="291" y="192" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">h2_root_admin_fallback</text>
+              <text x="291" y="206" fill="#fb7185" font-size="8" font-weight="600" text-anchor="middle">Phao cứu sinh khi xóa DB</text>
+            </g>
+
+            <g class="svg-node" id="n_cookies" data-node="n_cookies" data-flow="login session" onclick="selectNode('n_cookies')">
+              <rect class="node-box" x="40" y="240" width="326" height="56" rx="9" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" />
+              <text x="203" y="262" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Cấp Cookie &amp; Khởi Tạo Mã Phiên Thiết Bị</text>
+              <text x="203" y="278" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">cookies: authToken + staffUser | localStorage: h2_session_id</text>
+            </g>
+
+            <!-- Zone 2 Nodes -->
+            <g class="svg-node" id="n_otp_step1" data-node="n_otp_step1" data-flow="otp" onclick="selectNode('n_otp_step1')">
+              <rect class="node-box" x="422" y="54" width="170" height="72" rx="9" fill="rgba(245, 158, 11, 0.14)" stroke="#fbbf24" stroke-width="1.5" />
+              <text x="507" y="76" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Bước 1: Gửi Mã OTP</text>
+              <text x="507" y="92" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">action: "send_otp"</text>
+              <text x="507" y="108" fill="#fbbf24" font-size="8" font-weight="600" text-anchor="middle">OTP 6 số • TTL 5 phút</text>
+            </g>
+
+            <g class="svg-node" id="n_otp_email" data-node="n_otp_email" data-flow="otp" onclick="selectNode('n_otp_email')">
+              <rect class="node-box" x="628" y="46" width="234" height="58" rx="9" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" />
+              <text x="745" y="66" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Cổng Email OTP (3 Lớp Fallback)</text>
+              <text x="745" y="82" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">Gmail SMTP → Resend → Supabase Auth</text>
+              <text x="745" y="95" fill="#34d399" font-size="8" font-weight="600" text-anchor="middle">HTML Template + signInWithOtp</text>
+            </g>
+
+            <g class="svg-node" id="n_otp_sms" data-node="n_otp_sms" data-flow="otp" onclick="selectNode('n_otp_sms')">
+              <rect class="node-box" x="628" y="120" width="234" height="58" rx="9" fill="rgba(249, 115, 22, 0.14)" stroke="#fb923c" stroke-width="1.5" />
+              <text x="745" y="140" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Cổng SMS &amp; Auto Email Forward</text>
+              <text x="745" y="156" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">SpeedSMS → Twilio → SMS Webhook</text>
+              <text x="745" y="169" fill="#fb923c" font-size="8" font-weight="600" text-anchor="middle">+ Chuyển tiếp tự động về Gmail DSNV</text>
+            </g>
+
+            <g class="svg-node" id="n_otp_store" data-node="n_otp_store" data-flow="otp" onclick="selectNode('n_otp_store')">
+              <rect class="node-box" x="904" y="54" width="256" height="72" rx="9" fill="rgba(139, 92, 246, 0.16)" stroke="#a78bfa" stroke-width="1.5" />
+              <text x="1032" y="76" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Lưu Trữ OTP Serverless</text>
+              <text x="1032" y="92" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">app_settings: auth_password_reset_otps</text>
+              <text x="1032" y="108" fill="#a78bfa" font-size="8" font-weight="600" text-anchor="middle">+ memoryOtpStore (chống cold-start)</text>
+            </g>
+
+            <g class="svg-node" id="n_otp_step2" data-node="n_otp_step2" data-flow="otp" onclick="selectNode('n_otp_step2')">
+              <rect class="node-box" x="422" y="222" width="224" height="68" rx="9" fill="rgba(245, 158, 11, 0.14)" stroke="#fbbf24" stroke-width="1.5" />
+              <text x="534" y="244" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Bước 2: Xác Thực Mã OTP</text>
+              <text x="534" y="260" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">action: "verify_otp"</text>
+              <text x="534" y="274" fill="#fbbf24" font-size="8" font-weight="600" text-anchor="middle">Khớp 6 số / token_hash / PKCE</text>
+            </g>
+
+            <g class="svg-node" id="n_otp_step3" data-node="n_otp_step3" data-flow="otp" onclick="selectNode('n_otp_step3')">
+              <rect class="node-box" x="682" y="222" width="224" height="68" rx="9" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" />
+              <text x="794" y="244" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Bước 3: Đặt Lại Mật Khẩu</text>
+              <text x="794" y="260" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">action: "reset_password"</text>
+              <text x="794" y="274" fill="#34d399" font-size="8" font-weight="600" text-anchor="middle">Cập nhật DSNV &amp; Hủy OTP đã dùng</text>
+            </g>
+
+            <g class="svg-node" id="n_pass_sync" data-node="n_pass_sync" data-flow="otp" onclick="selectNode('n_pass_sync')">
+              <rect class="node-box" x="942" y="222" width="218" height="68" rx="9" fill="rgba(6, 182, 212, 0.14)" stroke="#22d3ee" stroke-width="1.5" />
+              <text x="1051" y="244" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Đồng Bộ Kép Supabase Auth</text>
+              <text x="1051" y="260" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">syncPasswordToSupabaseAuth()</text>
+              <text x="1051" y="274" fill="#22d3ee" font-size="8" font-weight="600" text-anchor="middle">Login mật khẩu mới tức thì</text>
+            </g>
+
+            <!-- Zone 3 Nodes -->
+            <g class="svg-node" id="n_sess_api" data-node="n_sess_api" data-flow="session" onclick="selectNode('n_sess_api')">
+              <rect class="node-box" x="40" y="374" width="176" height="70" rx="9" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" />
+              <text x="128" y="396" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Session Control API</text>
+              <text x="128" y="412" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">/api/auth/session</text>
+              <text x="128" y="428" fill="#34d399" font-size="8" font-weight="600" text-anchor="middle">POST / GET / DELETE</text>
+            </g>
+
+            <g class="svg-node" id="n_sess_meta" data-node="n_sess_meta" data-flow="session" onclick="selectNode('n_sess_meta')">
+              <rect class="node-box" x="242" y="374" width="180" height="70" rx="9" fill="rgba(139, 92, 246, 0.16)" stroke="#a78bfa" stroke-width="1.5" />
+              <text x="332" y="396" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Auth User Metadata</text>
+              <text x="332" y="412" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">active_session_id + history(25)</text>
+              <text x="332" y="428" fill="#a78bfa" font-size="8" font-weight="600" text-anchor="middle">Device UA + IP + Trạng thái</text>
+            </g>
+
+            <g class="svg-node" id="n_admin_kick" data-node="n_admin_kick" data-flow="session" onclick="selectNode('n_admin_kick')">
+              <rect class="node-box" x="446" y="374" width="156" height="70" rx="9" fill="rgba(244, 63, 94, 0.15)" stroke="#fb7185" stroke-width="1.5" />
+              <text x="524" y="396" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Admin Remote Kick</text>
+              <text x="524" y="412" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">SessionManagerModal</text>
+              <text x="524" y="428" fill="#fb7185" font-size="8" font-weight="600" text-anchor="middle">revoked_by_admin</text>
+            </g>
+
+            <g class="svg-node" id="n_guard_rt" data-node="n_guard_rt" data-flow="session" onclick="selectNode('n_guard_rt')">
+              <rect class="node-box" x="40" y="474" width="176" height="68" rx="9" fill="rgba(249, 115, 22, 0.14)" stroke="#fb923c" stroke-width="1.5" />
+              <text x="128" y="496" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Lớp 1: Realtime Broadcast</text>
+              <text x="128" y="512" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">user-session:{userId}</text>
+              <text x="128" y="527" fill="#fb923c" font-size="8" font-weight="600" text-anchor="middle">event: session_revoked (&lt;1s)</text>
+            </g>
+
+            <g class="svg-node" id="n_guard_poll" data-node="n_guard_poll" data-flow="session" onclick="selectNode('n_guard_poll')">
+              <rect class="node-box" x="242" y="474" width="180" height="68" rx="9" fill="rgba(245, 158, 11, 0.14)" stroke="#fbbf24" stroke-width="1.5" />
+              <text x="332" y="496" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Lớp 2: Polling 20 Giây</text>
+              <text x="332" y="512" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">setInterval(..., 20000)</text>
+              <text x="332" y="527" fill="#fbbf24" font-size="8" font-weight="600" text-anchor="middle">Đối soát valid === false</text>
+            </g>
+
+            <g class="svg-node" id="n_guard_vis" data-node="n_guard_vis" data-flow="session" onclick="selectNode('n_guard_vis')">
+              <rect class="node-box" x="446" y="474" width="156" height="68" rx="9" fill="rgba(6, 182, 212, 0.14)" stroke="#22d3ee" stroke-width="1.5" />
+              <text x="524" y="496" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Lớp 3: Tab Visibility</text>
+              <text x="524" y="512" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">visibilitychange</text>
+              <text x="524" y="527" fill="#22d3ee" font-size="8" font-weight="600" text-anchor="middle">Kiểm tra khi quay lại tab</text>
+            </g>
+
+            <g class="svg-node" id="n_kick_action" data-node="n_kick_action" data-flow="session" onclick="selectNode('n_kick_action')">
+              <rect class="node-box" x="40" y="568" width="562" height="72" rx="9" fill="rgba(244, 63, 94, 0.15)" stroke="#fb7185" stroke-width="1.5" />
+              <text x="321" y="592" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">useSingleActiveSession() — Tự Động Đăng Xuất Thiết Bị Bị Thu Hồi</text>
+              <text x="321" y="610" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">authUtils.logout(skipRemoteSessionRevoke=true) → Cảnh báo lý do → window.location = "/?kicked=true"</text>
+              <text x="321" y="627" fill="#fda4af" font-size="8" font-weight="600" text-anchor="middle">Không ghi đè trạng thái revoked_by_new_login / revoked_by_admin trên server</text>
+            </g>
+
+            <!-- Zone 4 Nodes -->
+            <g class="svg-node" id="n_rbac_store" data-node="n_rbac_store" data-flow="rbac" onclick="selectNode('n_rbac_store')">
+              <rect class="node-box" x="664" y="374" width="238" height="68" rx="9" fill="rgba(139, 92, 246, 0.16)" stroke="#a78bfa" stroke-width="1.5" />
+              <text x="783" y="396" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Cloud Feature Config</text>
+              <text x="783" y="412" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">app_settings: system_features_config</text>
+              <text x="783" y="428" fill="#a78bfa" font-size="8" font-weight="600" text-anchor="middle">+ localStorage &amp; h2:feature-flags-updated</text>
+            </g>
+
+            <g class="svg-node" id="n_rbac_admin" data-node="n_rbac_admin" data-flow="rbac" onclick="selectNode('n_rbac_admin')">
+              <rect class="node-box" x="924" y="374" width="236" height="68" rx="9" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" />
+              <text x="1042" y="396" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle">Admin Feature Panel</text>
+              <text x="1042" y="412" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">/settings/features → POST /api/settings/features</text>
+              <text x="1042" y="428" fill="#34d399" font-size="8" font-weight="600" text-anchor="middle">Chỉ Admin (HTTP 403 nếu không phải Admin)</text>
+            </g>
+
+            <g class="svg-node" id="n_rbac_t1" data-node="n_rbac_t1" data-flow="rbac" onclick="selectNode('n_rbac_t1')">
+              <rect class="node-box" x="664" y="470" width="156" height="70" rx="9" fill="rgba(244, 63, 94, 0.15)" stroke="#fb7185" stroke-width="1.5" />
+              <text x="742" y="492" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Tầng 1: Global Switch</text>
+              <text x="742" y="508" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">flags[key] === false</text>
+              <text x="742" y="524" fill="#fb7185" font-size="8" font-weight="600" text-anchor="middle">Tắt toàn bộ (cả Admin)</text>
+            </g>
+
+            <g class="svg-node" id="n_rbac_t2" data-node="n_rbac_t2" data-flow="rbac" onclick="selectNode('n_rbac_t2')">
+              <rect class="node-box" x="834" y="470" width="156" height="70" rx="9" fill="rgba(245, 158, 11, 0.14)" stroke="#fbbf24" stroke-width="1.5" />
+              <text x="912" y="492" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Tầng 2: Role RBAC</text>
+              <text x="912" y="508" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">rolePermissions[key]</text>
+              <text x="912" y="524" fill="#fbbf24" font-size="8" font-weight="600" text-anchor="middle">Quản lý • Thu ngân • Bếp</text>
+            </g>
+
+            <g class="svg-node" id="n_rbac_t3" data-node="n_rbac_t3" data-flow="rbac" onclick="selectNode('n_rbac_t3')">
+              <rect class="node-box" x="1004" y="470" width="156" height="70" rx="9" fill="rgba(6, 182, 212, 0.14)" stroke="#22d3ee" stroke-width="1.5" />
+              <text x="1082" y="492" fill="#f8fafc" font-size="10.5" font-weight="700" text-anchor="middle">Tầng 3: Staff Override</text>
+              <text x="1082" y="508" fill="#cbd5e1" font-size="8" text-anchor="middle" font-family="JetBrains Mono, monospace">staffOverrides[user]</text>
+              <text x="1082" y="524" fill="#22d3ee" font-size="8" font-weight="600" text-anchor="middle">granted[] / revoked[]</text>
+            </g>
+
+            <g class="svg-node" id="n_rbac_eval" data-node="n_rbac_eval" data-flow="rbac" onclick="selectNode('n_rbac_eval')">
+              <rect class="node-box" x="664" y="568" width="496" height="72" rx="9" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" />
+              <text x="912" y="592" fill="#f8fafc" font-size="11.5" font-weight="700" text-anchor="middle">isFeatureEnabledForUser() &amp; Hook useFeatureFlags()</text>
+              <text x="912" y="610" fill="#cbd5e1" font-size="8.5" text-anchor="middle" font-family="JetBrains Mono, monospace">10 Cờ: Barcode • Topping • TransferTable • QRInbox • AI • Offline • KitchenPrint • CRM • VAT • SingleSession</text>
+              <text x="912" y="627" fill="#34d399" font-size="8" font-weight="600" text-anchor="middle">Thứ tự ưu tiên: Global Switch → Admin Bypass → Staff Revoked/Granted → Role Permissions</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- BOTTOM SUMMARY CARDS -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 shrink-0">
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <div class="flex items-center gap-2 text-xs font-bold text-cyan-400 mb-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+            Dual-Sync Login &amp; Phao Cứu Sinh
+          </div>
+          <p class="text-[11.5px] text-slate-300 leading-relaxed">
+            Đăng nhập đồng thời qua <code class="font-mono text-cyan-300">Supabase Auth</code> và tra cứu hồ sơ <code class="font-mono text-violet-300">DSNV</code>. Nếu DB bị xóa trắng khi bảo trì, <code class="font-mono text-rose-300">h2_root_admin_fallback</code> cho phép Admin gốc đăng nhập khẩn cấp để khôi phục bản sao lưu.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <div class="flex items-center gap-2 text-xs font-bold text-amber-400 mb-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            OTP Đa Kênh &amp; Lưu Trữ Serverless
+          </div>
+          <p class="text-[11.5px] text-slate-300 leading-relaxed">
+            Không mất trạng thái OTP trên Vercel Serverless nhờ lưu kép <code class="font-mono text-violet-300">app_settings</code> + <code class="font-mono text-amber-300">memoryOtpStore</code> (TTL 5 phút). Hỗ trợ chuỗi fallback Email (SMTP → Resend → Supabase) và SMS (SpeedSMS → Twilio → Auto-Email Forward).
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <div class="flex items-center gap-2 text-xs font-bold text-rose-400 mb-1.5">
+            <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+            Khóa Phiên 3 Lớp &amp; RBAC 3 Tầng
+          </div>
+          <p class="text-[11.5px] text-slate-300 leading-relaxed">
+            Bảo vệ tài khoản thu ngân khỏi chia sẻ chéo thiết bị bằng kênh Realtime <code class="font-mono text-orange-300">user-session:{id}</code> + Polling 20s + Tab Focus. Phân quyền 10 tính năng linh hoạt theo Global Switch → Role → Đặc cách từng nhân viên.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: SEMANTIC PASSPORT INSPECTOR RAIL -->
+    <aside class="w-full lg:w-96 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-950/90 p-4 flex flex-col gap-4 overflow-y-auto shrink-0">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-mono font-bold tracking-widest uppercase text-emerald-400">Semantic Passport</span>
+        <button onclick="clearSelection()" class="text-[11px] text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-900 border border-slate-800">Bỏ chọn</button>
+      </div>
+
+      <!-- Node Search -->
+      <div class="relative">
+        <input id="nodeSearch" type="text" placeholder="Tìm thành phần (VD: OTP, RBAC, session)..." onkeyup="searchNodes()"
+          class="w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+      </div>
+
+      <!-- Active Inspector Card -->
+      <div id="passportCard" class="rounded-xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span id="pKind" class="inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">HƯỚNG DẪN TƯƠNG TÁC</span>
+            <h2 id="pTitle" class="text-sm font-bold text-white mt-1.5">Nhấp vào bất kỳ khối nào trên sơ đồ</h2>
+          </div>
+        </div>
+        <p id="pDesc" class="text-xs text-slate-300 leading-relaxed">
+          Chọn một thành phần bất kỳ trong 4 phân vùng kiến trúc (Login, OTP 3 Bước, Guard 1 Thiết Bị, RBAC 3 Tầng) để xem file mã nguồn thực tế, cơ chế bảo mật và điểm nhấn bảo vệ đồ án.
+        </p>
+        <div id="pMeta" class="space-y-2 pt-2 border-t border-slate-800/80 text-[11px]"></div>
+        <div id="pConnections" class="pt-2 border-t border-slate-800/80 hidden">
+          <div class="text-[10px] font-mono uppercase text-slate-500 mb-1.5">Luồng liên kết trực tiếp</div>
+          <div id="pConnList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Quick Step Checklist -->
+      <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3.5 space-y-2">
+        <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">Lộ Trình Mô Phỏng (8 Bước)</div>
+        <div id="stepList" class="space-y-1.5 text-xs"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const NODES = {
+      n_login_ui: {
+        title: 'Màn Hình Đăng Nhập (Login UI)',
+        kind: 'Frontend Client',
+        color: 'cyan',
+        desc: 'Tiếp nhận tài khoản/email và mật khẩu từ nhân viên. Tự động chuẩn hóa username không chứa @ thành {username}@h2.com trước khi gọi Supabase Auth, đồng thời dọn sạch phiên cũ (clearAuthData) tránh dính cookie tài khoản trước.',
+        files: ['src/app/page.tsx', 'src/app/login.tsx', 'src/utils/authUtils.ts'],
+        tables: ['localStorage (token, userData)'],
+        tip: 'Ngăn lỗi dính quyền giữa ca sáng và ca tối khi thu ngân đổi tài khoản trên cùng 1 máy POS.'
+      },
+      n_sb_auth: {
+        title: 'Supabase Auth (signInWithPassword)',
+        kind: 'Auth Provider',
+        color: 'emerald',
+        desc: 'Xác thực mật khẩu với Supabase Auth server-side, trả về đối tượng user (UUID) và JWT session. Sau khi xác thực thành công sẽ tra cứu đồng bộ thông tin phân quyền từ bảng DSNV.',
+        files: ['src/utils/authUtils.ts', 'src/lib/supabase/client.ts'],
+        tables: ['auth.users'],
+        tip: 'Kết hợp chuẩn bảo mật JWT của Supabase với bảng nghiệp vụ DSNV tiếng Việt.'
+      },
+      n_dsnv: {
+        title: 'Hồ Sơ Nhân Sự DSNV (Multi-Fallback)',
+        kind: 'Database / API',
+        color: 'violet',
+        desc: 'Truy vấn bảng DSNV theo thứ tự: Supabase Client -> API /api/db?table=DSNV (bỏ qua hạn chế RLS) -> DSNV.json fallback. Lấy Họ tên, Phân quyền (Admin / Quản lý / Thu ngân / Pha chế) và Quyền View.',
+        files: ['src/utils/authUtils.ts', 'src/lib/supabase/server.ts', 'src/data/DSNV.json'],
+        tables: ['DSNV'],
+        tip: 'Cơ chế 3 tầng fallback đảm bảo đăng nhập không bao giờ kẹt do RLS trên bảng DSNV.'
+      },
+      n_root_fallback: {
+        title: 'Root Admin Fallback (Phao Cứu Sinh)',
+        kind: 'Security Safety Net',
+        color: 'rose',
+        desc: 'Lưu duy nhất hồ sơ tài khoản Admin gốc trong localStorage key h2_root_admin_fallback. Khi DB hoặc Supabase Auth vừa bị xóa trắng khi dọn dữ liệu, vẫn cho phép Admin gốc đăng nhập chế độ isEmergencyFallback để khôi phục backup.',
+        files: ['src/utils/authUtils.ts (ensureRootAdminFallback)'],
+        tables: ['localStorage: h2_root_admin_fallback'],
+        tip: 'Giải quyết bài toán kinh điển "tự khóa mình bên ngoài" sau khi wipe database.'
+      },
+      n_cookies: {
+        title: 'Cấp Cookie & Khởi Tạo Session ID',
+        kind: 'Session Token',
+        color: 'emerald',
+        desc: 'Lưu cookie authToken (SameSite=Strict), staffUser (SameSite=Lax) cho API Route server đọc qua getAuthenticatedStaff(), đồng thời sinh mã h2_session_id (sess_...) ghi nhận phiên thiết bị hiện tại.',
+        files: ['src/utils/authUtils.ts (saveAuthData)', 'src/lib/supabase/server.ts'],
+        tables: ['Cookies: authToken, staffUser', 'h2_session_id'],
+        tip: 'Mọi API Route backend đều xác thực cookie kép (Supabase SSR + staffUser fallback).'
+      },
+      n_otp_step1: {
+        title: 'Bước 1: Khởi Tạo & Gửi OTP 6 Số',
+        kind: 'Forgot Password API',
+        color: 'amber',
+        desc: 'Tìm nhân viên trong DSNV qua Email hoặc Số điện thoại (chuẩn hóa +84 / 0xxx). Sinh mã OTP 6 chữ số ngẫu nhiên có thời hạn 5 phút (OTP_TTL_MS = 300s) và điều phối gửi qua kênh Email hoặc SMS.',
+        files: ['src/app/api/auth/forgot-password/route.ts'],
+        tables: ['DSNV'],
+        tip: 'Hỗ trợ cả username hint để tránh trùng lặp email hoặc SĐT giữa các tài khoản.'
+      },
+      n_otp_email: {
+        title: 'Cổng Gửi Email OTP (3 Lớp Fallback)',
+        kind: 'Delivery Channel',
+        color: 'emerald',
+        desc: 'Ưu tiên 1: Gmail SMTP (Nodemailer qua SMTP_EMAIL & SMTP_APP_PASSWORD). Ưu tiên 2: Resend REST API (RESEND_API_KEY). Ưu tiên 3: Supabase Auth signInWithOtp (tự tạo user nếu chưa có trên Auth).',
+        files: ['src/app/api/auth/forgot-password/route.ts (sendRealEmailOtp)'],
+        tables: ['SMTP / Resend / Supabase Auth'],
+        tip: 'Không bao giờ bị chết tính năng quên mật khẩu khi thiếu 1 trong các cấu hình SMTP.'
+      },
+      n_otp_sms: {
+        title: 'Cổng SMS & Tự Động Chuyển Tiếp Email',
+        kind: 'SMS + Auto Forward',
+        color: 'orange',
+        desc: 'Thử gửi SMS qua SpeedSMS.vn -> Twilio SMS API -> SMS_WEBHOOK_URL (TextBee/Zalo ZNS). Song song đó, nếu hồ sơ DSNV có Email hợp lệ, hệ thống tự động chuyển tiếp bản sao OTP về Gmail của nhân viên!',
+        files: ['src/app/api/auth/forgot-password/route.ts (sendRealSmsOtp)'],
+        tables: ['SpeedSMS / Twilio / Webhook'],
+        tip: 'Đảm bảo nhân viên vẫn nhận được OTP tức thì ngay cả khi chưa nạp tiền SMS Brandname.'
+      },
+      n_otp_store: {
+        title: 'Lưu Trữ OTP Trên Serverless',
+        kind: 'State Persistence',
+        color: 'violet',
+        desc: 'Do Next.js chạy Serverless trên Vercel (RAM không chia sẻ giữa các lambda instance), toàn bộ OTP được lưu đồng bộ vào bảng app_settings (key: auth_password_reset_otps) kết hợp memoryOtpStore.',
+        files: ['src/app/api/auth/forgot-password/route.ts (loadOtpMap, saveOtpMap)'],
+        tables: ['app_settings (auth_password_reset_otps)'],
+        tip: 'Khắc phục triệt để lỗi 400 OTP không tồn tại trên môi trường Serverless đa instance.'
+      },
+      n_otp_step2: {
+        title: 'Bước 2: Xác Thực Mã OTP / Token Hash',
+        kind: 'Verification',
+        color: 'amber',
+        desc: 'Đối chiếu mã OTP 6 số từ app_settings. Nếu người dùng nhận link từ Supabase Auth Email, hệ thống tự bóc tách token_hash / pkce_ và gọi publicClient.auth.verifyOtp() cho email/magiclink/recovery.',
+        files: ['src/app/api/auth/forgot-password/route.ts (verify_otp)'],
+        tables: ['app_settings'],
+        tip: 'Hỗ trợ linh hoạt cả nhập mã 6 số lẫn dán nguyên URL xác nhận từ Gmail Supabase.'
+      },
+      n_otp_step3: {
+        title: 'Bước 3: Đặt Lại Mật Khẩu Mới',
+        kind: 'Password Reset',
+        color: 'emerald',
+        desc: 'Kiểm tra record.verified === true, mật khẩu mới >= 6 ký tự và khớp nhau. Cập nhật cột password trên bảng DSNV và xóa ngay bản ghi OTP khỏi app_settings chống dùng lại.',
+        files: ['src/app/api/auth/forgot-password/route.ts (reset_password)'],
+        tables: ['DSNV', 'app_settings'],
+        tip: 'Xóa OTP ngay sau khi đổi mật khẩu thành công (One-Time Password strict lifecycle).'
+      },
+      n_pass_sync: {
+        title: 'Đồng Bộ Mật Khẩu Sang Supabase Auth',
+        kind: 'Dual-Sync Utility',
+        color: 'cyan',
+        desc: 'Hàm syncPasswordToSupabaseAuth() cập nhật mật khẩu mới trực tiếp lên Supabase Auth Admin API (hoặc tạo user nếu chưa có) để nhân viên đăng nhập được ngay mà không lệch mật khẩu giữa DSNV và Auth.',
+        files: ['src/lib/supabase/passwordSync.ts'],
+        tables: ['auth.users', 'DSNV'],
+        tip: 'Giữ nhất quán 100% giữa bảng nghiệp vụ DSNV và hệ thống Supabase Auth.'
+      },
+      n_sess_api: {
+        title: 'API Quản Lý Phiên (/api/auth/session)',
+        kind: 'Backend API',
+        color: 'emerald',
+        desc: 'POST: Đăng ký phiên mới, phân tích User-Agent & IP, thu hồi phiên cũ nếu enforce_single_device_session = true. GET: Kiểm tra tính hợp lệ phiên hoặc liệt kê lịch sử (?action=list). DELETE: Đăng xuất chủ động hoặc Admin đá từ xa.',
+        files: ['src/app/api/auth/session/route.ts'],
+        tables: ['auth.users (user_metadata)', 'app_settings'],
+        tip: 'Kiểm tra cờ enforce_single_device_session trực tiếp từ server DB thay vì tin client.'
+      },
+      n_sess_meta: {
+        title: 'Lưu Vết Thiết Bị Trong User Metadata',
+        kind: 'Session Store',
+        color: 'violet',
+        desc: 'Lưu active_session_id, active_device (VD: Chrome trên Windows 10/11), và mảng session_history (tối đa 25 phiên gần nhất) với các trạng thái: active, logged_out, revoked_by_new_login, revoked_by_admin.',
+        files: ['src/app/api/auth/session/route.ts'],
+        tables: ['auth.users.user_metadata'],
+        tip: 'Không cần tạo thêm bảng DB mới vẫn truy vết chi tiết IP, trình duyệt, loại thiết bị.'
+      },
+      n_admin_kick: {
+        title: 'Admin Đăng Xuất Thiết Bị Từ Xa',
+        kind: 'Admin Security',
+        color: 'rose',
+        desc: 'Quản trị viên mở SessionManagerModal xem danh sách thiết bị đang đăng nhập của từng nhân viên, có thể thu hồi đích danh 1 thiết bị (targetSessionId) hoặc đăng xuất toàn bộ (revokeAll: true).',
+        files: ['src/app/(dashboard)/nhanvien/components/SessionManagerModal.tsx', 'src/app/api/auth/session/route.ts'],
+        tables: ['auth.users'],
+        tip: 'Xử lý tức thời khi nhân viên làm mất điện thoại hoặc quên đăng xuất ở quầy.'
+      },
+      n_guard_rt: {
+        title: 'Guard Lớp 1: Realtime Broadcast',
+        kind: 'Realtime Channel',
+        color: 'orange',
+        desc: 'Mỗi máy khách lắng nghe kênh riêng user-session:{userId} sự kiện session_revoked. Ngay khi thiết bị mới đăng nhập hoặc Admin bấm thu hồi, máy cũ nhận tín hiệu đá văng trong < 1 giây.',
+        files: ['src/hooks/useSingleActiveSession.ts', 'src/app/api/auth/session/route.ts'],
+        tables: ['Supabase Realtime Broadcast'],
+        tip: 'Phản ứng tức thời mà không cần chờ chu kỳ polling.'
+      },
+      n_guard_poll: {
+        title: 'Guard Lớp 2: Polling Định Kỳ 20 Giây',
+        kind: 'Resilient Fallback',
+        color: 'amber',
+        desc: 'Gọi GET /api/auth/session?userId=...&sessionId=... ngay khi mount và định kỳ mỗi 20 giây. Nếu WebSocket bị rớt mạng, lớp Polling vẫn phát hiện valid === false và thu hồi phiên. Lỗi mạng tạm thời không đá nhầm người dùng.',
+        files: ['src/hooks/useSingleActiveSession.ts'],
+        tables: ['/api/auth/session'],
+        tip: 'Đảm bảo 100% thiết bị cũ bị đăng xuất ngay cả khi mạng chặn WebSocket.'
+      },
+      n_guard_vis: {
+        title: 'Guard Lớp 3: Tab Visibility Check',
+        kind: 'Browser Lifecycle',
+        color: 'cyan',
+        desc: 'Lắng nghe sự kiện document visibilitychange. Khi nhân viên mở lại tab trình duyệt bị ẩn trước đó, hệ thống kiểm tra ngay lập tức với server để chặn thao tác trên phiên đã hết hiệu lực.',
+        files: ['src/hooks/useSingleActiveSession.ts'],
+        tables: ['DOM visibilitychange'],
+        tip: 'Chặn đứng lỗ hổng tab ngủ đông trên trình duyệt di động/laptop.'
+      },
+      n_kick_action: {
+        title: 'Thực Thi Thu Hồi Phiên (useSingleActiveSession)',
+        kind: 'Enforcement Hook',
+        color: 'rose',
+        desc: 'Gắn trực tiếp trong DashboardLayout. Khi phát hiện bị đá: gọi authUtils.logout(true) (skipRemoteSessionRevoke=true để giữ nguyên lý do revoked trên server), hiển thị alert lý do và chuyển hướng về /?kicked=true.',
+        files: ['src/hooks/useSingleActiveSession.ts', 'src/app/(dashboard)/layout.tsx'],
+        tables: ['localStorage / Cookies'],
+        tip: 'Tham số skipRemoteSessionRevoke=true là chi tiết tinh tế tránh ghi đè log bị đá thành tự đăng xuất.'
+      },
+      n_rbac_store: {
+        title: 'Lưu Trữ Cấu Hình Feature Flags',
+        kind: 'Cloud Settings',
+        color: 'violet',
+        desc: 'Lưu cấu trúc SystemFeaturesPayload (flags, rolePermissions, staffOverrides) vào app_settings (key: system_features_config), đồng bộ về localStorage h2_system_features_config và phát sự kiện h2:feature-flags-updated.',
+        files: ['src/lib/settings/featureFlags.ts', 'src/app/api/settings/features/route.ts'],
+        tables: ['app_settings (system_features_config)'],
+        tip: 'Cấu hình cập nhật tức thời trên toàn bộ UI POS mà không cần F5.'
+      },
+      n_rbac_admin: {
+        title: 'Bảng Điều Khiển /settings/features',
+        kind: 'Admin Console',
+        color: 'emerald',
+        desc: 'Cho phép Admin bật/tắt công tắc tổng, phân quyền theo nhóm vai trò (Quản lý, Thu ngân, Pha chế/Bếp) và cấu hình đặc cách cấp/tước quyền cho từng nhân viên cụ thể. API kiểm tra role Admin nghiêm ngặt (HTTP 403).',
+        files: ['src/app/(dashboard)/settings/features/page.tsx', 'src/app/api/settings/features/route.ts'],
+        tables: ['app_settings', 'DSNV'],
+        tip: 'Quản lý tập trung 10 tính năng nhạy cảm: Barcode, Topping, Chuyển bàn, QR Inbox, AI, Offline, In bếp, CRM, VAT, Khóa 1 thiết bị.'
+      },
+      n_rbac_t1: {
+        title: 'Tầng 1: Công Tắc Tổng (Global Switch)',
+        kind: 'RBAC Tier 1',
+        color: 'rose',
+        desc: 'Kiểm tra activeConfig.flags[featureKey] === false. Nếu công tắc tổng bị tắt, hàm trả về false cho TẤT CẢ mọi người (kể cả Admin) để ẩn hoàn toàn tính năng trên POS/KDS.',
+        files: ['src/lib/settings/featureFlags.ts (isFeatureEnabledForUser)'],
+        tables: ['flags: Record<SystemFeatureKey, boolean>'],
+        tip: 'Kill-switch toàn hệ thống cho các module như Barcode Scanner hoặc VAT.'
+      },
+      n_rbac_t2: {
+        title: 'Tầng 2: Phân Quyền Theo Vai Trò (Role)',
+        kind: 'RBAC Tier 2',
+        color: 'amber',
+        desc: 'Kiểm tra rolePermissions[featureKey] xem có chứa nhóm vai trò của nhân viên (Quản lý/Giám đốc, Thu ngân/Nhân viên, Pha chế/Bếp) hay không. Tài khoản Admin luôn tự động bypass tầng này khi Global Switch bật.',
+        files: ['src/lib/settings/featureFlags.ts (CONFIGURABLE_ROLES)'],
+        tables: ['rolePermissions'],
+        tip: 'Tách biệt gọn gàng chức năng của Thu ngân, Barista và Quản lý.'
+      },
+      n_rbac_t3: {
+        title: 'Tầng 3: Đặc Cách Cá Nhân (Staff Overrides)',
+        kind: 'RBAC Tier 3',
+        color: 'cyan',
+        desc: 'Kiểm tra staffOverrides[username]: nếu featureKey nằm trong revoked[] -> chặn ngay (false); nếu nằm trong granted[] -> cấp quyền vượt vai trò mặc định (true). Đánh giá trước tầng Role Permissions.',
+        files: ['src/lib/settings/featureFlags.ts'],
+        tables: ['staffOverrides: { granted[], revoked[] }'],
+        tip: 'Cho phép cấp tạm quyền Chuyển bàn hoặc In bếp cho nhân viên thử việc mà không đổi Role.'
+      },
+      n_rbac_eval: {
+        title: 'Bộ Đánh Giá Quyền Thực Thi (Runtime Guard)',
+        kind: 'Client & Hook',
+        color: 'emerald',
+        desc: 'Hook useFeatureFlags() cung cấp isFeatureEnabled(key) cho Sidebar, POSPage, QROrderInbox và AI Assistant. Kết hợp đồng bộ qua localStorage + Window StorageEvent giữa các tab cùng trình duyệt.',
+        files: ['src/lib/settings/useFeatureFlags.ts', 'src/app/(dashboard)/pos/page.tsx'],
+        tables: ['Runtime React State'],
+        tip: 'Thứ tự quyết định: Global Switch -> Admin Bypass -> Staff Revoked/Granted -> Role Permissions.'
+      }
+    };
+
+    const STEPS = [
+      { title: '1. Đăng nhập Dual-Sync', nodes: ['n_login_ui', 'n_sb_auth', 'n_dsnv'], edges: ['login-sb', 'sb-dsnv'], desc: 'Nhân viên đăng nhập qua Supabase Auth (signInWithPassword), hệ thống tự tra cứu hồ sơ & vai trò từ bảng DSNV.' },
+      { title: '2. Phao cứu sinh Root Fallback', nodes: ['n_sb_auth', 'n_root_fallback', 'n_cookies'], edges: ['sb-fallback', 'fallback-cookies'], desc: 'Nếu bảng DSNV hoặc Auth vừa bị xóa trắng, Admin gốc vẫn đăng nhập khẩn cấp qua h2_root_admin_fallback để khôi phục dữ liệu.' },
+      { title: '3. Đăng ký Phiên & Thu hồi Máy cũ', nodes: ['n_cookies', 'n_sess_api', 'n_sess_meta', 'n_guard_rt'], edges: ['cookies-session', 'sess-meta', 'sess-rt'], desc: 'POST /api/auth/session ghi session_history (tối đa 25 phiên) vào user_metadata và phát Broadcast trên user-session:{userId}.' },
+      { title: '4. Guard 3 Lớp & Admin Remote Kickout', nodes: ['n_admin_kick', 'n_guard_rt', 'n_guard_poll', 'n_guard_vis', 'n_kick_action'], edges: ['admin-kick', 'rt-kick', 'poll-kick', 'vis-kick', 'vis-poll'], desc: 'Thiết bị cũ hoặc bị Admin đá sẽ bị đăng xuất tức thì qua Realtime Broadcast, Polling 20s hoặc khi mở lại Tab (visibilitychange).' },
+      { title: '5. Quên mật khẩu: Gửi OTP Đa kênh', nodes: ['n_otp_step1', 'n_otp_email', 'n_otp_sms', 'n_otp_store'], edges: ['otp1-email', 'otp1-sms', 'sms-email-fwd', 'otp1-store'], desc: 'Tạo mã OTP 6 số (TTL 5 phút) lưu vào app_settings, gửi qua Gmail SMTP/Resend/Supabase Auth hoặc SpeedSMS/Twilio kèm chuyển tiếp Gmail.' },
+      { title: '6. Xác thực OTP & Đồng bộ Password', nodes: ['n_otp_step2', 'n_otp_step3', 'n_pass_sync'], edges: ['otp1-otp2', 'otp2-store', 'otp2-otp3', 'otp3-sync'], desc: 'Xác thực OTP (hoặc token_hash Supabase), đặt lại mật khẩu trên DSNV và đồng bộ kép sang Supabase Auth qua syncPasswordToSupabaseAuth().' },
+      { title: '7. Cấu hình 10 Feature Flags (Admin)', nodes: ['n_rbac_admin', 'n_rbac_store'], edges: ['rbac-admin-store', 'rbac-store-sess'], desc: 'Admin bật/tắt 10 tính năng tại /settings/features; API xác thực role Admin và lưu JSON vào app_settings[system_features_config].' },
+      { title: '8. Đánh giá RBAC 3 Tầng tại POS', nodes: ['n_rbac_t1', 'n_rbac_t2', 'n_rbac_t3', 'n_rbac_eval'], edges: ['rbac-t1', 'rbac-t1-t2', 'rbac-t2-t3', 'rbac-t1-eval', 'rbac-t2-eval', 'rbac-t3-eval'], desc: 'isFeatureEnabledForUser() duyệt Global Switch -> Admin Bypass -> Staff Overrides (revoked/granted) -> Role Permissions.' }
+    ];
+
+    let currentStep = -1;
+    let playTimer = null;
+    let zoom = 1;
+
+    function selectNode(nodeId) {
+      stopWalkthrough(false);
+      const info = NODES[nodeId];
+      if (!info) return;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node').forEach(n => n.classList.remove('is-active'));
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.remove('is-active'));
+
+      const connectedNodes = new Set([nodeId]);
+      const connectedEdges = [];
+
+      document.querySelectorAll('.svg-edge').forEach(edge => {
+        const from = edge.dataset.from;
+        const to = edge.dataset.to;
+        if (from === nodeId || to === nodeId) {
+          edge.classList.add('is-active');
+          connectedNodes.add(from);
+          connectedNodes.add(to);
+          connectedEdges.push({ id: from === nodeId ? to : from, dir: from === nodeId ? '→' : '←' });
+        }
+      });
+
+      connectedNodes.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('is-active');
+      });
+
+      renderPassport(info, connectedEdges);
+    }
+
+    function renderPassport(info, connections = []) {
+      const colorMap = {
+        emerald: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+        cyan: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+        violet: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+        amber: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+        rose: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+        orange: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+      };
+      const pKind = document.getElementById('pKind');
+      pKind.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold border ' + (colorMap[info.color] || colorMap.emerald);
+      pKind.textContent = info.kind;
+      document.getElementById('pTitle').textContent = info.title;
+      document.getElementById('pDesc').textContent = info.desc;
+
+      const metaHtml = `
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Mã nguồn thực thi:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.files.map(f => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-300 font-mono text-[10px]">${f}</code>`).join('')}</div>
+        </div>
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Bảng / Kênh dữ liệu:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.tables.map(t => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-cyan-300 font-mono text-[10px]">${t}</code>`).join('')}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200/90 text-[11px] leading-relaxed">
+          <strong class="text-amber-300">💡 Bảo vệ đồ án:</strong> ${info.tip}
+        </div>
+      `;
+      document.getElementById('pMeta').innerHTML = metaHtml;
+
+      const connWrap = document.getElementById('pConnections');
+      const connList = document.getElementById('pConnList');
+      if (connections.length > 0) {
+        connWrap.classList.remove('hidden');
+        connList.innerHTML = connections.map(c => {
+          const target = NODES[c.id];
+          return target ? `<button onclick="selectNode('${c.id}')" class="px-2 py-1 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-300 transition">${c.dir} ${target.title.split('(')[0].trim()}</button>` : '';
+        }).join('');
+      } else {
+        connWrap.classList.add('hidden');
+      }
+    }
+
+    function clearSelection() {
+      stopWalkthrough(false);
+      document.getElementById('archSvg').classList.remove('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      document.getElementById('pKind').textContent = 'HƯỚNG DẪN TƯƠNG TÁC';
+      document.getElementById('pTitle').textContent = 'Nhấp vào bất kỳ khối nào trên sơ đồ';
+      document.getElementById('pDesc').textContent = 'Chọn một thành phần bất kỳ trong 4 phân vùng kiến trúc (Login, OTP 3 Bước, Guard 1 Thiết Bị, RBAC 3 Tầng) để xem file mã nguồn thực tế, cơ chế bảo mật và điểm nhấn bảo vệ đồ án.';
+      document.getElementById('pMeta').innerHTML = '';
+      document.getElementById('pConnections').classList.add('hidden');
+    }
+
+    function filterFlow(flow) {
+      stopWalkthrough(false);
+      document.querySelectorAll('.flow-btn').forEach(b => {
+        if (b.dataset.flow === flow) {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition';
+        } else {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition';
+        }
+      });
+
+      const svg = document.getElementById('archSvg');
+      if (flow === 'all') {
+        svg.classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+        return;
+      }
+
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => {
+        const flows = (el.dataset.flow || '').split(' ');
+        el.classList.toggle('is-active', flows.includes(flow));
+      });
+    }
+
+    function applyStep(idx) {
+      currentStep = idx;
+      const step = STEPS[idx];
+      if (!step) return;
+
+      document.getElementById('walkBanner').classList.remove('hidden');
+      document.getElementById('walkStepTitle').textContent = step.title + ':';
+      document.getElementById('walkStepDesc').textContent = step.desc;
+      document.getElementById('stepBadge').textContent = `${idx + 1}/${STEPS.length}`;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node').forEach(n => n.classList.toggle('is-active', step.nodes.includes(n.id)));
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.toggle('is-active', step.edges.includes(e.dataset.edge)));
+
+      if (step.nodes[0] && NODES[step.nodes[0]]) {
+        renderPassport(NODES[step.nodes[0]]);
+      }
+      renderStepList();
+    }
+
+    function nextStep() {
+      const next = currentStep < STEPS.length - 1 ? currentStep + 1 : 0;
+      applyStep(next);
+    }
+
+    function prevStep() {
+      const prev = currentStep > 0 ? currentStep - 1 : STEPS.length - 1;
+      applyStep(prev);
+    }
+
+    function togglePlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+        document.getElementById('playIcon').textContent = '▶';
+        document.getElementById('playLabel').textContent = 'Mô phỏng';
+      } else {
+        if (currentStep < 0) applyStep(0);
+        playTimer = setInterval(nextStep, 2600);
+        document.getElementById('playIcon').textContent = '⏸';
+        document.getElementById('playLabel').textContent = 'Tạm dừng';
+      }
+    }
+
+    function stopWalkthrough(clearVisual = true) {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      document.getElementById('playIcon').textContent = '▶';
+      document.getElementById('playLabel').textContent = 'Mô phỏng';
+      document.getElementById('walkBanner').classList.add('hidden');
+      currentStep = -1;
+      document.getElementById('stepBadge').textContent = `0/${STEPS.length}`;
+      if (clearVisual) {
+        document.getElementById('archSvg').classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      }
+      renderStepList();
+    }
+
+    function searchNodes() {
+      const q = document.getElementById('nodeSearch').value.trim().toLowerCase();
+      if (!q) { clearSelection(); return; }
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      let firstMatch = null;
+      document.querySelectorAll('.svg-node').forEach(el => {
+        const info = NODES[el.id];
+        const hay = ((info?.title || '') + ' ' + (info?.desc || '') + ' ' + el.textContent).toLowerCase();
+        const hit = hay.includes(q);
+        el.classList.toggle('is-active', hit);
+        if (hit && !firstMatch) firstMatch = el.id;
+      });
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.remove('is-active'));
+      if (firstMatch) renderPassport(NODES[firstMatch]);
+    }
+
+    function setZoom(delta) {
+      zoom = Math.min(1.6, Math.max(0.6, +(zoom + delta).toFixed(2)));
+      document.getElementById('svgStage').style.transform = `scale(${zoom})`;
+      document.getElementById('zoomLabel').textContent = Math.round(zoom * 100) + '%';
+    }
+
+    function resetZoom() {
+      zoom = 1;
+      document.getElementById('svgStage').style.transform = 'scale(1)';
+      document.getElementById('zoomLabel').textContent = '100%';
+    }
+
+    function renderStepList() {
+      document.getElementById('stepList').innerHTML = STEPS.map((s, i) => `
+        <button onclick="applyStep(${i})" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition flex items-center gap-2 ${currentStep === i ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold' : 'bg-slate-950/60 border-slate-800/80 text-slate-400 hover:text-slate-200'}">
+          <span class="w-4 h-4 rounded-full text-[10px] font-mono flex items-center justify-center shrink-0 ${currentStep === i ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400'}">${i + 1}</span>
+          <span class="truncate">${s.title.replace(/^\d+\.\s*/, '')}</span>
+        </button>
+      `).join('');
+    }
+
+    renderStepList();
+  </script>
+</body>
+</html>

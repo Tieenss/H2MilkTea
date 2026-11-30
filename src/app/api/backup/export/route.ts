@@ -1,12 +1,20 @@
-import { NextResponse } from 'next/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request);
+    if (!staff) {
+      return NextResponse.json({ success: false, error: 'Vui lòng đăng nhập để xuất bản sao lưu.' }, { status: 401 });
+    }
     const supabase = createAdminSupabaseClient() || createBrowserClient();
+    const roleInfo = await getStaffRole(supabase, staff);
+    if (!roleInfo.isAdmin && !['quản lý', 'giám đốc'].includes(roleInfo.role.toLowerCase())) {
+      return NextResponse.json({ success: false, error: 'Chỉ Admin hoặc Quản lý mới có quyền xuất dữ liệu sao lưu.' }, { status: 403 });
+    }
 
     // Đầy đủ 11 bảng nghiệp vụ cốt lõi + các bảng vận hành POS của hệ thống H2 MilkTea
     const tables = [

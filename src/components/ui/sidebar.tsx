@@ -58,10 +58,12 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [deviceFeatureState, setDeviceFeatureState] = useState<DeviceFeatureState>(getDeviceFeatureState());
+    const [unconfiguredBomCount, setUnconfiguredBomCount] = useState<number>(0);
     const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
     const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    useFeatureFlags();
+    const { config: featureConfig, isFeatureEnabled } = useFeatureFlags();
+    const isKitchenModuleEnabled = featureConfig?.flags?.pos_kitchen_print !== false && isFeatureEnabled('pos_kitchen_print');
 
     // Xác định ngữ cảnh trang đang mở
     const activeContext = useMemo(() => findActiveNavigationContext(pathname), [pathname]);
@@ -75,11 +77,54 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         }
     }, [pathname]);
 
-    // Lắng nghe sự kiện cập nhật trạng thái tính năng trên máy
+    // Lắng nghe sự kiện cập nhật trạng thái tính năng trên máy & số món chưa cấu hình BOM
     useEffect(() => {
+        const readBomCount = () => {
+            try {
+                const raw = localStorage.getItem('h2_unconfigured_bom_count');
+                if (raw !== null) {
+                    const parsed = Number(raw);
+                    if (!Number.isNaN(parsed)) {
+                        setUnconfiguredBomCount(Math.max(0, parsed));
+                        return true;
+                    }
+                }
+            } catch {
+                // ignore storage error
+            }
+            return false;
+        };
+
         const handleUpdate = () => {
             setDeviceFeatureState(getDeviceFeatureState());
+            readBomCount();
         };
+
+        if (!readBomCount()) {
+            // Tính nhanh lần đầu nếu chưa mở trang Cấu hình nguyên liệu
+            Promise.all([
+                authUtils.apiRequest('DMHH', 'getAll', {}).catch(() => []),
+                authUtils.apiRequest('CAUHINH', 'getAll', {}).catch(() => []),
+            ]).then(([productsRes, configsRes]) => {
+                const products = Array.isArray(productsRes) ? productsRes : [];
+                const configs = Array.isArray(configsRes) ? configsRes : [];
+                const configuredIds = new Set(
+                    configs.map((c: Record<string, unknown>) => String(c['IDSP'] || '').trim()).filter(Boolean)
+                );
+                const missingCount = products.filter((p: Record<string, unknown>) => {
+                    const id = String(p['IDSP'] || '').trim();
+                    const active = p['Hoạt động'] !== false && p['Hoạt động'] !== 'false';
+                    return id && active && !configuredIds.has(id);
+                }).length;
+                setUnconfiguredBomCount(missingCount);
+                try {
+                    localStorage.setItem('h2_unconfigured_bom_count', String(missingCount));
+                } catch {
+                    // ignore
+                }
+            });
+        }
+
         window.addEventListener('h2_feature_state_updated', handleUpdate);
         window.addEventListener('storage', handleUpdate);
         return () => {
@@ -144,9 +189,13 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     };
 
     const hasPermission = (item: NavigationItem): boolean => {
+        if (item.href === '/kitchen' && !isKitchenModuleEnabled) {
+            return false;
+        }
         if (isAdmin) return true;
         if (!item.name) return false;
-        return userPermissions.includes(item.name);
+        const cleanName = item.name.trim();
+        return userPermissions.some(p => p.trim() === cleanName);
     };
 
     const isItemActive = (item: NavigationItem): boolean => {
@@ -209,7 +258,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                 }
                 return item;
             });
-    }, [isLoading, isAdmin, userPermissions, searchQuery]);
+    }, [isLoading, isAdmin, userPermissions, searchQuery, isKitchenModuleEnabled]);
 
     // Gom theo 3 Phân khu: Vận hành chính ('core'), Quản lý & Kho ('management'), Hệ thống & Cài đặt ('system')
     const groupedBySection = useMemo(() => {
@@ -450,6 +499,20 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                             </span>
 
                             <div className="flex items-center gap-1 shrink-0">
+                                {item.href === '/menu/cauhinhnguyenlieu' && unconfiguredBomCount > 0 && (
+                                    <span
+                                        className={cn(
+                                            "inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] font-bold rounded-full leading-none",
+                                            isActive
+                                                ? "bg-white text-red-600"
+                                                : "bg-red-100 text-red-700 border border-red-200"
+                                        )}
+                                        title={`Còn ${unconfiguredBomCount} món chưa cấu hình định lượng nguyên liệu (BOM)`}
+                                    >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
+                                        {unconfiguredBomCount} thiếu BOM
+                                    </span>
+                                )}
                                 {item.name === 'Đơn hàng' ? (
                                     <TodayOrdersBadge />
                                 ) : itemBadge ? (

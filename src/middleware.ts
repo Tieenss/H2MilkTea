@@ -118,12 +118,29 @@ export function middleware(request: NextRequest) {
   }
   
   // Kiểm tra nếu đang ở login page với token
-  if (pathname === '/' && authToken) {
-    const returnUrl = request.nextUrl.searchParams.get('returnUrl');
-    const redirectUrl = returnUrl ? decodeURIComponent(returnUrl) : '/dashboard';
-    const redirectRes = NextResponse.redirect(new URL(redirectUrl, request.url));
+  // LƯU Ý QUAN TRỌNG: Nếu trên URL có ?returnUrl=... hoặc ?logout=1 nghĩa là Client vừa phát hiện
+  // localStorage hết hạn và đẩy về trang Login -> Tuyệt đối KHÔNG redirect ngược lại để tránh vòng lặp quay tròn vô tận trên điện thoại!
+  const hasClientRedirectParam =
+    request.nextUrl.searchParams.has('returnUrl') ||
+    request.nextUrl.searchParams.has('logout') ||
+    request.nextUrl.searchParams.has('expired');
+
+  if (pathname === '/' && authToken && !hasClientRedirectParam) {
+    const redirectRes = NextResponse.redirect(new URL('/dashboard', request.url));
     redirectRes.headers.set('x-correlation-id', correlationId);
     return redirectRes;
+  }
+
+  if (pathname === '/' && hasClientRedirectParam && authToken) {
+    const cleanLoginRes = NextResponse.next({
+      request: {
+        headers: requestHeaders,
+      },
+    });
+    cleanLoginRes.cookies.delete('authToken');
+    cleanLoginRes.cookies.delete('staffUser');
+    cleanLoginRes.headers.set('x-correlation-id', correlationId);
+    return cleanLoginRes;
   }
   
   // Tự động bảo vệ tất cả route (trừ publicRoutes và static files)

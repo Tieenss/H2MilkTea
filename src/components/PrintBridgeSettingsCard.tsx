@@ -19,7 +19,12 @@ import {
   Wifi,
   Play,
   Terminal,
+  Download,
+  Copy,
+  Wand2,
+  BookOpen,
 } from 'lucide-react';
+import Link from 'next/link';
 import toast from 'react-hot-toast';
 import {
   DirectPrintMode,
@@ -56,10 +61,117 @@ export function PrintBridgeSettingsCard() {
           toast.error('Không tìm thấy Trạm In trên máy này (127.0.0.1:18181).');
         }
       }
+      return result;
     } finally {
       setScanning(false);
     }
   }, [config.bridgeUrl]);
+
+  const handleDownloadOneClickBat = () => {
+    const batContent = [
+      '@echo off',
+      'chcp 65001 >nul',
+      'title H2 MilkTea - Tram In Truc Tiep Windows (Port 18181)',
+      'echo ==========================================================',
+      'echo   H2 MILKTEA - KHOI DONG TRAM IN TRUC TIEP USB WINDOWS',
+      'echo ==========================================================',
+      'echo.',
+      'if exist "scripts\\print-bridge\\h2-print-bridge.mjs" (',
+      '  node "scripts\\print-bridge\\h2-print-bridge.mjs"',
+      '  goto :end',
+      ')',
+      'if exist "%USERPROFILE%\\Documents\\H2MilkTea\\scripts\\print-bridge\\h2-print-bridge.mjs" (',
+      '  cd /d "%USERPROFILE%\\Documents\\H2MilkTea"',
+      '  node "scripts\\print-bridge\\h2-print-bridge.mjs"',
+      '  goto :end',
+      ')',
+      'if exist "D:\\Documents\\H2MilkTea\\scripts\\print-bridge\\h2-print-bridge.mjs" (',
+      '  cd /d "D:\\Documents\\H2MilkTea"',
+      '  node "scripts\\print-bridge\\h2-print-bridge.mjs"',
+      '  goto :end',
+      ')',
+      'echo [!] Hay dat file .bat nay vao thu muc goc cua du an H2MilkTea',
+      'echo     hoac chay lenh: node scripts/print-bridge/h2-print-bridge.mjs',
+      ':end',
+      'pause',
+    ].join('\r\n');
+
+    const blob = new Blob([batContent], { type: 'application/x-bat;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'H2-Start-PrintBridge.bat';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success('Đã tải file H2-Start-PrintBridge.bat! Hãy mở file vừa tải để bật Trạm In.');
+  };
+
+  const handleCopyCommand = async () => {
+    const cmd = 'node scripts/print-bridge/h2-print-bridge.mjs';
+    try {
+      await navigator.clipboard.writeText(cmd);
+      toast.success('Đã sao chép lệnh chạy Trạm In vào bộ nhớ tạm!');
+    } catch {
+      toast.error('Không thể sao chép tự động, hãy copy: ' + cmd);
+    }
+  };
+
+  const handleOneClickAutoDetectAndAssign = async () => {
+    setScanning(true);
+    try {
+      const targetUrl = config.bridgeUrl || 'http://127.0.0.1:18181';
+      const result = await probeLocalPrintBridge(targetUrl);
+      setBridgeOnline(result.online);
+      setPrinters(result.printers);
+
+      if (!result.online) {
+        toast.error('Trạm In chưa bật! Hãy bấm "Tải file chạy 1-Click (.bat)" ở khung hướng dẫn bên dưới và mở file trước.');
+        return;
+      }
+
+      if (result.printers.length === 0) {
+        toast.error('Trạm In đã kết nối nhưng chưa tìm thấy máy in nào trong Windows.');
+        return;
+      }
+
+      const defaultPrinter = result.printers.find((p) => p.isDefault) || result.printers[0];
+      const receiptCandidate =
+        result.printers.find((p) => /(80|58|pos|receipt|bill|xp-80|xp-58|k80|k58)/i.test(p.name)) ||
+        defaultPrinter;
+      const labelCandidate =
+        result.printers.find((p) => /(350|365|label|barcode|tem|xp-3|40x30|50x30|tsc|gprinter)/i.test(p.name)) ||
+        receiptCandidate;
+
+      const nextConfig: LocalPrintDeviceConfig = {
+        ...config,
+        mode: 'local_bridge',
+        receiptPrinterName: receiptCandidate?.name || config.receiptPrinterName,
+        labelPrinterName: labelCandidate?.name || config.labelPrinterName,
+      };
+
+      setConfig(nextConfig);
+      savePrintDeviceConfig(nextConfig);
+
+      await fetch('/api/print/dispatch', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bridgeUrl: nextConfig.bridgeUrl,
+          receiptPrinterName: nextConfig.receiptPrinterName,
+          labelPrinterName: nextConfig.labelPrinterName,
+          autoFallbackToBrowser: nextConfig.autoFallbackToBrowser,
+        }),
+      }).catch(() => null);
+
+      toast.success(
+        `Đã tự động gán Máy in Hóa đơn (${nextConfig.receiptPrinterName}) & Tem ly (${nextConfig.labelPrinterName}) và lưu đồng bộ!`
+      );
+    } finally {
+      setScanning(false);
+    }
+  };
 
   useEffect(() => {
     setIsMobileDevice(isLikelyMobileOrTablet());
@@ -320,12 +432,22 @@ export function PrintBridgeSettingsCard() {
           <div className="flex flex-wrap items-center gap-2 pt-2">
             <Button
               type="button"
+              onClick={handleOneClickAutoDetectAndAssign}
+              disabled={scanning}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              <Wand2 className={`w-4 h-4 mr-2 ${scanning ? 'animate-spin' : ''}`} />
+              Quét &amp; Tự động gán máy in (1-Click)
+            </Button>
+
+            <Button
+              type="button"
               variant="outline"
               onClick={() => scanBridge(config.bridgeUrl, false)}
               disabled={scanning}
             >
               <RefreshCw className={`w-4 h-4 mr-2 ${scanning ? 'animate-spin' : ''}`} />
-              Quét máy in Windows
+              Quét thủ công
             </Button>
 
             <Button
@@ -361,30 +483,70 @@ export function PrintBridgeSettingsCard() {
         </CardContent>
       </Card>
 
-      {/* Hướng dẫn cài đặt 1 chạm trên Windows */}
+      {/* Công cụ Khởi chạy Nhanh & Hướng dẫn cài đặt 1 chạm trên Windows */}
       <Card className="border-blue-200 bg-blue-50/40">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2 text-blue-900">
-            <Terminal className="w-4 h-4" />
-            Hướng dẫn bật Trạm In USB trên máy tính quầy Windows
-          </CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base flex items-center gap-2 text-blue-900">
+              <Terminal className="w-4 h-4" />
+              Khởi chạy Trạm In 1-Click &amp; Hướng dẫn thiết lập nhanh
+            </CardTitle>
+            <Link
+              href="/user-guide"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 underline"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              Xem Sổ tay hướng dẫn chi tiết
+            </Link>
+          </div>
         </CardHeader>
-        <CardContent className="text-sm text-blue-900 space-y-2">
-          <p>
-            1. Trên máy tính quầy có cắm máy in USB (hóa đơn / tem ly), mở thư mục dự án và nháy đúp file{' '}
-            <code className="px-1.5 py-0.5 rounded bg-blue-100 font-mono text-xs">
-              scripts\print-bridge\H2-Print-Bridge.bat
-            </code>{' '}
-            (hoặc chạy <code className="px-1.5 py-0.5 rounded bg-blue-100 font-mono text-xs">node scripts/print-bridge/h2-print-bridge.mjs</code>).
-          </p>
-          <p>
-            2. Bấm <strong>Quét máy in Windows</strong> ở trên, chọn đúng tên máy in Hóa đơn và máy in Tem ly, chọn chế độ{' '}
-            <strong>In trực tiếp máy tính (USB)</strong> rồi bấm <strong>Lưu &amp; Đồng bộ Cloud</strong>.
-          </p>
-          <p>
-            3. Trên điện thoại/tablet: vào đúng trang này, hệ thống sẽ tự tải tên máy in từ Cloud về. Chọn chế độ{' '}
-            <strong>In từ xa (Điện thoại → PC)</strong> rồi bấm <strong>Lưu</strong>. Từ lúc này, bấm in bàn nào trên điện thoại thì máy tính quầy sẽ in đúng bàn đó!
-          </p>
+        <CardContent className="text-sm text-blue-900 space-y-3">
+          <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg bg-white border border-blue-200 shadow-2xs">
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleDownloadOneClickBat}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <Download className="w-4 h-4 mr-1.5" />
+              Tải file chạy Trạm In 1-Click (H2-Start-PrintBridge.bat)
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleCopyCommand}
+              className="border-blue-300 text-blue-800 hover:bg-blue-50"
+            >
+              <Copy className="w-4 h-4 mr-1.5" />
+              Copy lệnh mở nhanh: node scripts/print-bridge/h2-print-bridge.mjs
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+            <div className="p-3 rounded-lg bg-white/80 border border-blue-100">
+              <div className="font-bold text-xs uppercase text-blue-700 mb-1">Bước 1 • Bật Trạm In trên PC</div>
+              <p className="text-xs text-blue-900 leading-relaxed">
+                Bấm nút <strong>Tải file chạy Trạm In 1-Click (.bat)</strong> ở trên rồi nháy đúp mở file vừa tải về (hoặc mở{' '}
+                <code className="px-1 py-0.5 rounded bg-blue-100 font-mono text-[11px]">
+                  scripts\print-bridge\H2-Print-Bridge.bat
+                </code>
+                ).
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-white/80 border border-blue-100">
+              <div className="font-bold text-xs uppercase text-blue-700 mb-1">Bước 2 • Quét &amp; Tự động gán</div>
+              <p className="text-xs text-blue-900 leading-relaxed">
+                Bấm nút màu tím <strong>Quét &amp; Tự động gán máy in (1-Click)</strong>. Hệ thống sẽ tự tìm máy in K80 và máy in Tem trên Windows rồi đồng bộ lên Cloud.
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-white/80 border border-blue-100">
+              <div className="font-bold text-xs uppercase text-blue-700 mb-1">Bước 3 • In từ Điện thoại / POS</div>
+              <p className="text-xs text-blue-900 leading-relaxed">
+                Trên điện thoại nhân viên, chỉ cần chọn chế độ <strong>In từ xa (Điện thoại → PC)</strong>. Bấm in bàn nào trên điện thoại thì máy tính quầy sẽ tự in ra giấy ngay!
+              </p>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>

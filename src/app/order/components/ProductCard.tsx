@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, memo } from 'react';
 import { Plus } from 'lucide-react';
 import type { Product } from '../types/customer-order';
 import { getSafeImageUrl } from '@/utils/imageUtils';
@@ -12,7 +12,7 @@ interface ProductCardProps {
   viewMode?: 'grid' | 'list';
 }
 
-export function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }: ProductCardProps) {
+export const ProductCard = memo(function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }: ProductCardProps) {
   const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -36,19 +36,20 @@ export function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }
     return (
       <div
         onClick={() => onSelect(product)}
-        className="group bg-white rounded-2xl shadow-2xs border border-slate-200/80 p-2.5 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-all hover:shadow-md hover:border-orange-300"
+        className="h2-perf-list-row group bg-white rounded-2xl shadow-2xs border border-slate-200/80 p-2.5 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-colors hover:shadow-md hover:border-orange-300"
       >
-        <div className="relative w-20 h-20 rounded-xl bg-slate-100 overflow-hidden shrink-0">
+        <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-100 overflow-hidden shrink-0">
           {hasValidImage ? (
             <img
               src={safeImageUrl}
               alt={product['Tên sản phẩm']}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
               onError={() => setImgError(true)}
               loading="lazy"
+              decoding="async"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-3xl">🧋</div>
+            <div className="w-full h-full flex items-center justify-center text-2xl sm:text-3xl">🧋</div>
           )}
         </div>
 
@@ -87,8 +88,8 @@ export function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }
   return (
     <div
       onClick={() => onSelect(product)}
-      className="group bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden cursor-pointer 
-                 active:scale-[0.97] transition-all duration-200 hover:shadow-md hover:border-orange-300 flex flex-col justify-between"
+      className="h2-perf-card h2-interactive-card group bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden cursor-pointer 
+                 active:scale-[0.97] hover:border-orange-300 flex flex-col justify-between"
     >
       <div>
         {/* Image */}
@@ -102,10 +103,11 @@ export function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }
                 ref={imgRef}
                 src={safeImageUrl}
                 alt={product['Tên sản phẩm']}
-                className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+                className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-200 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
                 onLoad={() => setImgLoaded(true)}
                 onError={() => setImgError(true)}
                 loading="lazy"
+                decoding="async"
               />
             </>
           ) : (
@@ -116,7 +118,7 @@ export function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }
 
           {/* Category badge */}
           <div className="absolute top-2 left-2">
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 backdrop-blur-xs text-slate-800 shadow-2xs">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 text-slate-800 shadow-2xs">
               {product['Loại sản phẩm']}
             </span>
           </div>
@@ -129,7 +131,7 @@ export function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }
             }}
             className="absolute bottom-2 right-2 w-10 h-10 rounded-xl bg-orange-600 hover:bg-orange-700 
                        text-white shadow-md shadow-orange-600/30 flex items-center justify-center
-                       active:scale-90 transition-all duration-200"
+                       active:scale-90 transition-transform duration-200"
             aria-label="Chọn món"
           >
             <Plus className="w-5 h-5" />
@@ -151,4 +153,4 @@ export function ProductCard({ product, onSelect, onQuickAdd, viewMode = 'grid' }
       </div>
     </div>
   );
-}
+});

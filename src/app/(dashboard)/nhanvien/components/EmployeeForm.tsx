@@ -333,7 +333,7 @@ export const EmployeeForm: React.FC<EmployeeFormProps> = ({
     return parseFlexibleDate(formData['Ngày vào làm']) ?? undefined;
   }, [formData['Ngày vào làm']]);
 
-  // Tối ưu selectedPermissions để tránh reset form
+  // Tối ưu selectedPermissions để tránh reset form (chuẩn hóa trim để tương thích dữ liệu cũ như 'Bàn ')
   const selectedPermissions = useMemo(() => {
     if (formData['Quyền View']) {
       return formData['Quyền View'].split(',').map(item => item.trim()).filter(Boolean);
@@ -342,13 +342,57 @@ export const EmployeeForm: React.FC<EmployeeFormProps> = ({
   }, [formData['Quyền View']]);
 
   const isEditMode = Boolean(employee);
+  const isRootAdminAccount = String(formData['username'] || '').trim().toLowerCase() === 'admin';
+
+  const getRolePresetPermissions = useCallback((roleValue: string): string[] => {
+    const allItems = getAllNavigationItems(navigation).map(i => i.name.trim());
+    if (roleValue === 'Admin') {
+      return allItems;
+    }
+    if (roleValue === 'Giám đốc') {
+      const directorPreset = [
+        'Trang chủ',
+        'Đơn hàng',
+        'Khách hàng',
+        'Danh sách sản phẩm',
+        'Cấu hình nguyên liệu',
+        'Nguyên liệu',
+        'Nhập/xuất kho',
+        'Kiểm kê kho',
+        'Nhà cung cấp',
+        'Dự báo nhu cầu',
+        'Dashboard tổng quan',
+        'Báo cáo bán hàng',
+        'Báo cáo món bán chạy',
+        'Báo cáo sản phẩm',
+        'Báo cáo nhân viên',
+        'Báo cáo khách hàng',
+        'Báo cáo tổng hợp',
+        'Hướng dẫn sử dụng',
+        'Trung tâm thông báo',
+      ];
+      return allItems.filter(name => directorPreset.includes(name));
+    }
+    // Mặc định Nhân viên: xoay quanh POS bán hàng, Bếp, Bàn, Khách hàng
+    const staffPreset = [
+      'Trang chủ',
+      'POS Bán hàng',
+      'Màn hình Bếp / Pha chế',
+      'Đơn hàng',
+      'Bàn',
+      'Khách hàng',
+      'Hướng dẫn sử dụng',
+      'Trung tâm thông báo',
+    ];
+    return allItems.filter(name => staffPreset.includes(name));
+  }, [getAllNavigationItems]);
 
   // Memoize role options để tránh re-render
   const roleOptions = useMemo(() => [
-    { value: 'Admin', label: 'Admin', desc: 'Quản trị viên hệ thống', icon: Shield, disabled: !isAdmin },
-    { value: 'Giám đốc', label: 'Giám đốc', desc: 'Quản lý cấp cao', icon: Briefcase, disabled: !isAdmin },
-    { value: 'Nhân viên', label: 'Nhân viên', desc: 'Người dùng thông thường', icon: User, disabled: false }
-  ], [isAdmin]);
+    { value: 'Admin', label: 'Admin', desc: 'Quản trị viên hệ thống (Toàn quyền)', icon: Shield, disabled: !isAdmin },
+    { value: 'Giám đốc', label: 'Giám đốc', desc: 'Quản lý cấp cao (Doanh thu, Kho & Thống kê)', icon: Briefcase, disabled: !isAdmin || isRootAdminAccount },
+    { value: 'Nhân viên', label: 'Nhân viên', desc: 'Vận hành POS bán hàng, Bếp KDS & Khách hàng', icon: User, disabled: isRootAdminAccount }
+  ], [isAdmin, isRootAdminAccount]);
 
   // Utility functions
   const dateToString = useCallback((date: Date | undefined): string => {
@@ -360,42 +404,43 @@ export const EmployeeForm: React.FC<EmployeeFormProps> = ({
     onFormDataChange({ ...formData, [field]: value });
   }, [formData, onFormDataChange]);
 
-  // Auto update permissions for Admin
+  // Auto update permissions for Admin or when creating new user without permissions yet
   useEffect(() => {
-    if (formData['Phân quyền'] === 'Admin') {
-      const allItems = getAllNavigationItems(navigation);
-      const allPermissions = allItems.map(item => item.name);
-      const currentPermissions = formData['Quyền View'];
-      const allPermissionsString = allPermissions.join(', ');
-
-      if (currentPermissions !== allPermissionsString) {
+    const currentRole = formData['Phân quyền'] || 'Nhân viên';
+    if (currentRole === 'Admin') {
+      const allPermissionsString = getRolePresetPermissions('Admin').join(', ');
+      if (formData['Quyền View'] !== allPermissionsString) {
         updateFormData('Quyền View', allPermissionsString);
       }
+    } else if (!isEditMode && !formData['Quyền View']) {
+      updateFormData('Quyền View', getRolePresetPermissions(currentRole).join(', '));
     }
-  }, [formData['Phân quyền'], formData['Quyền View'], updateFormData, getAllNavigationItems]);
+  }, [formData['Phân quyền'], formData['Quyền View'], isEditMode, updateFormData, getRolePresetPermissions]);
 
 
   // Permission handlers
-  const handlePermissionChange = useCallback((navName: string, checked: boolean) => {
-    const currentPermissions = selectedPermissions;
-    let newPermissions: string[];
+  const handlePermissionChange = useCallback((navName: string, checked: boolean | 'indeterminate') => {
+    const cleanName = navName.trim();
+    const shouldCheck = checked === 'indeterminate' ? true : Boolean(checked);
+    const currentPermissionsSet = new Set(selectedPermissions.map(p => p.trim()));
 
-    if (checked) {
-      newPermissions = [...currentPermissions, navName];
+    if (shouldCheck) {
+      currentPermissionsSet.add(cleanName);
     } else {
-      newPermissions = currentPermissions.filter(perm => perm !== navName);
+      currentPermissionsSet.delete(cleanName);
     }
 
-    updateFormData('Quyền View', newPermissions.join(', '));
+    updateFormData('Quyền View', Array.from(currentPermissionsSet).join(', '));
   }, [selectedPermissions, updateFormData]);
 
   // Toggle tất cả các quyền con trong nhóm một cách nguyên tử, tránh lỗi stale state
-  const handleGroupPermissionChange = useCallback((childNames: string[], checked: boolean) => {
-    const currentPermissionsSet = new Set(selectedPermissions);
-    if (checked) {
-      childNames.forEach(name => currentPermissionsSet.add(name));
+  const handleGroupPermissionChange = useCallback((childNames: string[], checked: boolean | 'indeterminate') => {
+    const shouldCheck = checked === 'indeterminate' ? true : Boolean(checked);
+    const currentPermissionsSet = new Set(selectedPermissions.map(p => p.trim()));
+    if (shouldCheck) {
+      childNames.forEach(name => currentPermissionsSet.add(name.trim()));
     } else {
-      childNames.forEach(name => currentPermissionsSet.delete(name));
+      childNames.forEach(name => currentPermissionsSet.delete(name.trim()));
     }
     updateFormData('Quyền View', Array.from(currentPermissionsSet).join(', '));
   }, [selectedPermissions, updateFormData]);
@@ -630,10 +675,18 @@ const handleSubmit = useCallback(async (e: React.FormEvent) => {
     notes: (e: React.ChangeEvent<HTMLTextAreaElement>) => updateFormData('Ghi chú', e.target.value),
     username: (e: React.ChangeEvent<HTMLInputElement>) => updateFormData('username', e.target.value),
     password: (e: React.ChangeEvent<HTMLInputElement>) => updateFormData('password', e.target.value),
-    role: (e: React.ChangeEvent<HTMLInputElement>) => updateFormData('Phân quyền', e.target.value),
+    role: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const nextRole = e.target.value;
+      const presetPerms = getRolePresetPermissions(nextRole).join(', ');
+      onFormDataChange({
+        ...formData,
+        'Phân quyền': nextRole,
+        'Quyền View': presetPerms,
+      });
+    },
     position: (value: string) => updateFormData('Chức vụ', value),
     department: (value: string) => updateFormData('Phòng', value),
-  }), [updateFormData]);
+  }), [updateFormData, onFormDataChange, formData, getRolePresetPermissions]);
 
   return (
     <div className="flex flex-col h-full max-h-screen">
@@ -1031,8 +1084,18 @@ const handleSubmit = useCallback(async (e: React.FormEvent) => {
                     Quyền xem menu
                   </Label>
 
-                  {/* Select All/Deselect All buttons */}
+                  {/* Select All/Deselect All/Preset buttons */}
                   <div className="flex flex-wrap gap-2 mb-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => updateFormData('Quyền View', getRolePresetPermissions(formData['Phân quyền'] || 'Nhân viên').join(', '))}
+                      className="text-xs flex-1 sm:flex-none border-blue-200 text-blue-700 hover:bg-blue-50"
+                      disabled={formData['Phân quyền'] === 'Admin'}
+                    >
+                      Mặc định theo vai trò
+                    </Button>
                     <Button
                       type="button"
                       variant="outline"
@@ -1056,76 +1119,78 @@ const handleSubmit = useCallback(async (e: React.FormEvent) => {
                   </div>
 
                   {/* Permission checkboxes with groups */}
-                  <div className="space-y-3 max-h-48 sm:max-h-56 overflow-y-auto border rounded-lg p-3">
-                    {navigation.map((navItem) => {
+                  <div className="space-y-3 max-h-56 sm:max-h-64 overflow-y-auto border rounded-lg p-3">
+                    {navigation.map((navItem, gIdx) => {
                       const Icon = navItem.icon;
                       const isDisabled = formData['Phân quyền'] === 'Admin';
+                      const cleanNavName = navItem.name.trim();
 
                       // Nếu là group có children
                       if (navItem.isGroup && navItem.children) {
                         const groupChildren = navItem.children;
                         const checkedChildren = groupChildren.filter(child =>
-                          selectedPermissions.includes(child.name)
+                          selectedPermissions.includes(child.name.trim())
                         );
                         const isGroupFullyChecked = checkedChildren.length === groupChildren.length;
                         const isGroupPartiallyChecked = checkedChildren.length > 0 && checkedChildren.length < groupChildren.length;
+                        const groupDomId = `perm-grp-${gIdx}`;
 
                         return (
-                          <div key={navItem.name} className="space-y-2">
+                          <div key={cleanNavName} className="space-y-2">
                             {/* Group Header */}
                             <div className="flex items-center space-x-2 sm:space-x-3 pb-2 border-b border-gray-100">
                               <div className="flex items-center space-x-2">
                                 <Checkbox
-                                  id={`group-${navItem.name}`}
-                                  checked={isGroupFullyChecked}
+                                  id={groupDomId}
+                                  checked={isGroupFullyChecked ? true : isGroupPartiallyChecked ? 'indeterminate' : false}
                                   disabled={isDisabled}
-                                  ref={(ref) => {
-                                    if (ref && 'indeterminate' in ref) {
-                                      (ref as HTMLInputElement).indeterminate = isGroupPartiallyChecked;
-                                    }
-                                  }}
-                                  onCheckedChange={(checked) => {
-                                    handleGroupPermissionChange(groupChildren.map(child => child.name), checked as boolean);
+                                  onCheckedChange={() => {
+                                    handleGroupPermissionChange(
+                                      groupChildren.map(child => child.name.trim()),
+                                      !isGroupFullyChecked
+                                    );
                                   }}
                                 />
-                                <Label
-                                  htmlFor={`group-${navItem.name}`}
-                                  className="flex items-center space-x-2 cursor-pointer font-medium"
+                                <label
+                                  htmlFor={groupDomId}
+                                  className="flex items-center space-x-2 cursor-pointer font-medium select-none"
                                 >
                                   <Icon className="h-4 w-4 text-gray-600 flex-shrink-0" />
-                                  <span className="text-sm text-gray-700">{navItem.name}</span>
+                                  <span className="text-sm text-gray-700">{cleanNavName}</span>
                                   <span className="text-xs text-gray-500">
                                     ({checkedChildren.length}/{groupChildren.length})
                                   </span>
-                                </Label>
+                                </label>
                               </div>
                             </div>
 
                             {/* Group Children */}
                             <div className="ml-6 space-y-2">
-                              {groupChildren.map((child) => {
+                              {groupChildren.map((child, cIdx) => {
                                 const ChildIcon = child.icon;
-                                const isChecked = selectedPermissions.includes(child.name);
+                                const cleanChildName = child.name.trim();
+                                const isChecked = selectedPermissions.includes(cleanChildName);
+                                const childDomId = `perm-item-${gIdx}-${cIdx}`;
 
                                 return (
-                                  <div key={child.name} className="flex items-center space-x-2 sm:space-x-3">
+                                  <div key={cleanChildName} className="flex items-center space-x-2 sm:space-x-3">
                                     <Checkbox
-                                      id={`perm-${child.name}`}
+                                      id={childDomId}
                                       checked={isChecked}
                                       disabled={isDisabled}
-                                      onCheckedChange={(checked) =>
-                                        handlePermissionChange(child.name, checked as boolean)
+                                      onCheckedChange={() =>
+                                        handlePermissionChange(cleanChildName, !isChecked)
                                       }
                                     />
-                                    <Label
-                                      htmlFor={`perm-${child.name}`}
-                                      className="flex items-center space-x-2 cursor-pointer flex-1 min-w-0"
+                                    <label
+                                      htmlFor={childDomId}
+                                      className="flex items-center space-x-2 cursor-pointer flex-1 min-w-0 select-none"
                                     >
                                       <ChildIcon className="h-3 w-3 sm:h-4 sm:w-4 text-gray-500 flex-shrink-0" />
                                       <span className="text-xs sm:text-sm truncate text-gray-600">
-                                        {child.name}
+                                        {cleanChildName}
                                       </span>
-                                    </Label>
+                                    </label>
                                   </div>
                                 );
                               })}
@@ -1136,27 +1201,28 @@ const handleSubmit = useCallback(async (e: React.FormEvent) => {
 
                       // Nếu là item đơn lẻ (không phải group)
                       if (!navItem.isGroup) {
-                        const isChecked = selectedPermissions.includes(navItem.name);
+                        const isChecked = selectedPermissions.includes(cleanNavName);
+                        const itemDomId = `perm-single-${gIdx}`;
 
                         return (
-                          <div key={navItem.name} className="flex items-center space-x-2 sm:space-x-3">
+                          <div key={cleanNavName} className="flex items-center space-x-2 sm:space-x-3">
                             <Checkbox
-                              id={`perm-${navItem.name}`}
+                              id={itemDomId}
                               checked={isChecked}
                               disabled={isDisabled}
-                              onCheckedChange={(checked) =>
-                                handlePermissionChange(navItem.name, checked as boolean)
+                              onCheckedChange={() =>
+                                handlePermissionChange(cleanNavName, !isChecked)
                               }
                             />
-                            <Label
-                              htmlFor={`perm-${navItem.name}`}
-                              className="flex items-center space-x-2 cursor-pointer flex-1 min-w-0"
+                            <label
+                              htmlFor={itemDomId}
+                              className="flex items-center space-x-2 cursor-pointer flex-1 min-w-0 select-none"
                             >
                               <Icon className="h-3 w-3 sm:h-4 sm:w-4 text-gray-500 flex-shrink-0" />
                               <span className="text-xs sm:text-sm truncate font-medium text-gray-700">
-                                {navItem.name}
+                                {cleanNavName}
                               </span>
-                            </Label>
+                            </label>
                           </div>
                         );
                       }

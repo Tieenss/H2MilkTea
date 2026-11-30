@@ -1,7 +1,7 @@
 # Báo cáo Đánh giá AI Benchmark (eval:ai)
 
 - **Dataset**: `eval/ai/test.jsonl` (55 mẫu, `source: synthetic`)
-- **Thời điểm chạy**: 2026-10-19T01:25:35.603Z
+- **Thời điểm chạy**: 2026-11-27T12:34:01.644Z
 - **Độ chính xác tổng thể**: **100.0%** (55/55 câu đúng)
 
 ## 1. Độ chính xác theo Nhóm

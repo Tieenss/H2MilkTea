@@ -443,13 +443,37 @@ export function QABugReporter() {
     });
   };
 
+  // Ẩn hoàn toàn nút Báo lỗi QA trên trang Khách quét QR (/order) theo lựa chọn tối giản Mobile
+  if ((pathname || '').startsWith('/order')) {
+    return null;
+  }
+
   return (
     <>
-      {/* Nút nổi QA Bug Reporter ở góc dưới bên trái (trên /pos mobile tự đẩy lên trên Floating Cart Bar) */}
+      {/* Trên Điện thoại (< 1024px): Thu nhỏ thành một chấm tròn nhỏ ở góc trên cùng để không che nội dung đáy màn hình */}
+      <div className="fixed top-2.5 right-12 z-[85] lg:hidden print:hidden">
+        <button
+          type="button"
+          onClick={() => {
+            refreshRuntimeContext();
+            setIsOpen(true);
+          }}
+          title="Mở Báo lỗi QA"
+          aria-label="Mở Báo lỗi QA"
+          className="relative flex items-center justify-center w-7 h-7 rounded-full bg-slate-900/90 text-amber-400 shadow-md border border-slate-700 active:scale-95"
+        >
+          <Bug className="w-3.5 h-3.5" />
+          {totalActionableIssues > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">
+              {totalActionableIssues}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Trên Máy tính (>= 1024px): Nút nổi QA Bug Reporter ở góc dưới bên trái */}
       <div
-        className={`fixed left-3 z-[85] flex items-center gap-1.5 print:hidden ${
-          pathname === '/pos' ? 'bottom-[5.25rem] lg:bottom-3' : 'bottom-3'
-        }`}
+        className="hidden lg:flex fixed left-3 bottom-3 z-[85] items-center gap-1.5 print:hidden"
       >
         {isMinimizedPill ? (
           <button

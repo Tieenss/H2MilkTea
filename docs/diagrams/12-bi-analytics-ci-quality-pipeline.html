@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>12. Hệ Thống Báo Cáo BI Đa Chiều, Tính Giá Vốn BOM COGS &amp; Pipeline CI/CD Kép — H2MilkTea POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .dot-canvas {
+      background-color: #020617;
+      background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.14) 1px, transparent 0);
+      background-size: 22px 22px;
+    }
+    .svg-node { cursor: pointer; transition: opacity 0.22s ease, filter 0.22s ease, transform 0.2s ease; }
+    .svg-node:hover { filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.4)); }
+    .svg-edge { transition: opacity 0.22s ease, stroke-width 0.22s ease; }
+    .canvas-focusing .svg-node:not(.is-active) { opacity: 0.22; }
+    .canvas-focusing .svg-edge:not(.is-active) { opacity: 0.14; }
+    .svg-node.is-active > rect.node-box { stroke-width: 2.4; filter: drop-shadow(0 0 12px rgba(52, 211, 153, 0.45)); }
+    .svg-edge.is-active path.edge-line {
+      stroke-width: 2.6;
+      stroke-dasharray: 7 4;
+      animation: dashFlow 1s linear infinite;
+    }
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 22; }
+      to { stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- TOP COMMAND BAR -->
+  <header class="border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold shrink-0">
+        SƠ ĐỒ 12
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-white truncate">
+          Hệ Thống Báo Cáo BI Đa Chiều, Tính Giá Vốn BOM COGS &amp; Pipeline CI/CD Kép
+        </h1>
+        <p class="text-[11px] text-slate-400 truncate">
+          BOM COGS 3 Tầng (Giá Vốn / CAUHINH × NHAPXUATKHO / 35% Fallback) • 7 Phân Hệ BI &amp; Tăng Trưởng Cùng Kỳ • 6-Stage CI Quality Gate • Dual Vercel Deploy
+        </p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[11px]" id="flowFilters">
+        <button data-flow="all" onclick="filterFlow('all')" class="flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition">Toàn bộ</button>
+        <button data-flow="cogs" onclick="filterFlow('cogs')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">BOM COGS 3 Tầng</button>
+        <button data-flow="bi" onclick="filterFlow('bi')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">7 Báo Cáo BI</button>
+        <button data-flow="ci" onclick="filterFlow('ci')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">6-Stage CI Gate</button>
+        <button data-flow="deploy" onclick="filterFlow('deploy')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Vercel Kép</button>
+      </div>
+
+      <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1">
+        <button onclick="prevStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước trước">←</button>
+        <button id="playBtn" onclick="togglePlay()" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">Mô phỏng</span>
+        </button>
+        <button onclick="nextStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước tiếp">→</button>
+        <span id="stepBadge" class="px-1.5 text-[11px] font-mono text-slate-400">0/8</span>
+      </div>
+
+      <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs">
+        <button onclick="zoomSvg(-0.12)" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-300" title="Thu nhỏ">-</button>
+        <span id="zoomPct" class="px-1.5 font-mono text-[11px] text-slate-400">100%</span>
+        <button onclick="zoomSvg(0.12)" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-300" title="Phóng to">+</button>
+        <button onclick="resetView()" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white text-[11px]" title="Khôi phục">Đặt lại</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="walkBanner" class="hidden border-b border-emerald-500/20 bg-emerald-950/30 px-4 py-2.5 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <div class="text-xs sm:text-sm">
+        <span id="walkStepTitle" class="font-bold text-emerald-300"></span>
+        <span id="walkStepDesc" class="text-slate-300 ml-1.5"></span>
+      </div>
+    </div>
+    <button onclick="stopWalkthrough(true)" class="text-xs text-slate-400 hover:text-white shrink-0 px-2 py-1 rounded border border-slate-700 hover:border-slate-500">
+      Đóng hướng dẫn
+    </button>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+    <div class="flex-1 dot-canvas relative overflow-auto p-3 sm:p-5 flex flex-col gap-4">
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-900/75 border border-slate-800/80 rounded-xl px-3.5 py-2">
+        <div class="flex flex-wrap items-center gap-4">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-500"></span>Dữ Liệu Kho &amp; Vitest / Eval AI</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>BOM COGS 3 Tầng &amp; Nhánh Đồ Án</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>Động Cơ So Sánh Kỳ useReportData</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-violet-500"></span>7 Báo Cáo BI &amp; Nhánh Master Prod</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>Chốt Chặn check-env &amp; Integrity</span>
+        </div>
+        <span class="text-slate-500 italic">Nhấp từng khối để xem công thức COGS, chỉ số AI Eval &amp; Vercel URL →</span>
+      </div>
+
+      <div class="flex-1 min-h-[520px] flex items-center justify-center overflow-auto">
+        <svg id="archSvg" viewBox="0 0 1200 710" class="w-full max-w-[1220px] h-auto transition-transform duration-200 origin-center select-none">
+          <defs>
+            <marker id="arrow-emerald" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#10b981" />
+            </marker>
+            <marker id="arrow-cyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#06b6d4" />
+            </marker>
+            <marker id="arrow-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#f59e0b" />
+            </marker>
+            <marker id="arrow-rose" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#f43f5e" />
+            </marker>
+            <marker id="arrow-violet" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#8b5cf6" />
+            </marker>
+          </defs>
+
+          <!-- ZONE 1: 3-TIER DYNAMIC BOM COGS -->
+          <rect x="20" y="18" width="565" height="332" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="36" y="42" fill="#34d399" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">1. ĐỘNG CƠ TÍNH GIÁ VỐN ĐỘNG BOM COGS 3 TẦNG (3-TIER WATERFALL)</text>
+
+          <!-- ZONE 2: PERIOD-OVER-PERIOD BI ANALYTICS -->
+          <rect x="615" y="18" width="565" height="332" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="631" y="42" fill="#fbbf24" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">2. PHÂN TÍCH TĂNG TRƯỞNG CÙNG KỲ &amp; HỆ SINH THÁI 7 BÁO CÁO BI</text>
+
+          <!-- ZONE 3: 6-STAGE CI QUALITY GATE -->
+          <rect x="20" y="374" width="565" height="318" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="36" y="398" fill="#fb7185" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">3. 6-STAGE GITHUB ACTIONS QUALITY GATE (.github/workflows/ci.yml)</text>
+
+          <!-- ZONE 4: DUAL VERCEL PRODUCTION DEPLOYMENT -->
+          <rect x="615" y="374" width="565" height="318" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="631" y="398" fill="#a78bfa" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">4. TRIỂN KHAI VERCEL PRODUCTION KÉP (DUAL BRANCH DEPLOY)</text>
+
+          <!-- ==================== EDGES ==================== -->
+          <!-- BOM Inputs -> COGS 3-Tier -->
+          <g class="svg-edge" data-edge="e-inputs-cogs" data-from="node-bom-inputs" data-to="node-cogs-3tier" data-flow="cogs">
+            <path class="edge-line" d="M 302 172 L 302 200" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="234" y="177" width="136" height="15" rx="4" fill="#020617" />
+            <text x="302" y="188" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">BOM × Giá Nhập Kho</text>
+          </g>
+
+          <!-- BOM Inputs -> Report Hook -->
+          <g class="svg-edge" data-edge="e-inputs-hook" data-from="node-bom-inputs" data-to="node-report-hook" data-flow="bi cogs">
+            <path class="edge-line" d="M 566 115 L 632 115" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+            <rect x="572" y="96" width="54" height="15" rx="4" fill="#020617" />
+            <text x="599" y="106" text-anchor="middle" fill="#fcd34d" font-size="9" font-family="JetBrains Mono, monospace">DMHH/Bill</text>
+          </g>
+
+          <!-- COGS 3-Tier -> 7 BI Suite -->
+          <g class="svg-edge" data-edge="e-cogs-bi" data-from="node-cogs-3tier" data-to="node-bi-suite" data-flow="cogs bi">
+            <path class="edge-line" d="M 566 272 L 632 272" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="568" y="253" width="62" height="15" rx="4" fill="#020617" />
+            <text x="599" y="263" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">Lợi nhuận</text>
+          </g>
+
+          <!-- Report Hook -> 7 BI Suite -->
+          <g class="svg-edge" data-edge="e-hook-bi" data-from="node-report-hook" data-to="node-bi-suite" data-flow="bi">
+            <path class="edge-line" d="M 890 182 L 890 210" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrow-violet)" />
+            <rect x="820" y="187" width="140" height="15" rx="4" fill="#020617" />
+            <text x="890" y="198" text-anchor="middle" fill="#c4b5fd" font-size="9" font-family="JetBrains Mono, monospace">So sánh % Tăng trưởng</text>
+          </g>
+
+          <!-- CI Stage 1-2 -> CI Stage 3-6 -->
+          <g class="svg-edge" data-edge="e-guards-eval" data-from="node-ci-guards" data-to="node-ci-eval" data-flow="ci">
+            <path class="edge-line" d="M 302 534 L 302 560" fill="none" stroke="#06b6d4" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+            <rect x="234" y="538" width="136" height="15" rx="4" fill="#020617" />
+            <text x="302" y="549" text-anchor="middle" fill="#67e8f9" font-size="9" font-family="JetBrains Mono, monospace">Static Gate An Toàn</text>
+          </g>
+
+          <!-- CI Stage 3-6 -> Vercel Thesis Branch -->
+          <g class="svg-edge" data-edge="e-eval-thesis" data-from="node-ci-eval" data-to="node-vercel-thesis" data-flow="ci deploy">
+            <path class="edge-line" d="M 566 592 L 598 592 L 598 476 L 632 476" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="556" y="520" width="84" height="15" rx="4" fill="#020617" />
+            <text x="598" y="530" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">exp/thesis</text>
+          </g>
+
+          <!-- CI Stage 3-6 -> Vercel Master Prod -->
+          <g class="svg-edge" data-edge="e-eval-prod" data-from="node-ci-eval" data-to="node-vercel-prod" data-flow="ci deploy">
+            <path class="edge-line" d="M 566 632 L 632 632" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrow-violet)" />
+            <rect x="568" y="613" width="62" height="15" rx="4" fill="#020617" />
+            <text x="599" y="623" text-anchor="middle" fill="#c4b5fd" font-size="9" font-family="JetBrains Mono, monospace">master</text>
+          </g>
+
+          <!-- Vercel Dual Deploy -> Runtime BI Suite -->
+          <g class="svg-edge" data-edge="e-deploy-bi" data-from="node-vercel-thesis" data-to="node-bi-suite" data-flow="deploy bi">
+            <path class="edge-line" d="M 890 418 L 890 334" fill="none" stroke="#8b5cf6" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arrow-violet)" />
+            <rect x="810" y="352" width="160" height="16" rx="4" fill="#020617" />
+            <text x="890" y="363" text-anchor="middle" fill="#c4b5fd" font-size="9.5" font-family="JetBrains Mono, monospace">Vận hành BI &amp; POS Live</text>
+          </g>
+
+          <!-- ==================== NODES ==================== -->
+
+          <!-- ZONE 1: node-bom-inputs -->
+          <g id="node-bom-inputs" class="svg-node" data-flow="cogs bi" onclick="selectNode('node-bom-inputs')">
+            <rect class="node-box" x="38" y="58" width="528" height="114" rx="12" fill="#083344" fill-opacity="0.42" stroke="#06b6d4" stroke-width="1.6" />
+            <text x="52" y="80" fill="#22d3ee" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">KHO NGUYÊN LIỆU &amp; ĐỊNH MỨC • DMHH / CAUHINH / NHAPXUATKHO</text>
+            <text x="52" y="100" fill="#ffffff" font-size="13" font-weight="700">Dữ Liệu Thực Đơn (53 Món), BOM (129 Dòng) &amp; Phiếu Nhập</text>
+            <text x="52" y="119" fill="#cbd5e1" font-size="10.5">• DMHH: 53 sản phẩm / 11 nhóm hàng • NGUYENLIEU: 52 nguyên liệu kho</text>
+            <text x="52" y="136" fill="#cbd5e1" font-size="10.5">• CAUHINH: 129 dòng công thức (Số lượng quy đổi || Số lượng cần)</text>
+            <text x="52" y="153" fill="#67e8f9" font-size="10.5">• NHAPXUATKHO: Lọc giá DonGia phiếu 'Nhập kho' mới nhất theo thời gian</text>
+          </g>
+
+          <!-- ZONE 1: node-cogs-3tier -->
+          <g id="node-cogs-3tier" class="svg-node" data-flow="cogs" onclick="selectNode('node-cogs-3tier')">
+            <rect class="node-box" x="38" y="200" width="528" height="134" rx="12" fill="#064e3b" fill-opacity="0.42" stroke="#10b981" stroke-width="1.6" />
+            <text x="52" y="222" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">3-TIER DYNAMIC BOM COGS ENGINE • reports/products/page.tsx</text>
+            <text x="52" y="242" fill="#ffffff" font-size="13" font-weight="700">Thác Tính Giá Vốn 3 Tầng Tự Động Cập Nhật Theo Giá Kho</text>
+            <text x="52" y="263" fill="#6ee7b7" font-size="10.5">• Tầng 1 (Ưu tiên cao nhất): DMHH['Giá vốn'] &gt; 0 do quản lý cố định</text>
+            <text x="52" y="281" fill="#cbd5e1" font-size="10.5">• Tầng 2 (BOM Động): Σ CAUHINH(active) × Giá 'Nhập kho' mới nhất</text>
+            <text x="52" y="299" fill="#fcd34d" font-size="10.5">• Tầng 3 (Fallback F&amp;B): Ước tính 35% doanh thu nếu món chưa gán BOM</text>
+            <text x="52" y="318" fill="#94a3b8" font-size="10">Đầu ra chính xác: Tổng Giá Vốn (COGS) → Lợi Nhuận Gộp &amp; Biên Lợi Nhuận (%)</text>
+          </g>
+
+          <!-- ZONE 2: node-report-hook -->
+          <g id="node-report-hook" class="svg-node" data-flow="bi" onclick="selectNode('node-report-hook')">
+            <rect class="node-box" x="632" y="58" width="516" height="124" rx="12" fill="#451a03" fill-opacity="0.4" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="646" y="80" fill="#fbbf24" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">PERIOD ANALYTICS HOOK • src/hooks/useReportData.ts</text>
+            <text x="646" y="100" fill="#ffffff" font-size="13" font-weight="700">Bộ Lọc Kỳ Linh Hoạt &amp; So Sánh Tăng Trưởng Cùng Kỳ</text>
+            <text x="646" y="120" fill="#cbd5e1" font-size="10.5">• 6 Chế độ kỳ: Ngày (day), Tuần, Tháng, Quý, Năm, Tùy chỉnh (custom)</text>
+            <text x="646" y="137" fill="#cbd5e1" font-size="10.5">• Lọc hóa đơn hợp lệ: Đã thanh toán, Hoàn thành, Ghi nợ, Nợ một phần</text>
+            <text x="646" y="155" fill="#fcd34d" font-size="10.5">• So sánh tự động với kỳ liền trước: % Tăng trưởng Doanh thu, Đơn, AOV</text>
+            <text x="646" y="172" fill="#94a3b8" font-size="9.5">Loại trừ đơn hủy/nháp giúp số liệu doanh thu và tăng trưởng trung thực 100%</text>
+          </g>
+
+          <!-- ZONE 2: node-bi-suite -->
+          <g id="node-bi-suite" class="svg-node" data-flow="bi cogs deploy" onclick="selectNode('node-bi-suite')">
+            <rect class="node-box" x="632" y="210" width="516" height="124" rx="12" fill="#2e1065" fill-opacity="0.44" stroke="#8b5cf6" stroke-width="1.6" />
+            <text x="646" y="232" fill="#a78bfa" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">7 BÁO CÁO BI ĐA CHIỀU • /reports/* + Chart.js 4.5</text>
+            <text x="646" y="252" fill="#ffffff" font-size="13" font-weight="700">7 Phân Hệ Báo Cáo Chuyên Sâu &amp; Báo Cáo Tổng Hợp</text>
+            <text x="646" y="272" fill="#cbd5e1" font-size="10.5">1. Tổng quan Dashboard • 2. Doanh số (24h Peak Hours, Kênh TT)</text>
+            <text x="646" y="289" fill="#cbd5e1" font-size="10.5">3. Sản phẩm (Margin %) • 4. Kho &amp; Nhập xuất • 5. Khách hàng CRM</text>
+            <text x="646" y="307" fill="#c4b5fd" font-size="10.5">6. Công nợ phải thu • 7. Báo cáo tổng hợp (comprehensive) + Xuất Excel</text>
+            <text x="646" y="324" fill="#94a3b8" font-size="9.5">Trực quan hóa bằng Chart.js kết hợp bảng phân tích Top sản phẩm / khung giờ vàng</text>
+          </g>
+
+          <!-- ZONE 3: node-ci-guards -->
+          <g id="node-ci-guards" class="svg-node" data-flow="ci" onclick="selectNode('node-ci-guards')">
+            <rect class="node-box" x="38" y="418" width="528" height="116" rx="12" fill="#4c0519" fill-opacity="0.45" stroke="#f43f5e" stroke-width="1.6" />
+            <text x="52" y="440" fill="#fb7185" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">CI STAGE 1–2 • scripts/check-env.mjs &amp; verify-integrity.mjs</text>
+            <text x="52" y="460" fill="#ffffff" font-size="13" font-weight="700">Chốt Chặn An Toàn DB &amp; Kiểm Tra Toàn Vẹn Mã Nguồn</text>
+            <text x="52" y="480" fill="#cbd5e1" font-size="10.5">• Stage 1 (check-env.mjs): Cấm test chạm Prod yeblrlzyellcawfleeox → Ép Staging</text>
+            <text x="52" y="497" fill="#cbd5e1" font-size="10.5">• Stage 2 (verify-integrity.mjs): Quét AST/Regex bắt React Hook thiếu import</text>
+            <text x="52" y="515" fill="#fda4af" font-size="10.5">• Ngăn lỗi runtime .toFixed() trên trường rating/DanhGia có thể bị null</text>
+          </g>
+
+          <!-- ZONE 3: node-ci-eval -->
+          <g id="node-ci-eval" class="svg-node" data-flow="ci deploy" onclick="selectNode('node-ci-eval')">
+            <rect class="node-box" x="38" y="560" width="528" height="116" rx="12" fill="#083344" fill-opacity="0.42" stroke="#06b6d4" stroke-width="1.6" />
+            <text x="52" y="582" fill="#22d3ee" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">CI STAGE 3–6 • Vitest + AI Eval 5x5 + Latency SLA + Build</text>
+            <text x="52" y="602" fill="#ffffff" font-size="13" font-weight="700">42 Suite Unit Test, Ma Trận AI >=80%, Độ Trễ p95 &amp; Next Build</text>
+            <text x="52" y="622" fill="#6ee7b7" font-size="10.5">• Stage 3: 42 Vitest Suites (npm test • Thực nghiệm 171/171 PASS)</text>
+            <text x="52" y="639" fill="#cbd5e1" font-size="10.5">• Stage 4 (eval-ai.ts): Ma trận nhầm lẫn 5x5 &gt;=80% (Đạt 100% / 55 câu test)</text>
+            <text x="52" y="657" fill="#67e8f9" font-size="10.5">• Stage 5–6: measure-latency p50=0.31ms / p95=0.65ms (&lt;=500ms) → next build</text>
+          </g>
+
+          <!-- ZONE 4: node-vercel-thesis -->
+          <g id="node-vercel-thesis" class="svg-node" data-flow="deploy bi" onclick="selectNode('node-vercel-thesis')">
+            <rect class="node-box" x="632" y="418" width="516" height="116" rx="12" fill="#064e3b" fill-opacity="0.42" stroke="#10b981" stroke-width="1.6" />
+            <text x="646" y="440" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">THESIS BRANCH • git branch: exp/thesis-perfect</text>
+            <text x="646" y="460" fill="#ffffff" font-size="13" font-weight="700">Môi Trường Demo &amp; Bảo Vệ Đồ Án Tốt Nghiệp</text>
+            <text x="646" y="480" fill="#6ee7b7" font-size="10.5">• URL Production: https://h2milktea-doan.vercel.app</text>
+            <text x="646" y="497" fill="#cbd5e1" font-size="10.5">• Tích hợp sẵn Cổng Sơ Đồ Kiến Trúc Archify (12 Sơ đồ + Scorecard 15 phân hệ)</text>
+            <text x="646" y="515" fill="#94a3b8" font-size="10">Cô lập dữ liệu thử nghiệm bảo vệ khỏi hóa đơn vận hành thực tế tại quán</text>
+          </g>
+
+          <!-- ZONE 4: node-vercel-prod -->
+          <g id="node-vercel-prod" class="svg-node" data-flow="deploy" onclick="selectNode('node-vercel-prod')">
+            <rect class="node-box" x="632" y="560" width="516" height="116" rx="12" fill="#2e1065" fill-opacity="0.44" stroke="#8b5cf6" stroke-width="1.6" />
+            <text x="646" y="582" fill="#a78bfa" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">PRODUCTION BRANCH • git branch: master</text>
+            <text x="646" y="602" fill="#ffffff" font-size="13" font-weight="700">Môi Trường Vận Hành Thực Tế Tại Quán Trà Sữa</text>
+            <text x="646" y="622" fill="#c4b5fd" font-size="10.5">• URL Production: https://h2milktea.vercel.app</text>
+            <text x="646" y="639" fill="#cbd5e1" font-size="10.5">• Kết nối Production Supabase PostgreSQL (ref: yeblrlzyellcawfleeox)</text>
+            <text x="646" y="657" fill="#94a3b8" font-size="10">Chỉ nhận code sau khi vượt qua toàn bộ 6 chốt chặn GitHub Actions CI/CD</text>
+          </g>
+
+        </svg>
+      </div>
+
+      <!-- BOTTOM SUMMARY CARDS -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-emerald-400 font-bold mb-1">📊 BOM COGS 3 Tầng Chính Xác</div>
+          <p class="text-slate-400 leading-relaxed">Kết nối trực tiếp 129 định mức <code class="text-cyan-300">CAUHINH</code> với đơn giá <code class="text-cyan-300">Nhập kho</code> mới nhất để tính lãi gộp sát thực tế, tự fallback <code class="text-amber-300">35%</code> nếu món chưa có BOM.</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-rose-400 font-bold mb-1">🛡️ CI Quality Gate 6 Tầng</div>
+          <p class="text-slate-400 leading-relaxed">Chặn nhầm Prod DB bằng <code class="text-rose-300">check-env.mjs</code>, quét AST hook bằng <code class="text-rose-300">verify-integrity.mjs</code>, chạy 42 suite Vitest, chấm AI Eval 5x5 (<code class="text-emerald-300">100%</code>) và độ trễ <code class="text-cyan-300">p95=0.65ms</code>.</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-violet-400 font-bold mb-1">🚀 Triển Khai Vercel Kép</div>
+          <p class="text-slate-400 leading-relaxed">Vận hành song song <code class="text-emerald-300">h2milktea-doan.vercel.app</code> (nhánh <code class="text-emerald-300">exp/thesis-perfect</code>) và <code class="text-violet-300">h2milktea.vercel.app</code> (nhánh <code class="text-violet-300">master</code>).</p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT: SEMANTIC PASSPORT -->
+    <aside class="w-full lg:w-96 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900/95 flex flex-col shrink-0">
+      <div class="p-3.5 border-b border-slate-800">
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          <input id="nodeSearch" type="text" placeholder="Tìm COGS, Vitest, check-env, vercel..." oninput="searchNodes(this.value)"
+            class="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none transition" />
+        </div>
+      </div>
+
+      <div class="p-4 flex-1 overflow-y-auto space-y-4">
+        <div id="passportCard" class="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="pKind" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              HƯỚNG DẪN TƯƠNG TÁC
+            </span>
+            <button onclick="clearSelection()" class="text-[11px] text-slate-500 hover:text-slate-300">Bỏ chọn</button>
+          </div>
+          <h2 id="pTitle" class="text-sm font-bold text-white leading-snug">
+            Nhấp vào bất kỳ khối nào trên sơ đồ
+          </h2>
+          <p id="pDesc" class="text-xs text-slate-400 leading-relaxed">
+            Chọn một khối trong 4 phân vùng (BOM COGS 3 Tầng, 7 Báo Cáo BI, 6-Stage CI Quality Gate, Dual Vercel Deployment) để xem mã nguồn thực tế, công thức tài chính và các ngưỡng kiểm thử tự động.
+          </p>
+          <div id="pMeta" class="space-y-2 pt-2 border-t border-slate-800/80 text-[11px]"></div>
+          <div id="pConnections" class="hidden pt-2 border-t border-slate-800/80">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Luồng liên kết trực tiếp</div>
+            <div id="pConnList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold text-slate-200">Kịch bản BI &amp; CI/CD Kép (8 bước)</span>
+            <button onclick="startWalkthrough()" class="text-[11px] text-emerald-400 hover:underline font-medium">Chạy từ đầu</button>
+          </div>
+          <div id="stepList" class="space-y-1.5 text-[11px]"></div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    const NODES = {
+      'node-bom-inputs': {
+        kind: 'KHO & ĐỊNH MỨC BOM',
+        color: 'cyan',
+        title: 'Dữ Liệu Thực Đơn (DMHH), Định Mức (CAUHINH) & Nhập Kho',
+        desc: 'Thu thập 53 sản phẩm / 11 nhóm hàng từ DMHH, 52 nguyên liệu từ NGUYENLIEU, 129 dòng công thức pha chế từ CAUHINH (dùng Số lượng quy đổi || Số lượng cần) và lọc các phiếu có loại "Nhập kho" trong NHAPXUATKHO để lấy DonGia nhập gần nhất.',
+        files: ['src/app/(dashboard)/reports/products/page.tsx', 'src/lib/navigation.ts'],
+        tables: ['DMHH (53)', 'NGUYENLIEU (52)', 'CAUHINH (129)', 'NHAPXUATKHO'],
+        tip: 'Việc tách riêng định mức chuẩn (CAUHINH) và giá nhập theo từng lô (NHAPXUATKHO) giúp tính giá vốn biến động theo giá thị trường đường, sữa, trà.'
+      },
+      'node-cogs-3tier': {
+        kind: 'GIÁ VỐN BOM 3 TẦNG',
+        color: 'emerald',
+        title: 'Thác Tính Giá Vốn Động 3 Tầng (3-Tier Dynamic BOM COGS)',
+        desc: 'Tính giá vốn từng sản phẩm bán ra theo 3 mức ưu tiên: Tầng 1 lấy DMHH["Giá vốn"] nếu > 0; Tầng 2 tính tổng Σ (định lượng BOM active × đơn giá Nhập kho mới nhất); Tầng 3 fallback về 35% doanh thu ngành F&B nếu chưa nhập BOM, từ đó suy ra Lợi nhuận gộp & Biên lợi nhuận %.',
+        files: ['src/app/(dashboard)/reports/products/page.tsx'],
+        tables: ['COGS Tầng 1/2/3', 'Lợi nhuận gộp', 'Margin %'],
+        tip: 'Chứng minh tính thông minh thực tiễn: dù chủ quán quên nhập công thức một món mới, báo cáo lợi nhuận không bị nhảy vọt lên 100% nhờ Tầng 3 fallback 35%.'
+      },
+      'node-report-hook': {
+        kind: 'BỘ LỌC KỲ & TĂNG TRƯỞNG',
+        color: 'amber',
+        title: 'Hook Phân Tích Kỳ & Tăng Trưởng Cùng Kỳ (useReportData)',
+        desc: 'Chuẩn hóa bộ lọc thời gian (day, week, month, quarter, year, custom), chỉ tổng hợp các hóa đơn có trạng thái hợp lệ ("Đã thanh toán", "Đã hoàn thành", "Hoàn thành", "Ghi nợ", "Nợ một phần") và tự động truy vấn kỳ liền trước để tính % tăng trưởng Doanh thu, Số đơn và AOV.',
+        files: ['src/hooks/useReportData.ts'],
+        tables: ['HOADON', 'HOADONDETAIL'],
+        tip: 'Mọi trang báo cáo đều dùng chung useReportData nên định nghĩa doanh thu và bộ lọc hóa đơn hủy đồng nhất 100% giữa các màn hình.'
+      },
+      'node-bi-suite': {
+        kind: '7 PHÂN HỆ BÁO CÁO BI',
+        color: 'violet',
+        title: 'Hệ Sinh Thái 7 Báo Cáo Đa Chiều (/reports/* + Chart.js)',
+        desc: 'Gồm 7 mô-đun phân tích: 1) Dashboard tổng quan, 2) Doanh số (biểu đồ khung giờ vàng 24h & kênh thanh toán), 3) Sản phẩm (lợi nhuận BOM COGS), 4) Kho & Nhập xuất, 5) Khách hàng CRM, 6) Công nợ phải thu, 7) Báo cáo tổng hợp liên mô-đun (comprehensive/page.tsx) kèm xuất Excel.',
+        files: ['src/app/(dashboard)/reports/dashboard/page.tsx', 'src/app/(dashboard)/reports/sales/page.tsx', 'src/app/(dashboard)/reports/products/page.tsx', 'src/app/(dashboard)/reports/comprehensive/page.tsx'],
+        tables: ['Chart.js 4.5.0', 'XLSX Export'],
+        tip: 'Chỉ ra biểu đồ khung giờ vàng 24h (Peak Hours) giúp chủ quán bố trí nhân sự ca chiều/tối hợp lý.'
+      },
+      'node-ci-guards': {
+        kind: 'CI STAGE 1–2 (BẢO VỆ TĨNH)',
+        color: 'rose',
+        title: 'Chốt Chặn DB Production & Kiểm Tra Toàn Vẹn Mã Nguồn',
+        desc: 'Stage 1 (scripts/check-env.mjs) kiểm tra FORBIDDEN_SUPABASE_REFS trên NEXT_PUBLIC_SUPABASE_URL và DATABASE_URL để chặn tuyệt đối việc chạy test làm bẩn DB Production yeblrlzyellcawfleeox (tự trỏ về Staging uhnrkyzicqhozwlimvew). Stage 2 (verify-integrity.mjs) quét src/ phát hiện React hook dùng thiếu import hoặc gọi .toFixed() nguy hiểm trên rating null.',
+        files: ['.github/workflows/ci.yml', 'scripts/check-env.mjs', 'scripts/verify-integrity.mjs'],
+        tables: ['Prod Guard: yeblrlzyellcawfleeox', 'Staging: uhnrkyzicqhozwlimvew'],
+        tip: 'Là điểm nhấn kỹ thuật phần mềm rất đắt giá: tự động ngăn tai nạn xóa nhầm dữ liệu quán thật ngay cả trên máy lập trình viên.'
+      },
+      'node-ci-eval': {
+        kind: 'CI STAGE 3–6 (TEST & EVAL)',
+        color: 'cyan',
+        title: '42 Vitest Suites, AI Eval 5x5 (>=80%), Latency SLA & Next Build',
+        desc: 'Stage 3 chạy npm test (42 suite Vitest, 171/171 PASS). Stage 4 (eval-ai.ts) đánh giá ma trận nhầm lẫn 5x5 qua 5 intent (add, remove, select_table, qa, none) yêu cầu >=80% (thực tế đạt 100% trên 55 test). Stage 5 (measure-latency.ts) đo 200 mẫu (p50=0.31ms, p95=0.65ms <= 500ms SLA). Stage 6 build sản xuất Next.js 15.',
+        files: ['.github/workflows/ci.yml', 'package.json', 'scripts/eval-ai.ts', 'scripts/measure-latency.ts'],
+        tables: ['42 Vitest Suites', 'eval:ai (5x5 >=80%)', 'eval:latency (<=500ms)'],
+        tip: 'Nhấn mạnh con số thực nghiệm đo đạc tự động trong CI: Tier 1 AI Router đạt độ chính xác 100% với p50 = 0.31ms, p95 = 0.65ms.'
+      },
+      'node-vercel-thesis': {
+        kind: 'VERCEL ĐỒ ÁN (EXP/THESIS)',
+        color: 'emerald',
+        title: 'Triển Khai Nhánh Bảo Vệ Đồ Án (h2milktea-doan.vercel.app)',
+        desc: 'Nhánh exp/thesis-perfect tự động build & deploy lên https://h2milktea-doan.vercel.app sau khi qua toàn bộ 6 tầng CI. Tích hợp trọn vẹn bộ 12 sơ đồ kiến trúc Archify tương tác, dữ liệu mẫu chuẩn hóa và tối ưu cho buổi bảo vệ trước Hội đồng.',
+        files: ['.github/workflows/ci.yml'],
+        tables: ['Branch: exp/thesis-perfect', 'https://h2milktea-doan.vercel.app'],
+        tip: 'Tách biệt hoàn toàn đường link demo cho Hội đồng chấm điểm với đường link vận hành tại quán thật.'
+      },
+      'node-vercel-prod': {
+        kind: 'VERCEL VẬN HÀNH QUÁN (MASTER)',
+        color: 'violet',
+        title: 'Triển Khai Nhánh Production Chính (h2milktea.vercel.app)',
+        desc: 'Nhánh master kết nối tới Supabase Production (yeblrlzyellcawfleeox), phát hành lên https://h2milktea.vercel.app phục vụ thu ngân, nhân viên order Mobile và khách hàng quét QR tại quán thực tế.',
+        files: ['.github/workflows/ci.yml'],
+        tables: ['Branch: master', 'https://h2milktea.vercel.app'],
+        tip: 'Chứng minh đồ án không chỉ nằm trên giấy hay localhost mà có kiến trúc triển khai Dual Production chuẩn SaaS.'
+      }
+    };
+
+    const STEPS = [
+      {
+        title: 'Bước 1 — Thu Thập Dữ Liệu Thực Đơn, BOM & Giá Nhập Kho',
+        desc: 'Hệ thống tổng hợp 53 món DMHH, 129 định mức CAUHINH và tìm đơn giá "Nhập kho" gần nhất của từng nguyên liệu trong NHAPXUATKHO.',
+        nodes: ['node-bom-inputs'],
+        edges: []
+      },
+      {
+        title: 'Bước 2 — Chạy Thác Tính Giá Vốn BOM COGS 3 Tầng',
+        desc: 'Ưu tiên Giá vốn cố định → Tính động từ BOM CAUHINH × Giá nhập mới nhất → Dự phòng 35% F&B nếu chưa có BOM, xuất Lợi nhuận gộp & Margin %.',
+        nodes: ['node-bom-inputs', 'node-cogs-3tier'],
+        edges: ['e-inputs-cogs']
+      },
+      {
+        title: 'Bước 3 — Phân Tích Tăng Trưởng Cùng Kỳ Qua useReportData',
+        desc: 'useReportData lọc hóa đơn hợp lệ (bao gồm Ghi nợ / Nợ một phần), loại đơn hủy và tính % tăng trưởng Doanh thu, Đơn, AOV so với kỳ liền trước.',
+        nodes: ['node-bom-inputs', 'node-report-hook'],
+        edges: ['e-inputs-hook']
+      },
+      {
+        title: 'Bước 4 — Hiển Thị Hệ Sinh Thái 7 Báo Cáo BI & Xuất Excel',
+        desc: 'Giá vốn 3 tầng và số liệu kỳ đổ về 7 màn hình /reports/* (Dashboard, Doanh số 24h, Sản phẩm, Kho, Khách hàng, Công nợ, Tổng hợp).',
+        nodes: ['node-cogs-3tier', 'node-report-hook', 'node-bi-suite'],
+        edges: ['e-cogs-bi', 'e-hook-bi']
+      },
+      {
+        title: 'Bước 5 — CI Stage 1–2: Chặn DB Production & Quét Toàn Vẹn AST',
+        desc: 'Khi push code lên GitHub, check-env.mjs cấm chạm DB Prod (ép Staging) và verify-integrity.mjs quét mọi file TSX bắt Hook/toFixed nguy hiểm.',
+        nodes: ['node-ci-guards'],
+        edges: []
+      },
+      {
+        title: 'Bước 6 — CI Stage 3–6: 42 Vitest, AI Eval 5x5, Latency & Build',
+        desc: 'CI chạy 42 Vitest Suites (171/171 PASS), eval-ai (100% / 55 câu >= 80%), đo p95=0.65ms (<=500ms) và biên dịch Next.js build thành công.',
+        nodes: ['node-ci-guards', 'node-ci-eval'],
+        edges: ['e-guards-eval']
+      },
+      {
+        title: 'Bước 7 — Triển Khai Kép: Nhánh Đồ Án (h2milktea-doan.vercel.app)',
+        desc: 'Pipeline xanh phát hành nhánh exp/thesis-perfect lên h2milktea-doan.vercel.app phục vụ trình chiếu bảo vệ & tra cứu Archify Portal.',
+        nodes: ['node-ci-eval', 'node-vercel-thesis'],
+        edges: ['e-eval-thesis']
+      },
+      {
+        title: 'Bước 8 — Triển Khai Kép: Nhánh Quán Thật (h2milktea.vercel.app)',
+        desc: 'Nhánh master phát hành lên h2milktea.vercel.app kết nối DB Production, khép kín chu trình CI/CD phục vụ phân tích BI thời gian thực tại quán.',
+        nodes: ['node-ci-eval', 'node-vercel-prod', 'node-vercel-thesis', 'node-bi-suite'],
+        edges: ['e-eval-prod', 'e-deploy-bi']
+      }
+    ];
+
+    let currentScale = 1;
+    let currentStep = -1;
+    let playTimer = null;
+
+    function initStepList() {
+      const list = document.getElementById('stepList');
+      list.innerHTML = STEPS.map((s, idx) => `
+        <button onclick="goToStep(${idx})" data-step-btn="${idx}"
+          class="w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2">
+          <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">${idx + 1}</span>
+          <span class="leading-snug">${s.title.replace(/^Bước \d+ — /, '')}</span>
+        </button>
+      `).join('');
+    }
+
+    function selectNode(nodeId) {
+      stopWalkthrough(false);
+      const info = NODES[nodeId];
+      if (!info) return;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+
+      const connectedNodes = new Set([nodeId]);
+      const connectedEdges = [];
+      document.querySelectorAll('.svg-edge').forEach(edge => {
+        if (edge.dataset.from === nodeId || edge.dataset.to === nodeId) {
+          edge.classList.add('is-active');
+          connectedNodes.add(edge.dataset.from);
+          connectedNodes.add(edge.dataset.to);
+          connectedEdges.push({
+            id: edge.dataset.from === nodeId ? edge.dataset.to : edge.dataset.from,
+            dir: edge.dataset.from === nodeId ? '→' : '←'
+          });
+        }
+      });
+      connectedNodes.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('is-active');
+      });
+
+      renderPassport(info, connectedEdges);
+    }
+
+    function renderPassport(info, connections = []) {
+      const colorMap = {
+        emerald: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+        cyan: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+        violet: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+        amber: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+        rose: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+        orange: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+      };
+      const pKind = document.getElementById('pKind');
+      pKind.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold border ' + (colorMap[info.color] || colorMap.emerald);
+      pKind.textContent = info.kind;
+      document.getElementById('pTitle').textContent = info.title;
+      document.getElementById('pDesc').textContent = info.desc;
+
+      document.getElementById('pMeta').innerHTML = `
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Mã nguồn / Pipeline:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.files.map(f => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-300 font-mono text-[10px]">${f}</code>`).join('')}</div>
+        </div>
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Bảng / Ngưỡng SLA / URL:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.tables.map(t => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-cyan-300 font-mono text-[10px]">${t}</code>`).join('')}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200/90 text-[11px] leading-relaxed">
+          <strong class="text-amber-300">💡 Bảo vệ đồ án:</strong> ${info.tip}
+        </div>
+      `;
+
+      const connWrap = document.getElementById('pConnections');
+      const connList = document.getElementById('pConnList');
+      if (connections.length > 0) {
+        connWrap.classList.remove('hidden');
+        connList.innerHTML = connections.map(c => {
+          const target = NODES[c.id];
+          return target ? `<button onclick="selectNode('${c.id}')" class="px-2 py-1 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-300 transition">${c.dir} ${target.title.split('(')[0].trim()}</button>` : '';
+        }).join('');
+      } else {
+        connWrap.classList.add('hidden');
+      }
+    }
+
+    function clearSelection() {
+      stopWalkthrough(false);
+      document.getElementById('archSvg').classList.remove('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      document.getElementById('pKind').textContent = 'HƯỚNG DẪN TƯƠNG TÁC';
+      document.getElementById('pTitle').textContent = 'Nhấp vào bất kỳ khối nào trên sơ đồ';
+      document.getElementById('pDesc').textContent = 'Chọn một khối trong 4 phân vùng (BOM COGS 3 Tầng, 7 Báo Cáo BI, 6-Stage CI Quality Gate, Dual Vercel Deployment) để xem mã nguồn thực tế, công thức tài chính và các ngưỡng kiểm thử tự động.';
+      document.getElementById('pMeta').innerHTML = '';
+      document.getElementById('pConnections').classList.add('hidden');
+    }
+
+    function filterFlow(flow) {
+      stopWalkthrough(false);
+      document.querySelectorAll('.flow-btn').forEach(b => {
+        if (b.dataset.flow === flow) {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition';
+        } else {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition';
+        }
+      });
+
+      const svg = document.getElementById('archSvg');
+      if (flow === 'all') {
+        svg.classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+        return;
+      }
+
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => {
+        const flows = (el.dataset.flow || '').split(' ');
+        el.classList.toggle('is-active', flows.includes(flow));
+      });
+    }
+
+    function applyStep(idx) {
+      currentStep = idx;
+      const step = STEPS[idx];
+      if (!step) return;
+
+      document.getElementById('walkBanner').classList.remove('hidden');
+      document.getElementById('walkStepTitle').textContent = step.title + ':';
+      document.getElementById('walkStepDesc').textContent = step.desc;
+      document.getElementById('stepBadge').textContent = `${idx + 1}/${STEPS.length}`;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node').forEach(n => n.classList.toggle('is-active', step.nodes.includes(n.id)));
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.toggle('is-active', step.edges.includes(e.dataset.edge)));
+
+      document.querySelectorAll('[data-step-btn]').forEach(btn => {
+        const active = Number(btn.dataset.stepBtn) === idx;
+        btn.className = active
+          ? 'w-full text-left px-2.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 transition flex items-start gap-2 font-medium'
+          : 'w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2';
+      });
+
+      if (step.nodes[0] && NODES[step.nodes[0]]) {
+        renderPassport(NODES[step.nodes[0]], []);
+      }
+    }
+
+    function goToStep(idx) {
+      pausePlay();
+      applyStep(idx);
+    }
+
+    function nextStep() {
+      pausePlay();
+      const next = (currentStep + 1) % STEPS.length;
+      applyStep(next);
+    }
+
+    function prevStep() {
+      pausePlay();
+      const prev = currentStep <= 0 ? STEPS.length - 1 : currentStep - 1;
+      applyStep(prev);
+    }
+
+    function startWalkthrough() {
+      applyStep(0);
+      if (!playTimer) togglePlay();
+    }
+
+    function togglePlay() {
+      if (playTimer) {
+        pausePlay();
+        return;
+      }
+      if (currentStep < 0) applyStep(0);
+      document.getElementById('playIcon').textContent = '❚❚';
+      document.getElementById('playLabel').textContent = 'Tạm dừng';
+      playTimer = setInterval(() => {
+        const next = (currentStep + 1) % STEPS.length;
+        applyStep(next);
+      }, 3200);
+    }
+
+    function pausePlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      document.getElementById('playIcon').textContent = '▶';
+      document.getElementById('playLabel').textContent = 'Mô phỏng';
+    }
+
+    function stopWalkthrough(clearVisuals) {
+      pausePlay();
+      currentStep = -1;
+      document.getElementById('walkBanner').classList.add('hidden');
+      document.getElementById('stepBadge').textContent = `0/${STEPS.length}`;
+      document.querySelectorAll('[data-step-btn]').forEach(btn => {
+        btn.className = 'w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2';
+      });
+      if (clearVisuals) {
+        document.getElementById('archSvg').classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      }
+    }
+
+    function searchNodes(q) {
+      const term = q.trim().toLowerCase();
+      const svg = document.getElementById('archSvg');
+      if (!term) {
+        svg.classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+        return;
+      }
+      svg.classList.add('canvas-focusing');
+      let firstMatch = null;
+      Object.entries(NODES).forEach(([id, info]) => {
+        const hay = `${info.title} ${info.desc} ${info.files.join(' ')} ${info.tables.join(' ')}`.toLowerCase();
+        const hit = hay.includes(term);
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('is-active', hit);
+        if (hit && !firstMatch) firstMatch = id;
+      });
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.remove('is-active'));
+      if (firstMatch) renderPassport(NODES[firstMatch], []);
+    }
+
+    function zoomSvg(delta) {
+      currentScale = Math.min(1.5, Math.max(0.65, currentScale + delta));
+      document.getElementById('archSvg').style.transform = `scale(${currentScale})`;
+      document.getElementById('zoomPct').textContent = `${Math.round(currentScale * 100)}%`;
+    }
+
+    function resetView() {
+      currentScale = 1;
+      document.getElementById('archSvg').style.transform = 'scale(1)';
+      document.getElementById('zoomPct').textContent = '100%';
+      document.getElementById('nodeSearch').value = '';
+      filterFlow('all');
+      clearSelection();
+    }
+
+    initStepList();
+  </script>
+</body>
+</html>

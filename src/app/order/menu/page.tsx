@@ -246,8 +246,8 @@ function MenuPageContent() {
         categoryCounts={categoryCounts}
       />
 
-      {/* Banner Gacha Gacha Mở Hòm Đồ Uống (Mục #1) */}
-      <div className="px-4 pt-3">
+      {/* Banner Gacha Gacha Mở Hòm Đồ Uống (Chỉ hiển thị khối lớn trên Tablet/PC, trên Điện thoại thu gọn thành nút Pill cạnh bộ chọn Grid/List) */}
+      <div className="hidden sm:block px-4 pt-3">
         <button
           type="button"
           onClick={() => setIsGachaOpen(true)}
@@ -277,10 +277,20 @@ function MenuPageContent() {
         </button>
       </div>
 
-      {/* View Mode & Results Count Bar (Mục #13) */}
-      <div className="px-4 pt-3 pb-1 flex items-center justify-between text-xs text-gray-500">
-        <span>Hiển thị <strong className="text-gray-800">{filteredProducts.length}</strong> món</span>
-        <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg border border-gray-200">
+      {/* View Mode & Results Count Bar + Nút Gacha thu gọn trên Điện thoại */}
+      <div className="px-4 pt-2.5 pb-1 flex items-center justify-between gap-2 text-xs text-gray-500">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="whitespace-nowrap">Hiển thị <strong className="text-gray-800">{filteredProducts.length}</strong> món</span>
+          <button
+            type="button"
+            onClick={() => setIsGachaOpen(true)}
+            className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-[11px] shadow-2xs active:scale-95 shrink-0"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Gợi ý ngẫu nhiên</span>
+          </button>
+        </div>
+        <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg border border-gray-200 shrink-0">
           <button
             onClick={() => handleToggleViewMode('grid')}
             className={`p-1.5 rounded-md transition-colors ${

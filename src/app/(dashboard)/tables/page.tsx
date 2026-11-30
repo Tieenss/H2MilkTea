@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { MapPin, Plus, Search, X, Layers, Compass, ArrowUpDown } from 'lucide-react';
+import { MapPin, Plus, Search, X, Layers, Compass, ArrowUpDown, LayoutGrid, List, Edit2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -68,6 +68,7 @@ export default function TablePage() {
   const [capacityFilter, setCapacityFilter] = useState<string>('all');
   const [areaFilter, setAreaFilter] = useState<string>('Tất cả');
   const [sortMode, setSortMode] = useState<TableSortMode>('name-asc');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Bulk add states & initial config
   const [isBulkDialogOpen, setIsBulkDialogOpen] = useState(false);
@@ -395,11 +396,41 @@ export default function TablePage() {
 
       {/* Search & Secondary Filters + Sort Selector */}
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Bộ lọc, sắp xếp và tìm kiếm</CardTitle>
-          <CardDescription className="text-xs">
-            Sắp xếp thứ tự bàn tự nhiên (A → Z / Z → A), lọc theo trạng thái hoặc sức chứa
-          </CardDescription>
+        <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-base">Bộ lọc, sắp xếp và tìm kiếm</CardTitle>
+            <CardDescription className="text-xs">
+              Sắp xếp thứ tự bàn tự nhiên (A → Z / Z → A), lọc theo trạng thái, sức chứa hoặc đổi kiểu hiển thị
+            </CardDescription>
+          </div>
+          <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`px-2 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+              title="Xem dạng Lưới"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Lưới</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`px-2 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+              title="Xem dạng Danh sách gọn"
+            >
+              <List className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Danh sách</span>
+            </button>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col lg:flex-row gap-3">
@@ -542,18 +573,68 @@ export default function TablePage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {group.tables.map((table) => (
-                    <TableCard
-                      key={table.IDBAN}
-                      table={table}
-                      onEdit={handleEdit}
-                      onDelete={handleDelete}
-                      isAdmin={isAdmin}
-                      isManager={isManager}
-                    />
-                  ))}
-                </div>
+                {viewMode === 'grid' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {group.tables.map((table) => (
+                      <TableCard
+                        key={table.IDBAN}
+                        table={table}
+                        onEdit={handleEdit}
+                        onDelete={handleDelete}
+                        isAdmin={isAdmin}
+                        isManager={isManager}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
+                    {group.tables.map((table) => (
+                      <div
+                        key={table.IDBAN}
+                        className="h2-perf-list-row px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={cn(
+                              "w-2.5 h-2.5 rounded-full shrink-0",
+                              table['Trạng thái'] === 'Bảo trì'
+                                ? 'bg-red-500'
+                                : table['Trạng thái sử dụng'] === 'Đang sử dụng'
+                                  ? 'bg-amber-500'
+                                  : 'bg-emerald-500'
+                            )}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                              {table['Tên bàn']}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              Mã: {table.IDBAN} · Sức chứa: {table['Sức chứa tối đa'] || 4} người · {table['Trạng thái']}
+                            </div>
+                          </div>
+                        </div>
+                        {(isAdmin || isManager) && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button variant="outline" size="sm" onClick={() => handleEdit(table)} className="h-8 px-2.5 text-xs">
+                              <Edit2 className="w-3.5 h-3.5 mr-1" />
+                              Sửa
+                            </Button>
+                            {table['Tên bàn'] !== 'Khách mua về' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleDelete(table.IDBAN)}
+                                className="h-8 px-2 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
             ))}
 
@@ -594,18 +675,68 @@ export default function TablePage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {filteredTables.map((table) => (
-                <TableCard
-                  key={table.IDBAN}
-                  table={table}
-                  onEdit={handleEdit}
-                  onDelete={handleDelete}
-                  isAdmin={isAdmin}
-                  isManager={isManager}
-                />
-              ))}
-            </div>
+            {viewMode === 'grid' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {filteredTables.map((table) => (
+                  <TableCard
+                    key={table.IDBAN}
+                    table={table}
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                    isAdmin={isAdmin}
+                    isManager={isManager}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
+                {filteredTables.map((table) => (
+                  <div
+                    key={table.IDBAN}
+                    className="h2-perf-list-row px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={cn(
+                          "w-2.5 h-2.5 rounded-full shrink-0",
+                          table['Trạng thái'] === 'Bảo trì'
+                            ? 'bg-red-500'
+                            : table['Trạng thái sử dụng'] === 'Đang sử dụng'
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
+                        )}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                          {table['Tên bàn']}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          Mã: {table.IDBAN} · Sức chứa: {table['Sức chứa tối đa'] || 4} người · {table['Trạng thái']}
+                        </div>
+                      </div>
+                    </div>
+                    {(isAdmin || isManager) && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button variant="outline" size="sm" onClick={() => handleEdit(table)} className="h-8 px-2.5 text-xs">
+                          <Edit2 className="w-3.5 h-3.5 mr-1" />
+                          Sửa
+                        </Button>
+                        {table['Tên bàn'] !== 'Khách mua về' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleDelete(table.IDBAN)}
+                            className="h-8 px-2 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
       </div>

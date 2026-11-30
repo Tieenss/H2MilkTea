@@ -214,7 +214,7 @@ export default function SystemFeaturesSettingsPage() {
     toast.success('Đã bật tất cả công tắc tính năng trên bản nháp. Nhấn "Lưu cấu hình" để áp dụng!');
   };
 
-  // Khôi phục mặc định
+  // Khôi phục mặc định / Chế độ chuẩn Bảo vệ Đồ án
   const handleResetDefault = () => {
     if (!isAdmin) return;
     const defaults = createDefaultFeatureConfig();
@@ -222,19 +222,61 @@ export default function SystemFeaturesSettingsPage() {
     toast.success('Đã đặt lại về cấu hình mặc định (Máy quét mã vạch & Thuế VAT: Tắt, các tính năng POS khác: Bật).');
   };
 
-  // Lưu cấu hình lên Supabase & LocalStorage
+  const handleApplyThesisSafeMode = async () => {
+    if (!isAdmin) return;
+    const safeDefaults = createDefaultFeatureConfig();
+    // Bật đầy đủ các phân hệ cốt lõi phục vụ demo bảo vệ đồ án
+    safeDefaults.flags.pos_topping_modal = true;
+    safeDefaults.flags.pos_transfer_table = true;
+    safeDefaults.flags.pos_customer_Create = true;
+    safeDefaults.flags.pos_qr_inbox = true;
+    safeDefaults.flags.pos_kitchen_print = true;
+    safeDefaults.flags.pos_ai_assistant = true;
+    safeDefaults.flags.pos_offline_queue = true;
+    safeDefaults.flags.enforce_single_device_session = true;
+    safeDefaults.flags.pos_barcode_scanner = false;
+    safeDefaults.flags.enableVat = false;
+    setDraftConfig(safeDefaults);
+    const toastId = toast.loading('Đang kích hoạt Cấu hình Chuẩn Bảo vệ Đồ án...');
+    const res = await updateConfig(safeDefaults);
+    if (res.success) {
+      toast.success('🛡️ Đã kích hoạt & lưu Cấu hình Chuẩn Bảo vệ Đồ án (POS, QR, Bếp KDS, AI, OCC & BOM sẵn sàng 100%)!', { id: toastId, duration: 4500 });
+    } else {
+      toast.success('🛡️ Đã áp dụng Cấu hình Chuẩn Bảo vệ Đồ án trên thiết bị này!', { id: toastId });
+    }
+  };
+
+  // Lưu cấu hình lên Supabase & LocalStorage (kèm Graceful Drain khi tắt Bếp KDS)
   const handleSaveConfig = async () => {
     if (!isAdmin) {
       toast.error('Bạn không có quyền lưu cài đặt hệ thống!');
       return;
     }
     const toastId = toast.loading('Đang lưu cấu hình tính năng hệ thống...');
+    const wasKitchenEnabled = config.flags.pos_kitchen_print !== false;
+    const isKitchenNowDisabled = draftConfig.flags.pos_kitchen_print === false;
+
+    if (wasKitchenEnabled && isKitchenNowDisabled) {
+      try {
+        await fetch('/api/kitchen/clear-stale', { method: 'POST' });
+      } catch {
+        // Bỏ qua nếu không có đơn treo
+      }
+    }
+
     const res = await updateConfig(draftConfig);
     if (res.success) {
-      toast.success(
-        'Đã lưu cấu hình chức năng! Mọi tài khoản cấp dưới sẽ áp dụng ngay khi tải lại trang.',
-        { id: toastId, duration: 4000 }
-      );
+      if (wasKitchenEnabled && isKitchenNowDisabled) {
+        toast.success(
+          'Đã tắt chức năng Bếp KDS: Tab Màn hình Bếp đã ẩn khỏi menu, POS ngừng gửi đơn về bếp và các đơn chờ đã tự động hoàn tất an toàn!',
+          { id: toastId, duration: 5000 }
+        );
+      } else {
+        toast.success(
+          'Đã lưu cấu hình chức năng! Hệ thống đã đồng bộ ngay lập tức.',
+          { id: toastId, duration: 4000 }
+        );
+      }
     } else {
       toast.error(res.error || 'Đã lưu cục bộ nhưng có lỗi khi đồng bộ máy chủ.', {
         id: toastId,
@@ -412,7 +454,17 @@ export default function SystemFeaturesSettingsPage() {
         </div>
 
         {activeTab === 'global' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={handleApplyThesisSafeMode}
+              disabled={!isAdmin || isSaving}
+              className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
+            >
+              <ShieldCheck className="h-4 w-4 mr-1.5" />
+              Chuẩn Bảo vệ Đồ án (1-Click)
+            </Button>
             <Button
               variant="outline"
               size="sm"

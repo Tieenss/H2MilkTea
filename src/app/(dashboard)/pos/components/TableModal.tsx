@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
-import { ArrowUpDown } from 'lucide-react';
+import React, { useState, useMemo, useCallback, useEffect, memo } from 'react';
+import { ArrowUpDown, LayoutGrid, List } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +42,27 @@ export const TableModal: React.FC<TableModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedArea, setSelectedArea] = useState<string>('Tất cả');
   const [sortMode, setSortMode] = useState<TableSortMode>('name-asc');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('h2_pos_table_view_mode');
+      if (saved === 'grid' || saved === 'list') {
+        setViewMode(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleToggleViewMode = (mode: 'grid' | 'list') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('h2_pos_table_view_mode', mode);
+    } catch {
+      // ignore
+    }
+  };
 
   const calculateTotal = (items: CartItem[]): number => {
     return items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -122,33 +143,56 @@ export const TableModal: React.FC<TableModalProps> = ({
   const selectedTable = tables.find(t => t.IDBAN === selectedTableId);
   const canTransferFromTable = selectedTable && selectedTable['Tên bàn'] !== 'Khách mua về';
 
-  const renderTableGrid = (tableList: Table[]) => (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-      {tableList.map((table) => {
-        const tableItems = getTableCart(table);
-        const hasOrder = tableItems.length > 0;
-        const isCurrentTable = selectedTableId === table.IDBAN || selectedTableId === table['Tên bàn'];
-        const presence = presenceByTable?.get(table.IDBAN);
+  const renderTableGrid = (tableList: Table[]) =>
+    viewMode === 'grid' ? (
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3">
+        {tableList.map((table) => {
+          const tableItems = getTableCart(table);
+          const hasOrder = tableItems.length > 0;
+          const isCurrentTable = selectedTableId === table.IDBAN || selectedTableId === table['Tên bàn'];
+          const presence = presenceByTable?.get(table.IDBAN);
 
-        return (
-          <TableCard
-            key={table.IDBAN}
-            table={table}
-            hasOrder={hasOrder}
-            itemCount={tableItems.reduce((sum, it) => sum + it.quantity, 0)}
-            isCurrentTable={isCurrentTable}
-            orderTotal={hasOrder ? calculateTotal(tableItems) : 0}
-            presence={presence}
-            onSelect={onSelectTable}
-          />
-        );
-      })}
-    </div>
-  );
+          return (
+            <TableCard
+              key={table.IDBAN}
+              table={table}
+              hasOrder={hasOrder}
+              itemCount={tableItems.reduce((sum, it) => sum + it.quantity, 0)}
+              isCurrentTable={isCurrentTable}
+              orderTotal={hasOrder ? calculateTotal(tableItems) : 0}
+              presence={presence}
+              onSelect={onSelectTable}
+            />
+          );
+        })}
+      </div>
+    ) : (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        {tableList.map((table) => {
+          const tableItems = getTableCart(table);
+          const hasOrder = tableItems.length > 0;
+          const isCurrentTable = selectedTableId === table.IDBAN || selectedTableId === table['Tên bàn'];
+          const presence = presenceByTable?.get(table.IDBAN);
+
+          return (
+            <TableListRow
+              key={table.IDBAN}
+              table={table}
+              hasOrder={hasOrder}
+              itemCount={tableItems.reduce((sum, it) => sum + it.quantity, 0)}
+              isCurrentTable={isCurrentTable}
+              orderTotal={hasOrder ? calculateTotal(tableItems) : 0}
+              presence={presence}
+              onSelect={onSelectTable}
+            />
+          );
+        })}
+      </div>
+    );
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-2 backdrop-blur-sm">
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800">
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-2 backdrop-blur-xs h2-modal-backdrop">
+      <div className="h2-modal-panel bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800">
         {/* Header */}
         <div className="flex justify-between items-center p-4 border-b border-gray-200 dark:border-slate-800">
           <div>
@@ -286,8 +330,38 @@ export const TableModal: React.FC<TableModalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm tên bàn..."
-              className="text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 w-32 sm:w-40 text-slate-800 dark:text-slate-100"
+              className="text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 w-28 sm:w-40 text-slate-800 dark:text-slate-100"
             />
+
+            {/* Nút chuyển đổi dạng Lưới (Grid) ⇄ Danh sách (List) cho Chọn Bàn */}
+            <div className="inline-flex items-center gap-0.5 bg-white dark:bg-slate-800 p-0.5 rounded-lg border border-gray-300 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => handleToggleViewMode('grid')}
+                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  viewMode === 'grid'
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
+                title="Xem bàn dạng Lưới"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline text-[11px]">Lưới</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleViewMode('list')}
+                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
+                title="Xem bàn dạng Danh sách dễ bấm trên điện thoại"
+              >
+                <List className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline text-[11px]">Danh sách</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -426,7 +500,7 @@ interface TableCardProps {
   onSelect: (tableId: string) => void;
 }
 
-const TableCard: React.FC<TableCardProps> = ({
+const TableCard: React.FC<TableCardProps> = memo(({
   table,
   hasOrder,
   itemCount,
@@ -477,7 +551,7 @@ const TableCard: React.FC<TableCardProps> = ({
   return (
     <Card
       onClick={() => onSelect(table.IDBAN)}
-      className={`p-3 rounded-xl cursor-pointer border-2 transition-all duration-200 hover:shadow-md flex flex-col justify-between min-h-[140px] ${getTableStatusClass()} ${
+      className={`h2-perf-card h2-interactive-card p-3 rounded-xl cursor-pointer border-2 flex flex-col justify-between min-h-[140px] ${getTableStatusClass()} ${
         isCurrentTable ? 'ring-2 ring-blue-600 shadow-md border-blue-500' : ''
       }`}
     >
@@ -542,7 +616,78 @@ const TableCard: React.FC<TableCardProps> = ({
       </div>
     </Card>
   );
-};
+});
+TableCard.displayName = 'TableCard';
+
+const TableListRow: React.FC<TableCardProps> = memo(({
+  table,
+  hasOrder,
+  itemCount,
+  isCurrentTable,
+  orderTotal,
+  presence,
+  onSelect,
+}) => {
+  const isTakeaway = table['Tên bàn'] === 'Khách mua về';
+  const isOccupied = hasOrder || table['Trạng thái sử dụng'] === 'Đang sử dụng';
+  const areaName = detectTableArea(table['Tên bàn'], table['Khu vực']);
+  const hasCustomerViewing = presence?.customerCount && presence.customerCount > 0;
+
+  return (
+    <div
+      onClick={() => onSelect(table.IDBAN)}
+      className={`h2-perf-list-row p-2.5 rounded-xl border-2 cursor-pointer flex items-center justify-between gap-2.5 select-none active:scale-[0.99] transition-colors ${
+        isOccupied
+          ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700'
+          : isTakeaway
+            ? 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+            : 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800'
+      } ${isCurrentTable ? 'ring-2 ring-blue-600 border-blue-500' : ''}`}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span
+          className={`w-3 h-3 rounded-full shrink-0 ${
+            isOccupied ? 'bg-amber-500 animate-pulse' : isTakeaway ? 'bg-slate-400' : 'bg-emerald-500'
+          }`}
+        />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
+              {table['Tên bàn']}
+            </span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-300 font-medium shrink-0">
+              {areaName}
+            </span>
+            {isCurrentTable && (
+              <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-600 text-white font-bold shrink-0">
+                Đang chọn
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+            <span>{isOccupied ? `Đang phục vụ (${itemCount} món)` : 'Bàn trống'}</span>
+            {hasCustomerViewing ? (
+              <span className="text-amber-800 font-semibold">· 📱 {presence?.customerCount} khách QR</span>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="text-right shrink-0">
+        {hasOrder ? (
+          <span className="font-extrabold text-blue-700 dark:text-blue-400 text-xs sm:text-sm">
+            {formatCurrency(orderTotal)}
+          </span>
+        ) : (
+          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+            Chọn bàn →
+          </span>
+        )}
+      </div>
+    </div>
+  );
+});
+TableListRow.displayName = 'TableListRow';
 
 const TableLegend: React.FC = () => (
   <div className="flex flex-wrap gap-4 justify-center pt-3 border-t border-gray-200 dark:border-slate-800 text-xs">

@@ -1819,6 +1819,8 @@ class AuthUtils {
             const userData = localStorage.getItem(config.AUTH.USER_DATA_KEY);
 
             if (!token || !expiryTime || !userData) {
+                // Bắt buộc xóa sạch cookie authToken bị lệch với localStorage để chặn vòng lặp redirect vô tận trên điện thoại
+                this.clearAuthData();
                 if (currentPath && !currentPath.includes('/?')) {
                     this.saveReturnUrl(currentPath);
                 }

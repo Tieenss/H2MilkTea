@@ -59,32 +59,36 @@
         <div class="flex items-center gap-2">
           <h1 class="text-base font-bold text-white tracking-tight">H2MilkTea POS Architecture Portal</h1>
           <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
-            v2.0 • EXP/THESIS-PERFECT
+            v3.0 • 12 SƠ ĐỒ ARCHIFY
           </span>
         </div>
-        <p class="text-xs text-slate-400">Trung Tâm Trực Quan Hóa Kiến Trúc Đồ Án Tốt Nghiệp</p>
+        <p class="text-xs text-slate-400">Trung Tâm Trực Quan Hóa Kiến Trúc &amp; Scorecard 15 Phân Hệ Đồ Án Tốt Nghiệp</p>
       </div>
     </div>
 
     <!-- METRICS STRIP -->
-    <div class="hidden md:flex items-center gap-2">
+    <div class="hidden xl:flex items-center gap-2">
       <div class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
         <span class="text-slate-400">Kiểm thử:</span>
-        <span class="font-bold text-white font-mono">171/171 PASS (100%)</span>
+        <span class="font-bold text-white font-mono">171/171 PASS (42 Suites)</span>
       </div>
       <div class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs flex items-center gap-2">
-        <span class="text-slate-400">AI Copilot:</span>
-        <span class="font-bold text-emerald-400 font-mono">0.01s (0đ Token)</span>
+        <span class="text-slate-400">AI Eval:</span>
+        <span class="font-bold text-emerald-400 font-mono">100% • p50=0.31ms</span>
       </div>
       <div class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs flex items-center gap-2">
-        <span class="text-slate-400">Thanh toán:</span>
-        <span class="font-bold text-blue-400 font-mono">SePay VietQR Realtime</span>
+        <span class="text-slate-400">Phân hệ:</span>
+        <span class="font-bold text-cyan-400 font-mono">15/15 Modules Verified</span>
       </div>
     </div>
 
     <!-- HEADER ACTIONS -->
     <div class="flex items-center gap-2">
+      <button id="scorecardHeaderBtn" onclick="openScorecardFromHeader()" class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-xs font-semibold text-amber-300 transition-colors flex items-center gap-1.5 border border-amber-500/30">
+        <span>🏆</span>
+        <span class="hidden sm:inline">Scorecard 15 Phân Hệ</span>
+      </button>
       <button id="fullscreenBtn" onclick="toggleFullscreen()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors flex items-center gap-1.5 border border-slate-700">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
         <span>Toàn màn hình</span>
@@ -244,8 +248,8 @@
         <!-- NHÓM 3: ĐỒNG BỘ REALTIME & THANH TOÁN -->
         <div class="space-y-1">
           <div class="text-[10px] font-bold tracking-wider text-slate-500 uppercase px-2 mb-1.5 flex items-center justify-between">
-            <span>Đồng Bộ Realtime & Thanh Toán</span>
-            <span class="text-[9px] bg-slate-800 px-1.5 py-0.2 rounded text-slate-400">2</span>
+            <span>Đồng Bộ Realtime, Bàn &amp; In Ấn</span>
+            <span class="text-[9px] bg-slate-800 px-1.5 py-0.2 rounded text-slate-400">4</span>
           </div>
 
           <button 
@@ -276,6 +280,94 @@
               </div>
               <p class="tab-desc text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
                 Chống xung đột khi bấm nhanh, triệt tiêu Echo Loop và merge giỏ thông minh.
+              </p>
+            </div>
+          </button>
+
+          <button 
+            onclick="switchDiagram(this, './10-hybrid-print-bridge-architecture.html', '10. Kiến Trúc In Nhiệt USB &amp; Cầu Nối In Từ Xa', 'Chiến lược điều phối in 3 tầng: In nhiệt USB im lặng 0-click qua 127.0.0.1:18181, Hàng đợi in từ xa Mobile-to-PC và Browser Fallback.', 'Nhấn mạnh: Nhân viên cầm điện thoại ở tầng 2 bấm in, lệnh in đẩy qua hàng đợi Cloud + Realtime Broadcast về máy tính thu ngân tầng 1 để tự động in ra máy in USB.')"
+            class="tab-btn w-full text-left p-3 rounded-xl border border-slate-800/80 hover:bg-slate-900 transition-all flex items-start gap-3 group text-slate-300"
+          >
+            <div class="tab-icon text-cyan-400 mt-0.5 text-lg shrink-0">🖨️</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-bold text-xs truncate">10. In Nhiệt &amp; Cầu Nối Từ Xa</span>
+                <span class="tab-badge text-[9px] px-1.5 py-0.5 rounded bg-slate-800 font-mono text-cyan-400 shrink-0">M06 • 9.1đ</span>
+              </div>
+              <p class="tab-desc text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                Silent USB Print 127.0.0.1:18181, Mobile-to-PC Relay Queue và Tem 50x30mm.
+              </p>
+            </div>
+          </button>
+
+          <button 
+            onclick="switchDiagram(this, './11-table-state-machine-crm.html', '11. Máy Trạng Thái Bàn, Chuyển/Gộp Bàn &amp; CRM Công Nợ', 'Vòng đời trạng thái bàn đa thiết bị, 4 khu vực thực tế, tạo QR thương hiệu Level H hàng loạt và quy trình tích điểm/gạch nợ khách hàng.', 'Nhấn mạnh: Mã QR bàn dùng Reed-Solomon Level H cho phép che 30% diện tích để đặt logo H2 ở tâm, và sắp xếp bàn tự nhiên bằng Intl.Collator tiếng Việt.')"
+            class="tab-btn w-full text-left p-3 rounded-xl border border-slate-800/80 hover:bg-slate-900 transition-all flex items-start gap-3 group text-slate-300"
+          >
+            <div class="tab-icon text-pink-400 mt-0.5 text-lg shrink-0">🪑</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-bold text-xs truncate">11. Máy Trạng Thái Bàn &amp; CRM</span>
+                <span class="tab-badge text-[9px] px-1.5 py-0.5 rounded bg-slate-800 font-mono text-pink-400 shrink-0">M09/M10 • 9.4đ</span>
+              </div>
+              <p class="tab-desc text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                State machine bàn, chuyển/gộp bàn OCC, QR Level H và CRM tích điểm/công nợ.
+              </p>
+            </div>
+          </button>
+        </div>
+
+        <!-- NHÓM 4: BẢO MẬT, QUẢN TRỊ CLOUD & CHẤT LƯỢNG CI/CD -->
+        <div class="space-y-1">
+          <div class="text-[10px] font-bold tracking-wider text-slate-500 uppercase px-2 mb-1.5 flex items-center justify-between">
+            <span>Bảo Mật, Quản Trị Cloud &amp; CI/CD</span>
+            <span class="text-[9px] bg-slate-800 px-1.5 py-0.2 rounded text-slate-400">3</span>
+          </div>
+
+          <button 
+            onclick="switchDiagram(this, './08-auth-otp-session-guard.html', '08. Xác Thực Đa Kênh OTP, RBAC &amp; Khóa Phiên 1 Thiết Bị', 'Luồng đăng nhập Dual-Sync, quên mật khẩu OTP đa kênh (Gmail/Resend/SpeedSMS/Twilio), khóa 1 thiết bị 3 lớp và Feature Flags 3 tầng.', 'Nhấn mạnh: Lưu trạng thái OTP bền vững trên bảng app_settings chống mất state khi Vercel Serverless cold-start, và đá thiết bị cũ dưới 200ms qua Realtime Broadcast.')"
+            class="tab-btn w-full text-left p-3 rounded-xl border border-slate-800/80 hover:bg-slate-900 transition-all flex items-start gap-3 group text-slate-300"
+          >
+            <div class="tab-icon text-emerald-400 mt-0.5 text-lg shrink-0">🔐</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-bold text-xs truncate">08. Auth OTP &amp; Khóa Phiên</span>
+                <span class="tab-badge text-[9px] px-1.5 py-0.5 rounded bg-slate-800 font-mono text-emerald-400 shrink-0">M02/M14 • 9.5đ</span>
+              </div>
+              <p class="tab-desc text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                OTP đa kênh Email/SMS, khóa phiên 1 thiết bị 3 lớp và RBAC Feature Flags 3 tầng.
+              </p>
+            </div>
+          </button>
+
+          <button 
+            onclick="switchDiagram(this, './09-data-lifecycle-backup-golive.html', '09. Trung Tâm Quản Trị Dữ Liệu Cloud &amp; Dọn Rác Go-Live', 'Kiến trúc Cloud-Only (0MB LocalStorage DB), Wizard dọn dữ liệu tùy chọn Go-Live theo thứ tự khóa ngoại, 1-Click Auto-Fix và Google Drive OAuth2.', 'Nhấn mạnh: Khi dọn dữ liệu để khai trương quán, hệ thống tự tải 1 bản JSON backup bảo hiểm, xóa bảng con trước bảng cha và bảo vệ bất biến tài khoản Admin cùng bàn Khách mua về.')"
+            class="tab-btn w-full text-left p-3 rounded-xl border border-slate-800/80 hover:bg-slate-900 transition-all flex items-start gap-3 group text-slate-300"
+          >
+            <div class="tab-icon text-sky-400 mt-0.5 text-lg shrink-0">🧹</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-bold text-xs truncate">09. Quản Trị Data &amp; Go-Live</span>
+                <span class="tab-badge text-[9px] px-1.5 py-0.5 rounded bg-slate-800 font-mono text-sky-400 shrink-0">M13 • 9.35đ</span>
+              </div>
+              <p class="tab-desc text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                Selective Go-Live Cleaner, 1-Click Auto-Fix mồ côi, Excel 11-sheet &amp; Google Drive.
+              </p>
+            </div>
+          </button>
+
+          <button 
+            onclick="switchDiagram(this, './12-bi-analytics-ci-quality-pipeline.html', '12. Báo Cáo BI Đa Chiều, Giá Vốn BOM COGS &amp; CI/CD Kép', 'Engine tính giá vốn BOM COGS 3 tầng, so sánh tăng trưởng cùng kỳ, Quality Gate 6 bước trên GitHub Actions và Dual Vercel Production.', 'Nhấn mạnh: Pipeline CI tự động chặn chạm DB Production (check-env), quét AST/Hook (verify-integrity), chạy 42 bộ test Vitest và đo Confusion Matrix AI 5x5 >= 80%.')"
+            class="tab-btn w-full text-left p-3 rounded-xl border border-slate-800/80 hover:bg-slate-900 transition-all flex items-start gap-3 group text-slate-300"
+          >
+            <div class="tab-icon text-violet-400 mt-0.5 text-lg shrink-0">📊</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-bold text-xs truncate">12. Báo Cáo BI &amp; CI/CD Kép</span>
+                <span class="tab-badge text-[9px] px-1.5 py-0.5 rounded bg-slate-800 font-mono text-violet-400 shrink-0">M11/M15 • 9.6đ</span>
+              </div>
+              <p class="tab-desc text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                Giá vốn BOM COGS 3 tầng, AI Benchmark Confusion Matrix và Dual Vercel Deploy.
               </p>
             </div>
           </button>

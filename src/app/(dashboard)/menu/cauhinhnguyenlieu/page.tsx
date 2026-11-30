@@ -162,6 +162,36 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
         [products]
     );
 
+    // Danh sách các món trong thực đơn (DMHH) chưa được cấu hình công thức nguyên liệu (CAUHINH)
+    const unconfiguredProducts = useMemo(() => {
+        const configuredIds = new Set(productMaterials.map(pm => String(pm.IDSP || '').trim()));
+        return products.filter(p => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
+    }, [products, productMaterials]);
+
+    React.useEffect(() => {
+        if (!loading && products.length > 0) {
+            try {
+                localStorage.setItem('h2_unconfigured_bom_count', String(unconfiguredProducts.length));
+                window.dispatchEvent(new Event('h2_feature_state_updated'));
+            } catch {}
+        }
+    }, [loading, products.length, unconfiguredProducts.length]);
+
+    const handleQuickConfigureProduct = (product: any) => {
+        if (!isAdmin && !isManager) {
+            toast.error('Bạn không có quyền thực hiện chức năng này!');
+            return;
+        }
+        setEditingConfig(null);
+        setFormData({
+            ...INITIAL_PRODUCT_MATERIAL_FORM_DATA,
+            IDCauHinh: generateConfigId(),
+            IDSP: product.IDSP,
+            'Tên sản phẩm': product['Tên sản phẩm'] || '',
+        });
+        setIsDialogOpen(true);
+    };
+
     if (loading) {
         return (
             <div className="h-full flex items-center justify-center">
@@ -242,6 +272,41 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
             </div>
 
        
+            {/* Cảnh báo chấm đỏ các món trong thực đơn chưa cấu hình công thức BOM */}
+            {unconfiguredProducts.length > 0 && (
+                <div className="bg-red-50/80 border border-red-200 rounded-xl p-4 space-y-3 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                            <span className="relative flex h-3 w-3">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                <span className="relative inline-flex rounded-full h-3 w-3 bg-red-600"></span>
+                            </span>
+                            <h4 className="font-bold text-red-900 text-sm sm:text-base">
+                                Phát hiện {unconfiguredProducts.length}/{products.length} món trong thực đơn chưa cấu hình công thức pha chế (BOM)
+                            </h4>
+                        </div>
+                        <span className="text-xs text-red-700 font-medium">
+                            Nhấp vào món có chấm đỏ bên dưới để thiết lập định mức nguyên liệu ngay
+                        </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto pt-1">
+                        {unconfiguredProducts.map((prod) => (
+                            <button
+                                key={prod.IDSP}
+                                type="button"
+                                onClick={() => handleQuickConfigureProduct(prod)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-red-200 text-gray-800 hover:bg-red-100 hover:border-red-300 transition-colors shadow-2xs"
+                                title="Bấm để cấu hình công thức cho món này"
+                            >
+                                <span className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
+                                <span>{prod['Tên sản phẩm']}</span>
+                                <span className="text-[10px] text-gray-400">({prod.IDSP})</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+
             {/* Inventory Stats */}
             <ProductMaterialInventoryStats stats={inventoryStats} loading={inventoryLoading} />
 

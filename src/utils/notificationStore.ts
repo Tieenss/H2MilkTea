@@ -132,3 +132,100 @@ export function resetDefaultNotifications(): AppNotification[] {
 export function getUnreadCount(notifications: AppNotification[]): number {
   return notifications.filter((n) => n.unread).length;
 }
+
+/**
+ * Phát âm báo "Tinh tinh" (2 nốt chuông cao) bằng Web Audio API
+ */
+export function playDesktopChime(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [880, 1174.66]; // A5 -> D6 ("tinh - tinh")
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.14);
+      gain.gain.setValueAtTime(0.18, ctx.currentTime + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.14);
+      osc.stop(ctx.currentTime + idx * 0.14 + 0.36);
+    });
+  } catch {
+    // Trình duyệt chặn autoplay audio nếu chưa tương tác
+  }
+}
+
+export function getDesktopNotificationPermission(): NotificationPermission | 'unsupported' {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  return Notification.permission;
+}
+
+export async function requestDesktopNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  const result = await Notification.requestPermission();
+  if (result === 'granted') {
+    playDesktopChime();
+    sendDesktopNotification(
+      'H2MilkTea — Đã bật thông báo máy tính',
+      'Hệ thống sẽ gửi thông báo kèm chuông báo tới máy tính ngay cả khi bạn thu nhỏ trình duyệt.',
+      '/notifications'
+    );
+  }
+  return result;
+}
+
+/**
+ * Gửi thông báo gốc tới máy tính (OS Notification) kèm chuông "tinh tinh"
+ * Chỉ hoạt động khi thiết bị đang có tài khoản đăng nhập hợp lệ và đã cấp quyền Notification.
+ */
+export function sendDesktopNotification(title: string, body: string, route = '/notifications'): void {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  try {
+    // Kiểm tra điều kiện: đang đăng nhập trên thiết bị này
+    const hasUser = Boolean(localStorage.getItem('userData') || document.cookie.includes('authToken='));
+    if (!hasUser) return;
+
+    playDesktopChime();
+
+    if (Notification.permission === 'granted') {
+      const n = new Notification(title, {
+        body,
+        icon: '/favicon.ico',
+        badge: '/favicon.ico',
+        tag: `h2-desktop-${Date.now()}`,
+        silent: false,
+      });
+      n.onclick = () => {
+        window.focus();
+        if (route) window.location.href = route;
+        n.close();
+      };
+    }
+  } catch {
+    // Bỏ qua nếu trình duyệt không hỗ trợ
+  }
+}
+
+export function pushAppNotification(item: Omit<AppNotification, 'id' | 'createdAt' | 'time' | 'unread'> & { id?: string }): AppNotification[] {
+  const newItem: AppNotification = {
+    id: item.id || `notif-${Date.now()}`,
+    title: item.title,
+    message: item.message,
+    time: 'Vừa xong',
+    createdAt: new Date().toISOString(),
+    type: item.type,
+    unread: true,
+    route: item.route,
+    actionLabel: item.actionLabel,
+    category: item.category,
+  };
+  const next = [newItem, ...getStoredNotifications()];
+  saveNotifications(next);
+  sendDesktopNotification(newItem.title, newItem.message, newItem.route);
+  return next;
+}

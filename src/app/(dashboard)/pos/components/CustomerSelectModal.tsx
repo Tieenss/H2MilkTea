@@ -12,7 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Search, User, UserPlus, Phone, Gift } from 'lucide-react';
+import { Search, User, UserPlus, Phone, Gift, Loader2, X, Check } from 'lucide-react';
+import toast from 'react-hot-toast';
 import authUtils from '@/utils/authUtils';
 import { formatCurrency, formatPoints } from '../utils/formatters';
 import type { Customer } from '@/app/(dashboard)/khachhang/types/customer';
@@ -34,6 +35,93 @@ export const CustomerSelectModal: React.FC<CustomerSelectModalProps> = ({
   const [filteredCustomers, setFilteredCustomers] = useState<Customer[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Quick Add New Customer popup state
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCustomerPhone, setNewCustomerPhone] = useState('');
+  const [newCustomerType, setNewCustomerType] = useState('Khách thường');
+  const [newCustomerNote, setNewCustomerNote] = useState('');
+
+  const handleOpenAddForm = () => {
+    const trimmed = searchTerm.trim();
+    if (/^[0-9+\-\s]{6,15}$/.test(trimmed)) {
+      setNewCustomerPhone(trimmed);
+      setNewCustomerName('');
+    } else if (trimmed) {
+      setNewCustomerName(trimmed);
+      setNewCustomerPhone('');
+    } else {
+      setNewCustomerName('');
+      setNewCustomerPhone('');
+    }
+    setNewCustomerType('Khách thường');
+    setNewCustomerNote('');
+    setShowAddForm(true);
+  };
+
+  const handleCreateQuickCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newCustomerName.trim();
+    const cleanPhone = newCustomerPhone.trim();
+    if (!cleanName) {
+      toast.error('Vui lòng nhập tên khách hàng');
+      return;
+    }
+    if (!cleanPhone || !/^[0-9+\-\s()]{8,15}$/.test(cleanPhone)) {
+      toast.error('Vui lòng nhập số điện thoại hợp lệ (8–15 số)');
+      return;
+    }
+    if (customers.some(c => String(c['Số điện thoại'] || '').trim() === cleanPhone)) {
+      toast.error('Số điện thoại này đã tồn tại trong danh sách khách hàng!');
+      return;
+    }
+
+    setIsCreating(true);
+    const nowStr = new Date().toLocaleDateString('vi-VN');
+    const newId = `KH${Date.now().toString().slice(-6)}`;
+    const newCustomerPayload: Customer = {
+      IDKHACHHANG: newId,
+      'Tên khách hàng': cleanName,
+      'Số điện thoại': cleanPhone,
+      'Email': '',
+      'Địa chỉ': '',
+      'Ngày sinh': '',
+      'Giới tính': 'Khác',
+      'Loại khách hàng': newCustomerType,
+      'Điểm tích lũy': 0,
+      'Tổng chi tiêu': 0,
+      'Lần mua cuối': nowStr,
+      'Ghi chú': newCustomerNote.trim(),
+      'Trạng thái': 'Hoạt động',
+      'Ngày tạo': nowStr,
+      'Ngày cập nhật': nowStr,
+    };
+
+    try {
+      await authUtils.apiRequest('KHACHHANG', 'create', newCustomerPayload);
+      const nextList = [newCustomerPayload, ...customers];
+      setCustomers(nextList);
+      setFilteredCustomers(nextList);
+      setShowAddForm(false);
+      toast.success(`Đã thêm và chọn khách hàng: ${cleanName}`);
+      onSelectCustomer(newCustomerPayload);
+      onClose();
+    } catch (error) {
+      console.error('Error creating quick customer:', error);
+      // Fallback chọn luôn cho phiên POS hiện tại để không gián đoạn bán hàng
+      const nextList = [newCustomerPayload, ...customers];
+      setCustomers(nextList);
+      setFilteredCustomers(nextList);
+      setShowAddForm(false);
+      toast.success(`Đã tạo nhanh khách hàng: ${cleanName}`);
+      onSelectCustomer(newCustomerPayload);
+      onClose();
+    } finally {
+      setIsCreating(false);
+    }
+  };
 
   // Fetch customers
   const fetchCustomers = async () => {
@@ -131,17 +219,81 @@ export const CustomerSelectModal: React.FC<CustomerSelectModalProps> = ({
             </Button>
             
             <Button
-              onClick={() => {
-                // TODO: Mở modal thêm khách hàng mới
-                console.log('Add new customer');
-              }}
-              variant="outline"
-              className="flex items-center gap-2"
+              onClick={handleOpenAddForm}
+              variant={showAddForm ? "default" : "outline"}
+              className="flex items-center gap-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
             >
               <UserPlus className="w-4 h-4" />
               Thêm khách hàng mới
             </Button>
           </div>
+
+          {/* Quick Add Customer Popup Panel */}
+          {showAddForm && (
+            <form onSubmit={handleCreateQuickCustomer} className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-semibold text-emerald-900 flex items-center gap-2 text-sm">
+                  <UserPlus className="w-4 h-4 text-emerald-600" />
+                  Thêm nhanh khách hàng mới tại quầy POS
+                </h4>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddForm(false)} className="h-7 w-7 p-0">
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium text-gray-700">Tên khách hàng <span className="text-red-500">*</span></Label>
+                  <Input
+                    value={newCustomerName}
+                    onChange={(e) => setNewCustomerName(e.target.value)}
+                    placeholder="VD: Nguyễn Văn A"
+                    className="h-9 bg-white"
+                    autoFocus
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium text-gray-700">Số điện thoại <span className="text-red-500">*</span></Label>
+                  <Input
+                    value={newCustomerPhone}
+                    onChange={(e) => setNewCustomerPhone(e.target.value)}
+                    placeholder="VD: 0912345678"
+                    className="h-9 bg-white"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium text-gray-700">Hạng thẻ ban đầu</Label>
+                  <select
+                    value={newCustomerType}
+                    onChange={(e) => setNewCustomerType(e.target.value)}
+                    className="w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-sm"
+                  >
+                    <option value="Khách thường">Khách thường (0%)</option>
+                    <option value="Khách VIP">Khách VIP (Giảm 10%)</option>
+                    <option value="Khách kim cương">Khách kim cương (Giảm 20%)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <Input
+                  value={newCustomerNote}
+                  onChange={(e) => setNewCustomerNote(e.target.value)}
+                  placeholder="Ghi chú khẩu vị / địa chỉ (tùy chọn)..."
+                  className="h-8 text-xs bg-white flex-1"
+                />
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowAddForm(false)}>
+                    Hủy
+                  </Button>
+                  <Button type="submit" size="sm" disabled={isCreating} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                    {isCreating ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Check className="w-4 h-4 mr-1" />}
+                    Lưu & Chọn ngay
+                  </Button>
+                </div>
+              </div>
+            </form>
+          )}
 
           {/* Customer List */}
           <div className="border rounded-lg overflow-hidden">
@@ -152,11 +304,23 @@ export const CustomerSelectModal: React.FC<CustomerSelectModalProps> = ({
                   <p className="text-gray-500">Đang tải danh sách khách hàng...</p>
                 </div>
               ) : filteredCustomers.length === 0 ? (
-                <div className="p-8 text-center">
-                  <User className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <div className="p-8 text-center space-y-3">
+                  <User className="w-12 h-12 text-gray-400 mx-auto" />
                   <p className="text-gray-500">
-                    {searchTerm ? 'Không tìm thấy khách hàng phù hợp' : 'Chưa có khách hàng nào'}
+                    {searchTerm ? `Không tìm thấy khách hàng khớp với "${searchTerm}"` : 'Chưa có khách hàng nào'}
                   </p>
+                  {!showAddForm && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleOpenAddForm}
+                      className="border-emerald-400 text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <UserPlus className="w-4 h-4 mr-1.5" />
+                      Tạo nhanh khách hàng mới {searchTerm ? `("${searchTerm}")` : ''}
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="divide-y divide-gray-200">

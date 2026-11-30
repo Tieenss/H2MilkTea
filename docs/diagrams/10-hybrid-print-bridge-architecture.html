@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10. Kiến Trúc In Nhiệt USB Trực Tiếp &amp; Cầu Nối In Từ Xa — H2MilkTea POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .dot-canvas {
+      background-color: #020617;
+      background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.14) 1px, transparent 0);
+      background-size: 22px 22px;
+    }
+    .svg-node { cursor: pointer; transition: opacity 0.22s ease, filter 0.22s ease, transform 0.2s ease; }
+    .svg-node:hover { filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.4)); }
+    .svg-edge { transition: opacity 0.22s ease, stroke-width 0.22s ease; }
+    .canvas-focusing .svg-node:not(.is-active) { opacity: 0.22; }
+    .canvas-focusing .svg-edge:not(.is-active) { opacity: 0.14; }
+    .svg-node.is-active > rect.node-box { stroke-width: 2.4; filter: drop-shadow(0 0 12px rgba(52, 211, 153, 0.45)); }
+    .svg-edge.is-active path.edge-line {
+      stroke-width: 2.6;
+      stroke-dasharray: 7 4;
+      animation: dashFlow 1s linear infinite;
+    }
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 22; }
+      to { stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- TOP COMMAND BAR -->
+  <header class="border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold shrink-0">
+        SƠ ĐỒ 10
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-white truncate">
+          Kiến Trúc In Nhiệt USB Trực Tiếp &amp; Cầu Nối In Từ Xa (Mobile-to-PC Print Bridge)
+        </h1>
+        <p class="text-[11px] text-slate-400 truncate">
+          Silent USB Bridge (:18181 / :9100 ESC-POS) • Web Serial TSPL &amp; Iframe • Hàng Đợi Cloud + Realtime Relay • Template 80mm/58mm &amp; Tem 40x30 / 50x30 / 35x22
+        </p>
+      </div>
+    </div>
+
+    <!-- INTERACTIVE CONTROLS -->
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[11px]" id="flowFilters">
+        <button data-flow="all" onclick="filterFlow('all')" class="flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition">Toàn bộ</button>
+        <button data-flow="router" onclick="filterFlow('router')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Định tuyến &amp; Template</button>
+        <button data-flow="desktop" onclick="filterFlow('desktop')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Desktop USB Trực Tiếp</button>
+        <button data-flow="relay" onclick="filterFlow('relay')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Cầu Nối Mobile-to-PC</button>
+      </div>
+
+      <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1">
+        <button onclick="prevStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước trước">←</button>
+        <button id="playBtn" onclick="togglePlay()" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">Mô phỏng</span>
+        </button>
+        <button onclick="nextStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước tiếp">→</button>
+        <span id="stepBadge" class="px-1.5 text-[11px] font-mono text-slate-400">0/8</span>
+      </div>
+
+      <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs">
+        <button onclick="zoomSvg(-0.12)" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-300" title="Thu nhỏ">-</button>
+        <span id="zoomPct" class="px-1.5 font-mono text-[11px] text-slate-400">100%</span>
+        <button onclick="zoomSvg(0.12)" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-300" title="Phóng to">+</button>
+        <button onclick="resetView()" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white text-[11px]" title="Khôi phục">Đặt lại</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- WALKTHROUGH BANNER -->
+  <div id="walkBanner" class="hidden border-b border-emerald-500/20 bg-emerald-950/30 px-4 py-2.5 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <div class="text-xs sm:text-sm">
+        <span id="walkStepTitle" class="font-bold text-emerald-300"></span>
+        <span id="walkStepDesc" class="text-slate-300 ml-1.5"></span>
+      </div>
+    </div>
+    <button onclick="stopWalkthrough(true)" class="text-xs text-slate-400 hover:text-white shrink-0 px-2 py-1 rounded border border-slate-700 hover:border-slate-500">
+      Đóng hướng dẫn
+    </button>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+    <!-- LEFT: SVG CANVAS -->
+    <div class="flex-1 dot-canvas relative overflow-auto p-3 sm:p-5 flex flex-col gap-4">
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-900/75 border border-slate-800/80 rounded-xl px-3.5 py-2">
+        <div class="flex flex-wrap items-center gap-4">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-500"></span>Định tuyến &amp; Web Serial TSPL</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Desktop USB Bridge (:18181/:9100)</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>Template Engine &amp; Mobile Dispatch</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>Queue app_settings + Memory</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-violet-500"></span>Realtime Relay &amp; Config Cloud</span>
+        </div>
+        <span class="text-slate-500 italic">Nhấp từng khối để xem luồng in Bill/Tem chi tiết →</span>
+      </div>
+
+      <div class="flex-1 min-h-[520px] flex items-center justify-center overflow-auto">
+        <svg id="archSvg" viewBox="0 0 1200 710" class="w-full max-w-[1220px] h-auto transition-transform duration-200 origin-center select-none">
+          <defs>
+            <marker id="arrow-emerald" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#10b981" />
+            </marker>
+            <marker id="arrow-cyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#06b6d4" />
+            </marker>
+            <marker id="arrow-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#f59e0b" />
+            </marker>
+            <marker id="arrow-rose" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#f43f5e" />
+            </marker>
+            <marker id="arrow-violet" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#8b5cf6" />
+            </marker>
+          </defs>
+
+          <!-- ZONE 1: DEVICE ROUTER & TEMPLATE ENGINE -->
+          <rect x="20" y="18" width="565" height="332" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="36" y="42" fill="#22d3ee" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">1. ĐỊNH TUYẾN THIẾT BỊ &amp; TEMPLATE ENGINE HÓA ĐƠN / TEM LY</text>
+
+          <!-- ZONE 2: DESKTOP USB SILENT PRINT -->
+          <rect x="615" y="18" width="565" height="332" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="631" y="42" fill="#34d399" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">2. DESKTOP POS: IN NHIỆT USB TRỰC TIẾP (LOCAL BRIDGE / SERIAL / IFRAME)</text>
+
+          <!-- ZONE 3: MOBILE REMOTE DISPATCH & QUEUE -->
+          <rect x="20" y="374" width="565" height="318" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="36" y="398" fill="#fbbf24" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">3. MOBILE / TABLET POS: ĐẨY LỆNH QUA CẦU NỐI &amp; HÀNG ĐỢI CLOUD</text>
+
+          <!-- ZONE 4: DESKTOP RELAY CONSUMER & ACK -->
+          <rect x="615" y="374" width="565" height="318" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="631" y="398" fill="#a78bfa" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">4. PC THU NGÂN NHẬN LỆNH TỪ XA, IN TỰ ĐỘNG &amp; PHẢN HỒI ACK</text>
+
+          <!-- ==================== EDGES ==================== -->
+          <!-- Device Router <-> Cloud Config -->
+          <g class="svg-edge" data-edge="e-router-config" data-from="node-device-router" data-to="node-cloud-config" data-flow="router desktop relay">
+            <path class="edge-line" d="M 290 115 L 314 115" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrow-violet)" />
+          </g>
+
+          <!-- Device Router -> Template Engine -->
+          <g class="svg-edge" data-edge="e-router-template" data-from="node-device-router" data-to="node-template-engine" data-flow="router desktop relay">
+            <path class="edge-line" d="M 164 172 L 164 202" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+            <rect x="104" y="177" width="120" height="15" rx="4" fill="#020617" />
+            <text x="164" y="188" text-anchor="middle" fill="#fcd34d" font-size="9" font-family="JetBrains Mono, monospace">Build HTML / TSPL</text>
+          </g>
+
+          <!-- Cloud Config -> Web Serial / Desktop Bridge (across middle gap) -->
+          <g class="svg-edge" data-edge="e-config-desktop" data-from="node-cloud-config" data-to="node-webserial-tspl" data-flow="desktop router">
+            <path class="edge-line" d="M 566 115 L 632 115" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="571" y="96" width="56" height="15" rx="4" fill="#020617" />
+            <text x="599" y="106" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">Config</text>
+          </g>
+
+          <!-- Template Engine -> Desktop Direct Print (via center corridor) -->
+          <g class="svg-edge" data-edge="e-template-desktop" data-from="node-template-engine" data-to="node-webserial-tspl" data-flow="desktop router">
+            <path class="edge-line" d="M 566 250 L 598 250 L 598 152 L 632 152" fill="none" stroke="#06b6d4" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+            <rect x="562" y="196" width="72" height="15" rx="4" fill="#020617" />
+            <text x="598" y="206" text-anchor="middle" fill="#67e8f9" font-size="9" font-family="JetBrains Mono, monospace">PC Trực tiếp</text>
+          </g>
+
+          <!-- Web Serial <-> Desktop Bridge -->
+          <g class="svg-edge" data-edge="e-serial-bridge" data-from="node-webserial-tspl" data-to="node-desktop-bridge" data-flow="desktop">
+            <path class="edge-line" d="M 882 120 L 902 120" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+          </g>
+
+          <!-- Web Serial / Iframe -> Thermal Hardware -->
+          <g class="svg-edge" data-edge="e-serial-hw" data-from="node-webserial-tspl" data-to="node-thermal-hardware" data-flow="desktop">
+            <path class="edge-line" d="M 757 182 L 757 214" fill="none" stroke="#06b6d4" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+            <rect x="699" y="189" width="116" height="15" rx="4" fill="#020617" />
+            <text x="757" y="200" text-anchor="middle" fill="#67e8f9" font-size="9" font-family="JetBrains Mono, monospace">TSPL / Hidden Frame</text>
+          </g>
+
+          <!-- Desktop USB Bridge -> Thermal Hardware -->
+          <g class="svg-edge" data-edge="e-bridge-hw" data-from="node-desktop-bridge" data-to="node-thermal-hardware" data-flow="desktop relay">
+            <path class="edge-line" d="M 1025 182 L 1025 214" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="963" y="189" width="124" height="15" rx="4" fill="#020617" />
+            <text x="1025" y="200" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">203 DPI / ESC-POS</text>
+          </g>
+
+          <!-- Template Engine -> Mobile Dispatch -->
+          <g class="svg-edge" data-edge="e-template-mobile" data-from="node-template-engine" data-to="node-mobile-dispatch" data-flow="relay router">
+            <path class="edge-line" d="M 302 332 L 302 418" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+            <rect x="234" y="352" width="136" height="16" rx="4" fill="#020617" />
+            <text x="302" y="363" text-anchor="middle" fill="#fcd34d" font-size="9" font-family="JetBrains Mono, monospace">Mobile remote_relay</text>
+          </g>
+
+          <!-- Mobile Dispatch -> Cloud Print Queue -->
+          <g class="svg-edge" data-edge="e-mobile-queue" data-from="node-mobile-dispatch" data-to="node-print-queue" data-flow="relay">
+            <path class="edge-line" d="M 302 532 L 302 560" fill="none" stroke="#f43f5e" stroke-width="1.8" marker-end="url(#arrow-rose)" />
+            <rect x="242" y="537" width="120" height="15" rx="4" fill="#020617" />
+            <text x="302" y="548" text-anchor="middle" fill="#fda4af" font-size="9" font-family="JetBrains Mono, monospace">Lưu Queue (TTL 3m)</text>
+          </g>
+
+          <!-- Mobile Dispatch -> Realtime Relay -->
+          <g class="svg-edge" data-edge="e-mobile-realtime" data-from="node-mobile-dispatch" data-to="node-realtime-relay" data-flow="relay">
+            <path class="edge-line" d="M 566 475 L 632 475" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrow-violet)" />
+            <rect x="569" y="456" width="60" height="15" rx="4" fill="#020617" />
+            <text x="599" y="466" text-anchor="middle" fill="#c4b5fd" font-size="9" font-family="JetBrains Mono, monospace">Realtime</text>
+          </g>
+
+          <!-- Print Queue -> Cashier Poller (?claim=1 2.5s) -->
+          <g class="svg-edge" data-edge="e-queue-poller" data-from="node-print-queue" data-to="node-cashier-poller" data-flow="relay">
+            <path class="edge-line" d="M 566 617 L 632 617" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="568" y="598" width="62" height="15" rx="4" fill="#020617" />
+            <text x="599" y="608" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">?claim=1</text>
+          </g>
+
+          <!-- Realtime Relay -> Cashier Poller -->
+          <g class="svg-edge" data-edge="e-realtime-poller" data-from="node-realtime-relay" data-to="node-cashier-poller" data-flow="relay">
+            <path class="edge-line" d="M 890 532 L 890 560" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="826" y="537" width="128" height="15" rx="4" fill="#020617" />
+            <text x="890" y="548" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">Đẩy tức thì &amp; Dedup</text>
+          </g>
+
+          <!-- Cashier Poller -> Desktop USB Bridge (right corridor x=1164) -->
+          <g class="svg-edge" data-edge="e-poller-bridge" data-from="node-cashier-poller" data-to="node-desktop-bridge" data-flow="relay desktop">
+            <path class="edge-line" d="M 1148 617 L 1166 617 L 1166 120 L 1148 120" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="1090" y="352" width="84" height="16" rx="4" fill="#020617" />
+            <text x="1132" y="363" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">Auto USB Print</text>
+          </g>
+
+          <!-- ==================== NODES ==================== -->
+
+          <!-- ZONE 1: node-device-router -->
+          <g id="node-device-router" class="svg-node" data-flow="router desktop relay" onclick="selectNode('node-device-router')">
+            <rect class="node-box" x="38" y="58" width="252" height="114" rx="12" fill="#083344" fill-opacity="0.42" stroke="#06b6d4" stroke-width="1.6" />
+            <text x="52" y="80" fill="#22d3ee" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">DEVICE ROUTER • printBridgeClient</text>
+            <text x="52" y="100" fill="#ffffff" font-size="12.5" font-weight="700">Bộ Định Tuyến PC / Mobile</text>
+            <text x="52" y="119" fill="#cbd5e1" font-size="10.5">• isLikelyMobileOrTablet()</text>
+            <text x="52" y="136" fill="#6ee7b7" font-size="10.5">• Desktop → local_bridge / browser</text>
+            <text x="52" y="153" fill="#fcd34d" font-size="10.5">• Mobile/iPad → remote_relay</text>
+          </g>
+
+          <!-- ZONE 1: node-cloud-config -->
+          <g id="node-cloud-config" class="svg-node" data-flow="router desktop relay" onclick="selectNode('node-cloud-config')">
+            <rect class="node-box" x="314" y="58" width="252" height="114" rx="12" fill="#2e1065" fill-opacity="0.42" stroke="#8b5cf6" stroke-width="1.6" />
+            <text x="328" y="80" fill="#a78bfa" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">CLOUD CONFIG • app_settings</text>
+            <text x="328" y="100" fill="#ffffff" font-size="12.5" font-weight="700">Cấu Hình Máy In Tập Trung</text>
+            <text x="328" y="119" fill="#cbd5e1" font-size="10.5">• Key: print_bridge_config</text>
+            <text x="328" y="136" fill="#cbd5e1" font-size="10.5">• bridgeUrl (:18181 / :9100)</text>
+            <text x="328" y="153" fill="#c4b5fd" font-size="10.5">• Đồng bộ máy in bill &amp; tem USB</text>
+          </g>
+
+          <!-- ZONE 1: node-template-engine -->
+          <g id="node-template-engine" class="svg-node" data-flow="router desktop relay" onclick="selectNode('node-template-engine')">
+            <rect class="node-box" x="38" y="202" width="528" height="130" rx="12" fill="#451a03" fill-opacity="0.4" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="52" y="224" fill="#fbbf24" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">DYNAMIC TEMPLATE ENGINE • receipt.ts + labelPrint.ts</text>
+            <text x="52" y="244" fill="#ffffff" font-size="13" font-weight="700">Bộ Dựng Mẫu Hóa Đơn Nhiệt &amp; Tem Nhãn Ly Trà Sữa Động</text>
+            <text x="52" y="265" fill="#cbd5e1" font-size="10.5">• Hóa đơn (80mm / 58mm / A4 / A5): Logo, Wifi, VAT (0/5/8/10% + MST), điểm tích lũy</text>
+            <text x="52" y="283" fill="#cbd5e1" font-size="10.5">• VietQR động SePay (qr.sepay.vn/img) tự khớp số tiền + mã đơn ngay trên bill</text>
+            <text x="52" y="301" fill="#fcd34d" font-size="10.5">• Tem ly (40x30, 50x30, 50x40, 35x22): Size [L], Đường/Đá, +Topping, Ghi chú, #1/2, QR</text>
+            <text x="52" y="319" fill="#94a3b8" font-size="10">Live preview tức thì tại /receipt-settings (10 biến kích thước chữ độc lập)</text>
+          </g>
+
+          <!-- ZONE 2: node-webserial-tspl -->
+          <g id="node-webserial-tspl" class="svg-node" data-flow="desktop" onclick="selectNode('node-webserial-tspl')">
+            <rect class="node-box" x="632" y="58" width="250" height="124" rx="12" fill="#083344" fill-opacity="0.42" stroke="#06b6d4" stroke-width="1.6" />
+            <text x="646" y="80" fill="#22d3ee" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">WEB SERIAL &amp; IFRAME FALLBACK</text>
+            <text x="646" y="100" fill="#ffffff" font-size="12.5" font-weight="700">Web Serial TSPL &amp; Iframe Ẩn</text>
+            <text x="646" y="120" fill="#cbd5e1" font-size="10.5">• Kết nối USB Serial 9600 baud (TSPL)</text>
+            <text x="646" y="137" fill="#cbd5e1" font-size="10.5">• Fallback: #h2-label-print-frame</text>
+            <text x="646" y="154" fill="#67e8f9" font-size="10.5">• #h2-remote-print-iframe (window.print)</text>
+            <text x="646" y="170" fill="#94a3b8" font-size="9.5">Chạy trực tiếp trên Chrome không cần cài thêm app</text>
+          </g>
+
+          <!-- ZONE 2: node-desktop-bridge -->
+          <g id="node-desktop-bridge" class="svg-node" data-flow="desktop relay" onclick="selectNode('node-desktop-bridge')">
+            <rect class="node-box" x="902" y="58" width="246" height="124" rx="12" fill="#064e3b" fill-opacity="0.42" stroke="#10b981" stroke-width="1.6" />
+            <text x="916" y="80" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">SILENT USB BRIDGE</text>
+            <text x="916" y="100" fill="#ffffff" font-size="12.5" font-weight="700">Cầu Nối USB Im Lặng</text>
+            <text x="916" y="120" fill="#cbd5e1" font-size="10.5">• 127.0.0.1:18181 (/health, /print)</text>
+            <text x="916" y="137" fill="#cbd5e1" font-size="10.5">• Raw ESC-POS TCP localhost:9100</text>
+            <text x="916" y="154" fill="#6ee7b7" font-size="10.5">• Chromium 203 DPI → .NET PrintDoc</text>
+            <text x="916" y="170" fill="#94a3b8" font-size="9.5">In câm 0ms popup OS, lề 0mm chuẩn nhiệt</text>
+          </g>
+
+          <!-- ZONE 2: node-thermal-hardware -->
+          <g id="node-thermal-hardware" class="svg-node" data-flow="desktop relay" onclick="selectNode('node-thermal-hardware')">
+            <rect class="node-box" x="632" y="214" width="516" height="118" rx="12" fill="#064e3b" fill-opacity="0.34" stroke="#10b981" stroke-width="1.6" />
+            <text x="646" y="236" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">PHẦN CỨNG QUẦY PHA CHẾ &amp; THU NGÂN</text>
+            <text x="646" y="256" fill="#ffffff" font-size="13" font-weight="700">Máy In Bill Nhiệt USB (80mm / 58mm) &amp; Máy In Tem Nhãn</text>
+            <text x="646" y="276" fill="#cbd5e1" font-size="10.5">• Máy in hóa đơn 80mm / 58mm: Tự cắt giấy, hiển thị chi tiết món + QR thanh toán</text>
+            <text x="646" y="294" fill="#cbd5e1" font-size="10.5">• Máy in tem ly 40x30 / 50x30 / 35x22mm: In lần lượt từng ly (#1/3, #2/3, #3/3)</text>
+            <text x="646" y="313" fill="#6ee7b7" font-size="10">PowerShell Get-Printer tự liệt kê danh sách máy in Windows ngay trên giao diện Web</text>
+          </g>
+
+          <!-- ZONE 3: node-mobile-dispatch -->
+          <g id="node-mobile-dispatch" class="svg-node" data-flow="relay" onclick="selectNode('node-mobile-dispatch')">
+            <rect class="node-box" x="38" y="418" width="528" height="114" rx="12" fill="#451a03" fill-opacity="0.38" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="52" y="440" fill="#fbbf24" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">MOBILE / TABLET DISPATCH • POST /api/print/dispatch</text>
+            <text x="52" y="460" fill="#ffffff" font-size="13" font-weight="700">Nhân Viên Mobile Bấm In &amp; Đẩy Job Lên Cloud</text>
+            <text x="52" y="480" fill="#cbd5e1" font-size="10.5">• Đóng gói QueuedRemotePrintJob (id: pj_..., kind: 'receipt' | 'label', html, pageWidthMm)</text>
+            <text x="52" y="497" fill="#cbd5e1" font-size="10.5">• Gắn cờ targetPrinter, copies, sourceDevice + TTL hết hạn 3 phút (JOB_TTL_MS)</text>
+            <text x="52" y="515" fill="#fcd34d" font-size="10">• Giải quyết bài toán iPad/Điện thoại không thể cắm trực tiếp cáp USB máy in nhiệt</text>
+          </g>
+
+          <!-- ZONE 3: node-print-queue -->
+          <g id="node-print-queue" class="svg-node" data-flow="relay" onclick="selectNode('node-print-queue')">
+            <rect class="node-box" x="38" y="560" width="528" height="114" rx="12" fill="#4c0519" fill-opacity="0.45" stroke="#f43f5e" stroke-width="1.6" />
+            <text x="52" y="582" fill="#fb7185" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">HYBRID QUEUE • app_settings['print_bridge_queue']</text>
+            <text x="52" y="602" fill="#ffffff" font-size="13" font-weight="700">Hàng Đợi Kép Cloud DB + RAM Chống Thất Lạc Lệnh</text>
+            <text x="52" y="622" fill="#cbd5e1" font-size="10.5">• Lưu bền vững tối đa 15 lệnh trong bảng Supabase app_settings['print_bridge_queue']</text>
+            <text x="52" y="639" fill="#cbd5e1" font-size="10.5">• Kết hợp memoryPrintQueue (tối đa 20 lệnh) dự phòng khi trễ DB hoặc Vercel cold-start</text>
+            <text x="52" y="657" fill="#fda4af" font-size="10">• Tự lọc bỏ job quá 3 phút (pruneExpiredJobs) tránh in nhầm đơn cũ khi mở lại máy</text>
+          </g>
+
+          <!-- ZONE 4: node-realtime-relay -->
+          <g id="node-realtime-relay" class="svg-node" data-flow="relay" onclick="selectNode('node-realtime-relay')">
+            <rect class="node-box" x="632" y="418" width="516" height="114" rx="12" fill="#2e1065" fill-opacity="0.42" stroke="#8b5cf6" stroke-width="1.6" />
+            <text x="646" y="440" fill="#a78bfa" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">SUPABASE REALTIME CHANNEL • h2:print-bridge</text>
+            <text x="646" y="460" fill="#ffffff" font-size="13" font-weight="700">Đẩy Tức Thời Sự Kiện remote_print_job (&lt;120ms)</text>
+            <text x="646" y="480" fill="#cbd5e1" font-size="10.5">• Ngay sau POST /api/print/dispatch, Server phát broadcast event 'remote_print_job'</text>
+            <text x="646" y="497" fill="#cbd5e1" font-size="10.5">• Máy thu ngân mở sẵn nhận sự kiện ngay lập tức không cần chờ chu kỳ poll</text>
+            <text x="646" y="515" fill="#c4b5fd" font-size="10">• Kênh hai chiều hỗ trợ gửi ngược 'remote_print_ack' báo kết quả về điện thoại</text>
+          </g>
+
+          <!-- ZONE 4: node-cashier-poller -->
+          <g id="node-cashier-poller" class="svg-node" data-flow="relay desktop" onclick="selectNode('node-cashier-poller')">
+            <rect class="node-box" x="632" y="560" width="516" height="114" rx="12" fill="#064e3b" fill-opacity="0.42" stroke="#10b981" stroke-width="1.6" />
+            <text x="646" y="582" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">DESKTOP CASHIER DAEMON • GlobalPosSyncProvider</text>
+            <text x="646" y="602" fill="#ffffff" font-size="13" font-weight="700">Lắng Nghe Kép (Realtime + Poll ?claim=1 Mỗi 2.5s)</text>
+            <text x="646" y="622" fill="#cbd5e1" font-size="10.5">• Poll dự phòng GET /api/print/dispatch?claim=1 mỗi 2500ms để vét sạch hàng đợi DB</text>
+            <text x="646" y="639" fill="#cbd5e1" font-size="10.5">• Chống in trùng bằng processedPrintJobsRef (dedup jobId giữa Realtime &amp; Poll)</text>
+            <text x="646" y="657" fill="#6ee7b7" font-size="10">• Chuyển tiếp sang 127.0.0.1:18181/print (hoặc Iframe) &amp; gửi remote_print_ack</text>
+          </g>
+
+        </svg>
+      </div>
+
+      <!-- BOTTOM SUMMARY CARDS -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-emerald-400 font-bold mb-1">🖨️ In Nhiệt USB Im Lặng (0 Popup)</div>
+          <p class="text-slate-400 leading-relaxed">Máy tính quầy thu ngân chạy cầu nối <code class="text-emerald-300">h2-print-bridge.mjs (:18181)</code> dùng Chromium 203 DPI + .NET PrintDocument hoặc raw ESC-POS <code class="text-emerald-300">:9100</code>, triệt tiêu hoàn toàn hộp thoại Print của Chrome.</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-violet-400 font-bold mb-1">📱 Cầu Nối Mobile-to-PC Bền Bỉ</div>
+          <p class="text-slate-400 leading-relaxed">Nhân viên cầm iPad/điện thoại bấm in → đẩy <code class="text-rose-300">print_bridge_queue</code> + Realtime <code class="text-violet-300">h2:print-bridge</code> → PC quầy thu ngân claim &amp; in tự động với cơ chế chống trùng jobId.</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-amber-400 font-bold mb-1">🏷️ Template Bill &amp; Tem Ly Đa Khổ</div>
+          <p class="text-slate-400 leading-relaxed">Hỗ trợ hóa đơn 80mm/58mm có VietQR SePay, VAT, Wifi và tem ly 40x30 / 50x30 / 35x22 hiển thị Size, Đường/Đá, Topping cùng mã QR quét theo dõi.</p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT: SEMANTIC PASSPORT -->
+    <aside class="w-full lg:w-96 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900/95 flex flex-col shrink-0">
+      <div class="p-3.5 border-b border-slate-800">
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          <input id="nodeSearch" type="text" placeholder="Tìm port 18181, 9100, TSPL, VietQR..." oninput="searchNodes(this.value)"
+            class="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none transition" />
+        </div>
+      </div>
+
+      <div class="p-4 flex-1 overflow-y-auto space-y-4">
+        <div id="passportCard" class="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="pKind" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              HƯỚNG DẪN TƯƠNG TÁC
+            </span>
+            <button onclick="clearSelection()" class="text-[11px] text-slate-500 hover:text-slate-300">Bỏ chọn</button>
+          </div>
+          <h2 id="pTitle" class="text-sm font-bold text-white leading-snug">
+            Nhấp vào bất kỳ khối nào trên sơ đồ
+          </h2>
+          <p id="pDesc" class="text-xs text-slate-400 leading-relaxed">
+            Chọn một khối trong 4 phân vùng (Định tuyến &amp; Template, Desktop USB Trực tiếp, Hàng đợi Mobile Dispatch, PC Relay &amp; ACK) để xem file mã nguồn, giao thức in và điểm nhấn bảo vệ đồ án.
+          </p>
+          <div id="pMeta" class="space-y-2 pt-2 border-t border-slate-800/80 text-[11px]"></div>
+          <div id="pConnections" class="hidden pt-2 border-t border-slate-800/80">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Luồng liên kết trực tiếp</div>
+            <div id="pConnList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold text-slate-200">Kịch bản luồng in đa thiết bị (8 bước)</span>
+            <button onclick="startWalkthrough()" class="text-[11px] text-emerald-400 hover:underline font-medium">Chạy từ đầu</button>
+          </div>
+          <div id="stepList" class="space-y-1.5 text-[11px]"></div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    const NODES = {
+      'node-device-router': {
+        kind: 'ĐỊNH TUYẾN THIẾT BỊ',
+        color: 'cyan',
+        title: 'Bộ Định Tuyến Thiết Bị In (printBridgeClient)',
+        desc: 'Hàm isLikelyMobileOrTablet() nhận diện thiết bị đang mở POS. Nếu là Desktop/Laptop thu ngân có bật bridge, lệnh in đi trực tiếp local_bridge hoặc browser; nếu là Mobile/Tablet nhân viên phục vụ, lệnh tự động định tuyến qua remote_relay gửi về quầy.',
+        files: ['src/utils/printBridgeClient.ts', 'src/components/PrintBridgeSettingsCard.tsx'],
+        tables: ['local_bridge', 'remote_relay', 'browser'],
+        tip: 'Trình bày khả năng tự thích ứng: cùng một nút "In hóa đơn / In tem" nhưng hành vi tự động phân nhánh thông minh theo phần cứng đang cầm trên tay.'
+      },
+      'node-cloud-config': {
+        kind: 'CẤU HÌNH IN CLOUD',
+        color: 'violet',
+        title: 'Cấu Hình Cầu Nối & Máy In Tập Trung (print_bridge_config)',
+        desc: 'Lưu toàn bộ thông số bridgeUrl (mặc định http://127.0.0.1:18181), chế độ relay, tên máy in bill 80mm/58mm và máy in tem nhiệt vào Supabase app_settings qua GET/PUT /api/print/dispatch để mọi thiết bị đều lấy chung một cấu hình.',
+        files: ['src/app/api/print/dispatch/route.ts', 'src/components/PrintBridgeSettingsCard.tsx'],
+        tables: ['app_settings (print_bridge_config)'],
+        tip: 'Thay vì chỉnh từng máy, chủ quán cấu hình tên máy in Windows một lần duy nhất và lưu lên Cloud cho cả quán sử dụng.'
+      },
+      'node-template-engine': {
+        kind: 'TEMPLATE BILL & TEM LY',
+        color: 'amber',
+        title: 'Động Cơ Sinh Hóa Đơn Nhiệt & Tem Nhãn Ly Trà Sữa',
+        desc: 'receipt.ts dựng HTML hóa đơn (80mm, 58mm, A4, A5) tích hợp VietQR động SePay (qr.sepay.vn/img), VAT (0/5/8/10% + MST), Wifi, điểm khách hàng. labelPrint.ts & labelSettings.ts dựng tem ly (50x30, 40x30, 50x40, custom như 35x22mm) kèm Size, Đường/Đá, Topping, Ghi chú, thứ tự ly #1/2 và QR/Barcode.',
+        files: ['src/app/(dashboard)/pos/utils/receipt.ts', 'src/utils/labelPrint.ts', 'src/utils/labelSettings.ts', 'src/components/ReceiptPreview.tsx'],
+        tables: ['app_settings (receipt_settings, label_settings)'],
+        tip: 'Chỉ ra 10 thanh trượt tùy biến font size độc lập cho từng thành phần trên tem ly và chế độ preview realtime trước khi lưu.'
+      },
+      'node-webserial-tspl': {
+        kind: 'WEB SERIAL & IFRAME ẨN',
+        color: 'cyan',
+        title: 'In Web Serial TSPL & Fallback Hidden Browser Iframe',
+        desc: 'Hỗ trợ kết nối thẳng cổng USB Serial từ trình duyệt (lệnh TSPL gốc ở baudRate: 9600 cho máy in tem nhãn) và cung cấp fallback qua 2 hidden iframe (#h2-label-print-frame, #h2-remote-print-iframe) để in chuẩn khổ mà không phụ thuộc phần mềm ngoài.',
+        files: ['src/utils/labelPrint.ts', 'src/components/GlobalPosSyncProvider.tsx'],
+        tables: ['Web Serial API (TSPL 9600)', 'DOM Hidden Iframes'],
+        tip: 'Ngay cả khi máy tính chưa chạy service trung gian, trình duyệt vẫn có đường dự phòng in được bill và tem ly không gián đoạn.'
+      },
+      'node-desktop-bridge': {
+        kind: 'CẦU NỐI IN USB IM LẶNG',
+        color: 'emerald',
+        title: 'Desktop Silent USB Print Bridge (:18181 / :9100 ESC-POS)',
+        desc: 'Service Node.js nhẹ chạy cục bộ tại 127.0.0.1:18181 (hỗ trợ cả luồng raw TCP thermal ESC-POS localhost:9100). Endpoint /print nhận HTML bill/tem, dùng Headless Chromium render ở mật độ 203 DPI rồi đẩy thẳng sang PowerShell + .NET System.Drawing.Printing.PrintDocument với lề 0mm hoàn toàn im lặng.',
+        files: ['scripts/print-bridge/h2-print-bridge.mjs', 'src/utils/printBridgeClient.ts'],
+        tables: ['HTTP 127.0.0.1:18181 (/health, /print)', 'ESC-POS :9100'],
+        tip: 'Giải quyết nhược điểm lớn nhất của Web POS là cửa sổ Print Preview của Chrome làm chậm thu ngân; cầu nối in câm trong <1 giây.'
+      },
+      'node-thermal-hardware': {
+        kind: 'PHẦN CỨNG MÁY IN NHIỆT',
+        color: 'emerald',
+        title: 'Máy In Hóa Đơn (80mm/58mm) & Máy In Tem Ly Nhiệt',
+        desc: 'Xuất lệnh tới máy in Windows liệt kê qua lệnh PowerShell Get-Printer: máy in bill nhiệt tự động cắt giấy ở khổ 80mm/58mm và máy in tem cuộn in nối tiếp từng chiếc tem dán lên thân ly.',
+        files: ['scripts/print-bridge/h2-print-bridge.mjs'],
+        tables: ['Windows Print Spooler', '80mm/58mm + 40x30/50x30/35x22'],
+        tip: 'Mỗi ly trà sữa có công thức khác nhau (ít đường, nhiều đá, trân châu) được in tem riêng lẻ giúp quầy pha chế không bao giờ nhầm cốc.'
+      },
+      'node-mobile-dispatch': {
+        kind: 'ĐẨY LỆNH TỪ MOBILE',
+        color: 'amber',
+        title: 'Mobile/Tablet Dispatch (POST /api/print/dispatch)',
+        desc: 'Khi nhân viên order hoặc thanh toán bằng điện thoại/tablet, client gửi HTML đã render và thông số khổ giấy tới POST /api/print/dispatch. Server tạo đối tượng QueuedRemotePrintJob (id: pj_...) có hạn sống JOB_TTL_MS = 3 phút.',
+        files: ['src/utils/printBridgeClient.ts', 'src/app/api/print/dispatch/route.ts'],
+        tables: ['QueuedRemotePrintJob (TTL 3 phút)'],
+        tip: 'Giải bài toán thực tế tại quán trà sữa: nhân viên cầm iPad đứng tại bàn khách hoặc tầng 2 vẫn ra lệnh in hóa đơn/tem xuống quầy thu ngân tầng 1.'
+      },
+      'node-print-queue': {
+        kind: 'HÀNG ĐỢI KÉP CLOUD + RAM',
+        color: 'rose',
+        title: 'Hàng Đợi Cầu Nối In Từ Xa (print_bridge_queue + RAM)',
+        desc: 'Mỗi job mới được ghi đồng thời vào bảng Supabase app_settings (key: print_bridge_queue, giữ tối đa 15 job) và memoryPrintQueue (tối đa 20 job), tự động cắt bỏ các job quá hạn 3 phút (pruneExpiredJobs) để đảm bảo không tồn đọng rác.',
+        files: ['src/app/api/print/dispatch/route.ts'],
+        tables: ['app_settings: print_bridge_queue', 'memoryPrintQueue'],
+        tip: 'Thiết kế song song DB + RAM giúp hệ thống chịu tải tốt và không mất lệnh ngay cả khi hàm serverless khởi động lại.'
+      },
+      'node-realtime-relay': {
+        kind: 'REALTIME BROADCAST',
+        color: 'violet',
+        title: 'Kênh Đẩy Realtime h2:print-bridge (<120ms)',
+        desc: 'Song song với việc ghi hàng đợi, API /api/print/dispatch phát sự kiện remote_print_job qua kênh Supabase Realtime h2:print-bridge tới máy tính thu ngân đang mở POS, giúp kích hoạt in gần như tức thời.',
+        files: ['src/app/api/print/dispatch/route.ts', 'src/components/GlobalPosSyncProvider.tsx'],
+        tables: ['Realtime Channel: h2:print-bridge (remote_print_job, remote_print_ack)'],
+        tip: 'Kết hợp Push (Realtime) + Pull (Polling) bảo đảm độ trễ gần bằng 0 nhưng vẫn an toàn nếu mạng Wifi bị chập chờn.'
+      },
+      'node-cashier-poller': {
+        kind: 'DAEMON THU NGÂN & ACK',
+        color: 'emerald',
+        title: 'GlobalPosSyncProvider: Poll ?claim=1 & Chống In Trùng',
+        desc: 'Chạy nền toàn cục trên máy PC thu ngân: lắng nghe h2:print-bridge kết hợp poll GET /api/print/dispatch?claim=1 mỗi 2500ms để vét đơn trong hàng đợi. Bộ nhớ processedPrintJobsRef ngăn in trùng lặp giữa Realtime và Poll, chuyển tiếp vào 127.0.0.1:18181/print (hoặc Iframe) rồi phát remote_print_ack.',
+        files: ['src/components/GlobalPosSyncProvider.tsx', 'src/utils/printBridgeClient.ts'],
+        tables: ['GET /api/print/dispatch?claim=1', 'processedPrintJobsRef'],
+        tip: 'Cơ chế ?claim=1 xóa job ngay khi thu ngân nhận và cơ chế dedup bằng Set jobId loại trừ 100% lỗi in hai tờ giống nhau.'
+      }
+    };
+
+    const STEPS = [
+      {
+        title: 'Bước 1 — Đọc Cấu Hình Cloud & Định Tuyến Thiết Bị',
+        desc: 'printBridgeClient đọc cấu hình print_bridge_config từ /api/print/dispatch và kiểm tra isLikelyMobileOrTablet() để chọn local_bridge hay remote_relay.',
+        nodes: ['node-device-router', 'node-cloud-config'],
+        edges: ['e-router-config']
+      },
+      {
+        title: 'Bước 2 — Dựng Mẫu HTML Hóa Đơn & Tem Nhãn Ly',
+        desc: 'receipt.ts và labelPrint.ts sinh HTML chuẩn 80mm/58mm (kèm SePay VietQR, VAT) hoặc tem 40x30 / 50x30 / 35x22 (Size, Đường/Đá, Topping, #1/2).',
+        nodes: ['node-device-router', 'node-template-engine'],
+        edges: ['e-router-template']
+      },
+      {
+        title: 'Bước 3 — Luồng PC Thu Ngân: In Trực Tiếp Qua USB Bridge / TSPL',
+        desc: 'Nếu thao tác ngay trên máy PC quầy thu ngân, payload được gửi thẳng vào cổng cục bộ 127.0.0.1:18181 (hoặc ESC-POS :9100 / Web Serial TSPL).',
+        nodes: ['node-cloud-config', 'node-template-engine', 'node-webserial-tspl', 'node-desktop-bridge'],
+        edges: ['e-config-desktop', 'e-template-desktop', 'e-serial-bridge']
+      },
+      {
+        title: 'Bước 4 — Xuất Ra Máy In Nhiệt Không Popup OS',
+        desc: 'Headless Chromium render ảnh nét 203 DPI rồi truyền tới .NET System.Drawing.Printing (hoặc TSPL/Iframe ẩn), tự động cắt giấy bill và xuất từng tem ly.',
+        nodes: ['node-webserial-tspl', 'node-desktop-bridge', 'node-thermal-hardware'],
+        edges: ['e-serial-hw', 'e-bridge-hw']
+      },
+      {
+        title: 'Bước 5 — Luồng Mobile/Tablet: Đẩy Lệnh Lên /api/print/dispatch',
+        desc: 'Nếu nhân viên dùng điện thoại/iPad, nút In gọi POST /api/print/dispatch mang theo QueuedRemotePrintJob (pj_...) có hạn sống 3 phút.',
+        nodes: ['node-template-engine', 'node-mobile-dispatch'],
+        edges: ['e-template-mobile']
+      },
+      {
+        title: 'Bước 6 — Lưu Hàng Đợi Kép & Phát Broadcast Realtime',
+        desc: 'Server ghi job vào app_settings["print_bridge_queue"] (max 15) + RAM (max 20) đồng thời phát broadcast remote_print_job trên kênh h2:print-bridge.',
+        nodes: ['node-mobile-dispatch', 'node-print-queue', 'node-realtime-relay'],
+        edges: ['e-mobile-queue', 'e-mobile-realtime']
+      },
+      {
+        title: 'Bước 7 — PC Thu Ngân Claim Job (Realtime + Poll 2.5s) & Dedup',
+        desc: 'GlobalPosSyncProvider trên máy tính thu ngân nhận sự kiện Realtime hoặc poll ?claim=1 mỗi 2500ms, khử trùng lặp qua processedPrintJobsRef.',
+        nodes: ['node-print-queue', 'node-realtime-relay', 'node-cashier-poller'],
+        edges: ['e-queue-poller', 'e-realtime-poller']
+      },
+      {
+        title: 'Bước 8 — In Tự Động Tại Quầy & Gửi Phản Hồi remote_print_ack',
+        desc: 'PC thu ngân đẩy job đã nhận sang 127.0.0.1:18181/print để ra máy in USB và bắn remote_print_ack báo hoàn tất về điện thoại nhân viên.',
+        nodes: ['node-cashier-poller', 'node-desktop-bridge', 'node-thermal-hardware'],
+        edges: ['e-poller-bridge', 'e-bridge-hw']
+      }
+    ];
+
+    let currentScale = 1;
+    let currentStep = -1;
+    let playTimer = null;
+
+    function initStepList() {
+      const list = document.getElementById('stepList');
+      list.innerHTML = STEPS.map((s, idx) => `
+        <button onclick="goToStep(${idx})" data-step-btn="${idx}"
+          class="w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2">
+          <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">${idx + 1}</span>
+          <span class="leading-snug">${s.title.replace(/^Bước \d+ — /, '')}</span>
+        </button>
+      `).join('');
+    }
+
+    function selectNode(nodeId) {
+      stopWalkthrough(false);
+      const info = NODES[nodeId];
+      if (!info) return;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+
+      const connectedNodes = new Set([nodeId]);
+      const connectedEdges = [];
+      document.querySelectorAll('.svg-edge').forEach(edge => {
+        if (edge.dataset.from === nodeId || edge.dataset.to === nodeId) {
+          edge.classList.add('is-active');
+          connectedNodes.add(edge.dataset.from);
+          connectedNodes.add(edge.dataset.to);
+          connectedEdges.push({
+            id: edge.dataset.from === nodeId ? edge.dataset.to : edge.dataset.from,
+            dir: edge.dataset.from === nodeId ? '→' : '←'
+          });
+        }
+      });
+      connectedNodes.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('is-active');
+      });
+
+      renderPassport(info, connectedEdges);
+    }
+
+    function renderPassport(info, connections = []) {
+      const colorMap = {
+        emerald: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+        cyan: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+        violet: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+        amber: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+        rose: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+        orange: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+      };
+      const pKind = document.getElementById('pKind');
+      pKind.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold border ' + (colorMap[info.color] || colorMap.emerald);
+      pKind.textContent = info.kind;
+      document.getElementById('pTitle').textContent = info.title;
+      document.getElementById('pDesc').textContent = info.desc;
+
+      document.getElementById('pMeta').innerHTML = `
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Mã nguồn thực thi:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.files.map(f => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-300 font-mono text-[10px]">${f}</code>`).join('')}</div>
+        </div>
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Cấu hình / Kênh / Khổ in:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.tables.map(t => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-cyan-300 font-mono text-[10px]">${t}</code>`).join('')}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200/90 text-[11px] leading-relaxed">
+          <strong class="text-amber-300">💡 Bảo vệ đồ án:</strong> ${info.tip}
+        </div>
+      `;
+
+      const connWrap = document.getElementById('pConnections');
+      const connList = document.getElementById('pConnList');
+      if (connections.length > 0) {
+        connWrap.classList.remove('hidden');
+        connList.innerHTML = connections.map(c => {
+          const target = NODES[c.id];
+          return target ? `<button onclick="selectNode('${c.id}')" class="px-2 py-1 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-300 transition">${c.dir} ${target.title.split('(')[0].trim()}</button>` : '';
+        }).join('');
+      } else {
+        connWrap.classList.add('hidden');
+      }
+    }
+
+    function clearSelection() {
+      stopWalkthrough(false);
+      document.getElementById('archSvg').classList.remove('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      document.getElementById('pKind').textContent = 'HƯỚNG DẪN TƯƠNG TÁC';
+      document.getElementById('pTitle').textContent = 'Nhấp vào bất kỳ khối nào trên sơ đồ';
+      document.getElementById('pDesc').textContent = 'Chọn một khối trong 4 phân vùng (Định tuyến & Template, Desktop USB Trực tiếp, Hàng đợi Mobile Dispatch, PC Relay & ACK) để xem file mã nguồn, giao thức in và điểm nhấn bảo vệ đồ án.';
+      document.getElementById('pMeta').innerHTML = '';
+      document.getElementById('pConnections').classList.add('hidden');
+    }
+
+    function filterFlow(flow) {
+      stopWalkthrough(false);
+      document.querySelectorAll('.flow-btn').forEach(b => {
+        if (b.dataset.flow === flow) {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition';
+        } else {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition';
+        }
+      });
+
+      const svg = document.getElementById('archSvg');
+      if (flow === 'all') {
+        svg.classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+        return;
+      }
+
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => {
+        const flows = (el.dataset.flow || '').split(' ');
+        el.classList.toggle('is-active', flows.includes(flow));
+      });
+    }
+
+    function applyStep(idx) {
+      currentStep = idx;
+      const step = STEPS[idx];
+      if (!step) return;
+
+      document.getElementById('walkBanner').classList.remove('hidden');
+      document.getElementById('walkStepTitle').textContent = step.title + ':';
+      document.getElementById('walkStepDesc').textContent = step.desc;
+      document.getElementById('stepBadge').textContent = `${idx + 1}/${STEPS.length}`;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node').forEach(n => n.classList.toggle('is-active', step.nodes.includes(n.id)));
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.toggle('is-active', step.edges.includes(e.dataset.edge)));
+
+      document.querySelectorAll('[data-step-btn]').forEach(btn => {
+        const active = Number(btn.dataset.stepBtn) === idx;
+        btn.className = active
+          ? 'w-full text-left px-2.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 transition flex items-start gap-2 font-medium'
+          : 'w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2';
+      });
+
+      if (step.nodes[0] && NODES[step.nodes[0]]) {
+        renderPassport(NODES[step.nodes[0]], []);
+      }
+    }
+
+    function goToStep(idx) {
+      pausePlay();
+      applyStep(idx);
+    }
+
+    function nextStep() {
+      pausePlay();
+      const next = (currentStep + 1) % STEPS.length;
+      applyStep(next);
+    }
+
+    function prevStep() {
+      pausePlay();
+      const prev = currentStep <= 0 ? STEPS.length - 1 : currentStep - 1;
+      applyStep(prev);
+    }
+
+    function startWalkthrough() {
+      applyStep(0);
+      if (!playTimer) togglePlay();
+    }
+
+    function togglePlay() {
+      if (playTimer) {
+        pausePlay();
+        return;
+      }
+      if (currentStep < 0) applyStep(0);
+      document.getElementById('playIcon').textContent = '❚❚';
+      document.getElementById('playLabel').textContent = 'Tạm dừng';
+      playTimer = setInterval(() => {
+        const next = (currentStep + 1) % STEPS.length;
+        applyStep(next);
+      }, 3200);
+    }
+
+    function pausePlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      document.getElementById('playIcon').textContent = '▶';
+      document.getElementById('playLabel').textContent = 'Mô phỏng';
+    }
+
+    function stopWalkthrough(clearVisuals) {
+      pausePlay();
+      currentStep = -1;
+      document.getElementById('walkBanner').classList.add('hidden');
+      document.getElementById('stepBadge').textContent = `0/${STEPS.length}`;
+      document.querySelectorAll('[data-step-btn]').forEach(btn => {
+        btn.className = 'w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2';
+      });
+      if (clearVisuals) {
+        document.getElementById('archSvg').classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      }
+    }
+
+    function searchNodes(q) {
+      const term = q.trim().toLowerCase();
+      const svg = document.getElementById('archSvg');
+      if (!term) {
+        svg.classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+        return;
+      }
+      svg.classList.add('canvas-focusing');
+      let firstMatch = null;
+      Object.entries(NODES).forEach(([id, info]) => {
+        const hay = `${info.title} ${info.desc} ${info.files.join(' ')} ${info.tables.join(' ')}`.toLowerCase();
+        const hit = hay.includes(term);
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('is-active', hit);
+        if (hit && !firstMatch) firstMatch = id;
+      });
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.remove('is-active'));
+      if (firstMatch) renderPassport(NODES[firstMatch], []);
+    }
+
+    function zoomSvg(delta) {
+      currentScale = Math.min(1.5, Math.max(0.65, currentScale + delta));
+      document.getElementById('archSvg').style.transform = `scale(${currentScale})`;
+      document.getElementById('zoomPct').textContent = `${Math.round(currentScale * 100)}%`;
+    }
+
+    function resetView() {
+      currentScale = 1;
+      document.getElementById('archSvg').style.transform = 'scale(1)';
+      document.getElementById('zoomPct').textContent = '100%';
+      document.getElementById('nodeSearch').value = '';
+      filterFlow('all');
+      clearSelection();
+    }
+
+    initStepList();
+  </script>
+</body>
+</html>

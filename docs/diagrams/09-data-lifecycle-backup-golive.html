@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>09. Trung Tâm Quản Trị Dữ Liệu Cloud, Sao Lưu Google Drive &amp; Dọn Rác Go-Live — H2MilkTea POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .dot-canvas {
+      background-color: #020617;
+      background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.14) 1px, transparent 0);
+      background-size: 22px 22px;
+    }
+    .svg-node { cursor: pointer; transition: opacity 0.22s ease, filter 0.22s ease, transform 0.2s ease; }
+    .svg-node:hover { filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.4)); }
+    .svg-edge { transition: opacity 0.22s ease, stroke-width 0.22s ease; }
+    .canvas-focusing .svg-node:not(.is-active) { opacity: 0.22; }
+    .canvas-focusing .svg-edge:not(.is-active) { opacity: 0.14; }
+    .svg-node.is-active > rect.node-box { stroke-width: 2.4; filter: drop-shadow(0 0 12px rgba(52, 211, 153, 0.45)); }
+    .svg-edge.is-active path.edge-line {
+      stroke-width: 2.6;
+      stroke-dasharray: 7 4;
+      animation: dashFlow 1s linear infinite;
+    }
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 22; }
+      to { stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- TOP COMMAND BAR -->
+  <header class="border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-bold shrink-0">
+        SƠ ĐỒ 09
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-white truncate">
+          Trung Tâm Quản Trị Dữ Liệu Cloud, Sao Lưu Google Drive &amp; Dọn Rác Go-Live
+        </h1>
+        <p class="text-[11px] text-slate-400 truncate">
+          Zero LocalStorage DB • Go-Live Wizard 4 Preset &amp; Thứ Tự Xóa FK • 1-Click Auto-Fix Health • Excel 11 Sheet &amp; Google Drive OAuth2 API v3
+        </p>
+      </div>
+    </div>
+
+    <!-- INTERACTIVE CONTROLS -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Scenario Filter -->
+      <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[11px]" id="flowFilters">
+        <button data-flow="all" onclick="filterFlow('all')" class="flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition">Toàn bộ</button>
+        <button data-flow="cloud" onclick="filterFlow('cloud')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Cloud-Only</button>
+        <button data-flow="golive" onclick="filterFlow('golive')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Dọn Rác Go-Live</button>
+        <button data-flow="health" onclick="filterFlow('health')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Auto-Fix Health</button>
+        <button data-flow="backup" onclick="filterFlow('backup')" class="flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition">Excel &amp; Backup Drive</button>
+      </div>
+
+      <!-- Walkthrough Play Controls -->
+      <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1">
+        <button onclick="prevStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước trước">←</button>
+        <button id="playBtn" onclick="togglePlay()" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">Mô phỏng</span>
+        </button>
+        <button onclick="nextStep()" class="px-2 py-1 rounded hover:bg-slate-800 text-xs text-slate-300" title="Bước tiếp">→</button>
+        <span id="stepBadge" class="px-1.5 text-[11px] font-mono text-slate-400">0/8</span>
+      </div>
+
+      <!-- Zoom Controls -->
+      <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1 text-xs">
+        <button onclick="zoomSvg(-0.12)" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-300" title="Thu nhỏ">-</button>
+        <span id="zoomPct" class="px-1.5 font-mono text-[11px] text-slate-400">100%</span>
+        <button onclick="zoomSvg(0.12)" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-300" title="Phóng to">+</button>
+        <button onclick="resetView()" class="px-2 py-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white text-[11px]" title="Khôi phục góc nhìn">Đặt lại</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- WALKTHROUGH NARRATION BANNER (VISIBLE WHEN STEP ACTIVE) -->
+  <div id="walkBanner" class="hidden border-b border-emerald-500/20 bg-emerald-950/30 px-4 py-2.5 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <div class="text-xs sm:text-sm">
+        <span id="walkStepTitle" class="font-bold text-emerald-300"></span>
+        <span id="walkStepDesc" class="text-slate-300 ml-1.5"></span>
+      </div>
+    </div>
+    <button onclick="stopWalkthrough(true)" class="text-xs text-slate-400 hover:text-white shrink-0 px-2 py-1 rounded border border-slate-700 hover:border-slate-500">
+      Đóng hướng dẫn
+    </button>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+    <!-- LEFT: SVG ARCHITECTURE CANVAS -->
+    <div class="flex-1 dot-canvas relative overflow-auto p-3 sm:p-5 flex flex-col gap-4">
+
+      <!-- LEGEND BAR -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-900/75 border border-slate-800/80 rounded-xl px-3.5 py-2">
+        <div class="flex flex-wrap items-center gap-4">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Cloud Storage / Auto-Fix / Drive</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-500"></span>11 Bảng Lõi &amp; Excel Engine</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-violet-500"></span>Go-Live Presets &amp; CLI SHA-256</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>Bất Biến &amp; Quét Sức Khỏe</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>Thứ Tự Xóa Tô-pô Khóa Ngoại</span>
+        </div>
+        <span class="text-slate-500 italic">Nhấp vào từng khối để xem mã nguồn &amp; ràng buộc khóa ngoại chi tiết →</span>
+      </div>
+
+      <!-- SVG CONTAINER -->
+      <div class="flex-1 min-h-[520px] flex items-center justify-center overflow-auto">
+        <svg id="archSvg" viewBox="0 0 1200 710" class="w-full max-w-[1220px] h-auto transition-transform duration-200 origin-center select-none">
+          <defs>
+            <marker id="arrow-emerald" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#10b981" />
+            </marker>
+            <marker id="arrow-cyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#06b6d4" />
+            </marker>
+            <marker id="arrow-amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#f59e0b" />
+            </marker>
+            <marker id="arrow-rose" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#f43f5e" />
+            </marker>
+            <marker id="arrow-violet" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#8b5cf6" />
+            </marker>
+          </defs>
+
+          <!-- ZONE 1: CLOUD-ONLY ARCHITECTURE & INVARIANTS (Top Left) -->
+          <rect x="20" y="18" width="565" height="332" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="36" y="42" fill="#34d399" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">1. KIẾN TRÚC CLOUD-ONLY &amp; LƯỚI BẢO VỆ BẤT BIẾN (INVARIANT GUARD)</text>
+
+          <!-- ZONE 2: SELECTIVE GO-LIVE DATA CLEANER (Top Right) -->
+          <rect x="615" y="18" width="565" height="332" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="631" y="42" fill="#f43f5e" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">2. WIZARD DỌN RÁC GO-LIVE (4 PRESETS &amp; THỨ TỰ XÓA TÔ-PÔ FK)</text>
+
+          <!-- ZONE 3: 1-CLICK AUTO-FIX HEALTH ENGINE (Bottom Left) -->
+          <rect x="20" y="374" width="565" height="318" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="36" y="398" fill="#fbbf24" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">3. ĐỘNG CƠ CHẨN ĐOÁN SỨC KHỎE &amp; 1-CLICK AUTO-FIX HEALTH</text>
+
+          <!-- ZONE 4: EXCEL 11-SHEET, GOOGLE DRIVE & CLI SHA-256 (Bottom Right) -->
+          <rect x="615" y="374" width="565" height="318" rx="16" fill="#0f172a" fill-opacity="0.58" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <text x="631" y="398" fill="#38bdf8" font-size="11" font-weight="800" font-family="JetBrains Mono, monospace">4. EXCEL 11 SHEET, GOOGLE DRIVE OAUTH2 API V3 &amp; CLI SHA-256</text>
+
+          <!-- ==================== EDGES ==================== -->
+          <!-- Cloud Purge -> Core DB -->
+          <g class="svg-edge" data-edge="e-purge-db" data-from="node-cloud-purge" data-to="node-core-db" data-flow="cloud">
+            <path class="edge-line" d="M 162 172 L 162 204" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="108" y="177" width="108" height="16" rx="4" fill="#020617" />
+            <text x="162" y="188" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-family="JetBrains Mono, monospace">100% Cloud RPC</text>
+          </g>
+
+          <!-- Invariants -> Core DB -->
+          <g class="svg-edge" data-edge="e-inv-db" data-from="node-invariants" data-to="node-core-db" data-flow="cloud golive">
+            <path class="edge-line" d="M 442 172 L 442 204" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+            <rect x="382" y="177" width="120" height="16" rx="4" fill="#020617" />
+            <text x="442" y="188" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-family="JetBrains Mono, monospace">Khóa Bất Biến</text>
+          </g>
+
+          <!-- Go-Live Presets -> FK Topological Order -->
+          <g class="svg-edge" data-edge="e-presets-fk" data-from="node-golive-presets" data-to="node-fk-order" data-flow="golive">
+            <path class="edge-line" d="M 887 172 L 887 204" fill="none" stroke="#f43f5e" stroke-width="1.8" marker-end="url(#arrow-rose)" />
+            <rect x="815" y="177" width="144" height="16" rx="4" fill="#020617" />
+            <text x="887" y="188" text-anchor="middle" fill="#fda4af" font-size="9.5" font-family="JetBrains Mono, monospace">POST selective_clear</text>
+          </g>
+
+          <!-- FK Order -> Invariants (Protected entities) -->
+          <g class="svg-edge" data-edge="e-fk-inv" data-from="node-golive-presets" data-to="node-invariants" data-flow="golive">
+            <path class="edge-line" d="M 632 115 L 570 115" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+            <rect x="574" y="96" width="56" height="16" rx="4" fill="#020617" />
+            <text x="602" y="107" text-anchor="middle" fill="#fcd34d" font-size="9" font-family="JetBrains Mono, monospace">Bảo lưu</text>
+          </g>
+
+          <!-- FK Order -> Core DB -->
+          <g class="svg-edge" data-edge="e-fk-db" data-from="node-fk-order" data-to="node-core-db" data-flow="golive">
+            <path class="edge-line" d="M 632 252 L 570 252" fill="none" stroke="#f43f5e" stroke-width="1.8" marker-end="url(#arrow-rose)" />
+            <rect x="573" y="233" width="58" height="16" rx="4" fill="#020617" />
+            <text x="602" y="244" text-anchor="middle" fill="#fda4af" font-size="9" font-family="JetBrains Mono, monospace">Xóa FK</text>
+          </g>
+
+          <!-- Go-Live Presets -> Google Drive Auto-Backup before Clear (right corridor x=1162) -->
+          <g class="svg-edge" data-edge="e-presets-drive" data-from="node-golive-presets" data-to="node-gdrive-sync" data-flow="golive backup">
+            <path class="edge-line" d="M 1144 115 L 1164 115 L 1164 475 L 1146 475" fill="none" stroke="#10b981" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arrow-emerald)" />
+            <rect x="1088" y="346" width="88" height="16" rx="4" fill="#020617" />
+            <text x="1132" y="357" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">Backup JSON</text>
+          </g>
+
+          <!-- Core DB -> Health Scan -->
+          <g class="svg-edge" data-edge="e-db-health" data-from="node-core-db" data-to="node-health-scan" data-flow="health cloud">
+            <path class="edge-line" d="M 162 332 L 162 418" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+            <rect x="106" y="352" width="112" height="16" rx="4" fill="#020617" />
+            <text x="162" y="363" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-family="JetBrains Mono, monospace">healthCheck()</text>
+          </g>
+
+          <!-- Health Scan -> Auto-Fix Engine -->
+          <g class="svg-edge" data-edge="e-health-fix" data-from="node-health-scan" data-to="node-auto-fix" data-flow="health">
+            <path class="edge-line" d="M 290 520 L 315 520" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="275" y="497" width="54" height="15" rx="4" fill="#020617" />
+            <text x="302" y="507" text-anchor="middle" fill="#6ee7b7" font-size="9" font-family="JetBrains Mono, monospace">1-Click</text>
+          </g>
+
+          <!-- Auto-Fix Engine -> Core DB (Write back fixes) -->
+          <g class="svg-edge" data-edge="e-fix-db" data-from="node-auto-fix" data-to="node-core-db" data-flow="health">
+            <path class="edge-line" d="M 442 418 L 442 332" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+            <rect x="374" y="352" width="136" height="16" rx="4" fill="#020617" />
+            <text x="442" y="363" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-family="JetBrains Mono, monospace">auto_fix_health RPC</text>
+          </g>
+
+          <!-- Core DB <-> Excel 11-Sheet Engine (via center corridor x=600) -->
+          <g class="svg-edge" data-edge="e-db-excel" data-from="node-core-db" data-to="node-excel-engine" data-flow="backup">
+            <path class="edge-line" d="M 570 296 L 600 296 L 600 475 L 632 475" fill="none" stroke="#06b6d4" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+            <rect x="556" y="352" width="88" height="16" rx="4" fill="#020617" />
+            <text x="600" y="363" text-anchor="middle" fill="#67e8f9" font-size="9.5" font-family="JetBrains Mono, monospace">sync_tables</text>
+          </g>
+
+          <!-- Excel Engine -> Google Drive -->
+          <g class="svg-edge" data-edge="e-excel-drive" data-from="node-excel-engine" data-to="node-gdrive-sync" data-flow="backup">
+            <path class="edge-line" d="M 880 475 L 900 475" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-emerald)" />
+          </g>
+
+          <!-- Google Drive / Core DB -> CLI SHA-256 -->
+          <g class="svg-edge" data-edge="e-drive-cli" data-from="node-gdrive-sync" data-to="node-cli-sha256" data-flow="backup">
+            <path class="edge-line" d="M 1022 536 L 1022 568" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrow-violet)" />
+            <rect x="960" y="541" width="124" height="15" rx="4" fill="#020617" />
+            <text x="1022" y="551" text-anchor="middle" fill="#c4b5fd" font-size="9" font-family="JetBrains Mono, monospace">JSON + SHA-256</text>
+          </g>
+
+          <!-- Excel -> CLI SHA-256 -->
+          <g class="svg-edge" data-edge="e-excel-cli" data-from="node-excel-engine" data-to="node-cli-sha256" data-flow="backup">
+            <path class="edge-line" d="M 756 536 L 756 568" fill="none" stroke="#8b5cf6" stroke-width="1.8" marker-end="url(#arrow-violet)" />
+            <rect x="698" y="541" width="116" height="15" rx="4" fill="#020617" />
+            <text x="756" y="551" text-anchor="middle" fill="#c4b5fd" font-size="9" font-family="JetBrains Mono, monospace">record_counts</text>
+          </g>
+
+          <!-- ==================== NODES ==================== -->
+
+          <!-- ZONE 1: node-cloud-purge -->
+          <g id="node-cloud-purge" class="svg-node" data-flow="cloud" onclick="selectNode('node-cloud-purge')">
+            <rect class="node-box" x="38" y="58" width="252" height="114" rx="12" fill="#064e3b" fill-opacity="0.35" stroke="#10b981" stroke-width="1.6" />
+            <text x="52" y="80" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">CLOUD-ONLY &amp; ZERO LOCAL DB</text>
+            <text x="52" y="100" fill="#ffffff" font-size="13" font-weight="700">Thanh Tẩy LocalStorage</text>
+            <text x="52" y="119" fill="#cbd5e1" font-size="10.5">• purgeLegacyLocalStorageData()</text>
+            <text x="52" y="136" fill="#cbd5e1" font-size="10.5">• Xóa demoData*, cache cũ offline</text>
+            <text x="52" y="153" fill="#6ee7b7" font-size="10.5">• Giữ h2_root_admin_fallback an toàn</text>
+          </g>
+
+          <!-- ZONE 1: node-invariants -->
+          <g id="node-invariants" class="svg-node" data-flow="cloud golive" onclick="selectNode('node-invariants')">
+            <rect class="node-box" x="314" y="58" width="256" height="114" rx="12" fill="#451a03" fill-opacity="0.4" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="328" y="80" fill="#fbbf24" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">INVARIANT PROTECTION</text>
+            <text x="328" y="100" fill="#ffffff" font-size="13" font-weight="700">Lưới Bảo Vệ Bất Biến</text>
+            <text x="328" y="119" fill="#cbd5e1" font-size="10.5">• Khóa bảo toàn 'admin' + user hiện tại</text>
+            <text x="328" y="136" fill="#cbd5e1" font-size="10.5">• Tái tạo 'Khách mua về' (Hoạt động)</text>
+            <text x="328" y="153" fill="#fcd34d" font-size="10.5">• Không thể tự khóa Admin khi Go-Live</text>
+          </g>
+
+          <!-- ZONE 1: node-core-db -->
+          <g id="node-core-db" class="svg-node" data-flow="cloud golive health backup" onclick="selectNode('node-core-db')">
+            <rect class="node-box" x="38" y="204" width="532" height="128" rx="12" fill="#083344" fill-opacity="0.42" stroke="#06b6d4" stroke-width="1.6" />
+            <text x="52" y="226" fill="#22d3ee" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">SUPABASE POSTGRESQL CLOUD • 11 CORE TABLES + 4 VẬN HÀNH</text>
+            <text x="52" y="246" fill="#ffffff" font-size="13" font-weight="700">Kho Dữ Liệu Đơn Nguồn Sự Thật (Single Source of Truth)</text>
+            <text x="52" y="267" fill="#cbd5e1" font-size="10.5">• 11 Bảng Lõi: DSNV, DSBAN, HOADON, HOADONDETAIL, DMHH, NGUYENLIEU,</text>
+            <text x="52" y="284" fill="#cbd5e1" font-size="10.5">  CAUHINH (BOM), KHACHHANG, KIEMKEKHO, NHAPXUATKHO, NHACUNGCAP</text>
+            <text x="52" y="303" fill="#67e8f9" font-size="10.5">• 4 Bảng Phụ Trợ: pos_orders, pos_cart_drafts, ai_audit_logs, app_settings</text>
+            <text x="52" y="320" fill="#94a3b8" font-size="10">Truy vấn song song via /api/db/manage (Admin/Manager RBAC Guard)</text>
+          </g>
+
+          <!-- ZONE 2: node-golive-presets -->
+          <g id="node-golive-presets" class="svg-node" data-flow="golive backup" onclick="selectNode('node-golive-presets')">
+            <rect class="node-box" x="632" y="58" width="512" height="114" rx="12" fill="#2e1065" fill-opacity="0.42" stroke="#8b5cf6" stroke-width="1.6" />
+            <text x="646" y="80" fill="#a78bfa" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">WIZARD CHỌN LỌC • settingdata/page.tsx (4 PRESETS)</text>
+            <text x="646" y="100" fill="#ffffff" font-size="13" font-weight="700">4 Chế Độ Dọn Dữ Liệu &amp; Auto-Backup Trước Khi Xóa</text>
+            <text x="646" y="120" fill="#cbd5e1" font-size="10.5">1. golive (Chốt Go-Live: Xóa bill/kho/log, giữ Menu, Bàn, Nhân sự)</text>
+            <text x="646" y="137" fill="#cbd5e1" font-size="10.5">2. transactions_only • 3. catalog_inventory • 4. all_except_staff</text>
+            <text x="646" y="155" fill="#6ee7b7" font-size="10.5">✓ Tùy chọn autoBackupBeforeClear: Xuất JSON tải về trước khi DELETE</text>
+          </g>
+
+          <!-- ZONE 2: node-fk-order -->
+          <g id="node-fk-order" class="svg-node" data-flow="golive" onclick="selectNode('node-fk-order')">
+            <rect class="node-box" x="632" y="204" width="512" height="128" rx="12" fill="#4c0519" fill-opacity="0.45" stroke="#f43f5e" stroke-width="1.6" />
+            <text x="646" y="226" fill="#fb7185" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">FOREIGN-KEY TOPOLOGICAL DELETE • /api/db/manage</text>
+            <text x="646" y="246" fill="#ffffff" font-size="13" font-weight="700">Thứ Tự Xóa Tô-pô An Toàn Không Lỗi Khóa Ngoại</text>
+            <text x="646" y="267" fill="#cbd5e1" font-size="10.5">1. HOADONDETAIL → HOADON → pos_cart_drafts → pos_orders</text>
+            <text x="646" y="284" fill="#cbd5e1" font-size="10.5">2. CAUHINH → NHAPXUATKHO → KIEMKEKHO → DMHH → NGUYENLIEU</text>
+            <text x="646" y="301" fill="#cbd5e1" font-size="10.5">3. NHACUNGCAP → KHACHHANG → DSBAN → ai_audit_logs → DSNV</text>
+            <text x="646" y="319" fill="#fda4af" font-size="10">+ Tùy chọn Reset bàn về 'Trống' &amp; Dọn sạch remote_print_queue</text>
+          </g>
+
+          <!-- ZONE 3: node-health-scan -->
+          <g id="node-health-scan" class="svg-node" data-flow="health" onclick="selectNode('node-health-scan')">
+            <rect class="node-box" x="38" y="418" width="252" height="232" rx="12" fill="#451a03" fill-opacity="0.38" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="52" y="440" fill="#fbbf24" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">CHẨN ĐOÁN REALTIME</text>
+            <text x="52" y="460" fill="#ffffff" font-size="13" font-weight="700">Quét Dị Thường Nghiệp Vụ</text>
+            <text x="52" y="484" fill="#cbd5e1" font-size="10.5">• busyTablesCount:</text>
+            <text x="52" y="500" fill="#94a3b8" font-size="10">  Bàn 'Đang sử dụng' không có đơn/nháp</text>
+            <text x="52" y="523" fill="#cbd5e1" font-size="10.5">• orphanConfigsCount:</text>
+            <text x="52" y="539" fill="#94a3b8" font-size="10">  CAUHINH trỏ vào món/NL đã xóa</text>
+            <text x="52" y="562" fill="#cbd5e1" font-size="10.5">• orphanDetailsCount:</text>
+            <text x="52" y="578" fill="#94a3b8" font-size="10">  HOADONDETAIL mất hóa đơn cha</text>
+            <text x="52" y="601" fill="#cbd5e1" font-size="10.5">• productsWithoutBOMCount</text>
+            <text x="52" y="622" fill="#fcd34d" font-size="10">• Kiểm tra bàn 'Khách mua về'</text>
+          </g>
+
+          <!-- ZONE 3: node-auto-fix -->
+          <g id="node-auto-fix" class="svg-node" data-flow="health" onclick="selectNode('node-auto-fix')">
+            <rect class="node-box" x="314" y="418" width="256" height="232" rx="12" fill="#064e3b" fill-opacity="0.38" stroke="#10b981" stroke-width="1.6" />
+            <text x="328" y="440" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">1-CLICK AUTO-FIX ENGINE</text>
+            <text x="328" y="460" fill="#ffffff" font-size="13" font-weight="700">Tự Động Chữa Lành Dữ Liệu</text>
+            <text x="328" y="484" fill="#cbd5e1" font-size="10.5">1. Giải phóng bàn kẹt (Stuck Tables):</text>
+            <text x="328" y="500" fill="#94a3b8" font-size="10">   Đối chiếu pos_cart_drafts + pos_orders</text>
+            <text x="328" y="516" fill="#94a3b8" font-size="10">   (PENDING/CONFIRMED/PREPARING)</text>
+            <text x="328" y="532" fill="#6ee7b7" font-size="10">   → Chuyển về 'Trống' nếu rỗng</text>
+            <text x="328" y="556" fill="#cbd5e1" font-size="10.5">2. Cắt tỉa CAUHINH mồ côi:</text>
+            <text x="328" y="572" fill="#94a3b8" font-size="10">   Xóa BOM không khớp DMHH/NGUYENLIEU</text>
+            <text x="328" y="596" fill="#cbd5e1" font-size="10.5">3. Cắt tỉa HOADONDETAIL mồ côi:</text>
+            <text x="328" y="612" fill="#94a3b8" font-size="10">   Làm sạch chi tiết bill mất HOADON cha</text>
+            <text x="328" y="635" fill="#34d399" font-size="10">✓ Trả về thống kê sửa lỗi realtime</text>
+          </g>
+
+          <!-- ZONE 4: node-excel-engine -->
+          <g id="node-excel-engine" class="svg-node" data-flow="backup" onclick="selectNode('node-excel-engine')">
+            <rect class="node-box" x="632" y="416" width="248" height="120" rx="12" fill="#083344" fill-opacity="0.4" stroke="#06b6d4" stroke-width="1.6" />
+            <text x="646" y="438" fill="#22d3ee" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">XLSX IMPORT / EXPORT</text>
+            <text x="646" y="458" fill="#ffffff" font-size="12.5" font-weight="700">Excel 11 Sheet &amp; Mẫu Chuẩn</text>
+            <text x="646" y="478" fill="#cbd5e1" font-size="10.5">• Export/Import toàn bộ 11 bảng lõi</text>
+            <text x="646" y="495" fill="#cbd5e1" font-size="10.5">• File mẫu 6 sheet Nhập Liệu Chuẩn</text>
+            <text x="646" y="512" fill="#67e8f9" font-size="10.5">• sync_tables: Xóa con→Chèn cha</text>
+            <text x="646" y="527" fill="#94a3b8" font-size="9.5">  (Bảo toàn mật khẩu hash của DSNV)</text>
+          </g>
+
+          <!-- ZONE 4: node-gdrive-sync -->
+          <g id="node-gdrive-sync" class="svg-node" data-flow="backup golive" onclick="selectNode('node-gdrive-sync')">
+            <rect class="node-box" x="900" y="416" width="244" height="120" rx="12" fill="#064e3b" fill-opacity="0.4" stroke="#10b981" stroke-width="1.6" />
+            <text x="914" y="438" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">GOOGLE DRIVE API V3</text>
+            <text x="914" y="458" fill="#ffffff" font-size="12.5" font-weight="700">Sao Lưu Tự Động OAuth2</text>
+            <text x="914" y="478" fill="#cbd5e1" font-size="10.5">• Google Identity Services (OAuth2)</text>
+            <text x="914" y="495" fill="#cbd5e1" font-size="10.5">• Upload JSON multipart 24h/lần</text>
+            <text x="914" y="512" fill="#6ee7b7" font-size="10.5">• deleteOldBackups(10): Giữ Top 10</text>
+            <text x="914" y="527" fill="#94a3b8" font-size="9.5">• Restore trực tiếp via /api/backup/restore</text>
+          </g>
+
+          <!-- ZONE 4: node-cli-sha256 -->
+          <g id="node-cli-sha256" class="svg-node" data-flow="backup" onclick="selectNode('node-cli-sha256')">
+            <rect class="node-box" x="632" y="568" width="512" height="108" rx="12" fill="#2e1065" fill-opacity="0.42" stroke="#8b5cf6" stroke-width="1.6" />
+            <text x="646" y="590" fill="#a78bfa" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">CLI BACKUP &amp; CHECKSUM VERIFICATION • npm run db:backup / db:verify</text>
+            <text x="646" y="610" fill="#ffffff" font-size="13" font-weight="700">Kiểm Chứng Toàn Vẹn SHA-256 &amp; Pg_Dump Schema</text>
+            <text x="646" y="630" fill="#cbd5e1" font-size="10.5">• scripts/db/backup.mjs: Xuất 8 bảng JSON + schema.sql + manifest.json</text>
+            <text x="646" y="647" fill="#cbd5e1" font-size="10.5">• verify-backup.mjs: Đối chiếu SHA-256 checksums.json &amp; record_counts.json với Supabase live</text>
+            <text x="646" y="663" fill="#c4b5fd" font-size="10">Đảm bảo khả năng phục hồi thảm họa 100% không mất byte dữ liệu trước/sau bảo vệ đồ án</text>
+          </g>
+
+        </svg>
+      </div>
+
+      <!-- BOTTOM SUMMARY CARDS -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-rose-400 font-bold mb-1">🧹 Go-Live Data Cleaner 4 Preset</div>
+          <p class="text-slate-400 leading-relaxed">Xóa dữ liệu theo thứ tự tô-pô FK chặt chẽ từ bảng con lên cha, tự động xuất JSON dự phòng trước khi xóa và khóa cứng tài khoản <code class="text-amber-300">admin</code> + bàn <code class="text-amber-300">Khách mua về</code>.</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-emerald-400 font-bold mb-1">🩺 1-Click Auto-Fix Health</div>
+          <p class="text-slate-400 leading-relaxed">Tự động đối soát giỏ hàng nháp <code class="text-cyan-300">pos_cart_drafts</code> và đơn <code class="text-cyan-300">pos_orders</code> đang hoạt động để giải phóng bàn kẹt &amp; cắt tỉa 100% BOM/hóa đơn mồ côi.</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-violet-400 font-bold mb-1">☁️ Drive OAuth2 + SHA-256 Verify</div>
+          <p class="text-slate-400 leading-relaxed">Sao lưu 11 bảng qua Excel/JSON lên Google Drive giữ tối đa 10 bản mới nhất, kết hợp bộ CLI <code class="text-violet-300">backup.mjs</code> kiểm chứng mã băm SHA-256 từng bảng.</p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT: SEMANTIC PASSPORT INSPECTOR RAIL -->
+    <aside class="w-full lg:w-96 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900/95 flex flex-col shrink-0">
+      <!-- Search Nodes -->
+      <div class="p-3.5 border-b border-slate-800">
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          <input id="nodeSearch" type="text" placeholder="Tìm thành phần, bảng DB, hàm..." oninput="searchNodes(this.value)"
+            class="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none transition" />
+        </div>
+      </div>
+
+      <!-- Passport Content -->
+      <div class="p-4 flex-1 overflow-y-auto space-y-4">
+        <div id="passportCard" class="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="pKind" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              HƯỚNG DẪN TƯƠNG TÁC
+            </span>
+            <button onclick="clearSelection()" class="text-[11px] text-slate-500 hover:text-slate-300">Bỏ chọn</button>
+          </div>
+          <h2 id="pTitle" class="text-sm font-bold text-white leading-snug">
+            Nhấp vào bất kỳ khối nào trên sơ đồ
+          </h2>
+          <p id="pDesc" class="text-xs text-slate-400 leading-relaxed">
+            Chọn một thành phần trong 4 phân vùng (Cloud-Only &amp; Bất Biến, Wizard Go-Live FK, 1-Click Auto-Fix Health, Excel &amp; Google Drive OAuth2 + SHA-256) để xem file mã nguồn, danh sách bảng và điểm nhấn bảo vệ đồ án.
+          </p>
+          <div id="pMeta" class="space-y-2 pt-2 border-t border-slate-800/80 text-[11px]"></div>
+          <div id="pConnections" class="hidden pt-2 border-t border-slate-800/80">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Luồng liên kết trực tiếp</div>
+            <div id="pConnList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- Walkthrough Timeline -->
+        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold text-slate-200">Kịch bản vận hành dữ liệu (8 bước)</span>
+            <button onclick="startWalkthrough()" class="text-[11px] text-emerald-400 hover:underline font-medium">Chạy từ đầu</button>
+          </div>
+          <div id="stepList" class="space-y-1.5 text-[11px]"></div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    const NODES = {
+      'node-cloud-purge': {
+        kind: 'TẦNG LƯU TRỮ CLOUD-ONLY',
+        color: 'emerald',
+        title: 'Cloud-Only Storage & Thanh Tẩy LocalStorage',
+        desc: 'Loại bỏ hoàn toàn mô hình mock localStorage cũ. Hàm purgeLegacyLocalStorageData() chủ động xóa các khóa demoData, demoData_backup, demoData_timestamp trên trình duyệt để mọi máy thu ngân luôn đọc/ghi trực tiếp Supabase PostgreSQL.',
+        files: ['src/utils/authUtils.ts'],
+        tables: ['localStorage (chỉ giữ h2_root_admin_fallback)'],
+        tip: 'Chứng minh trước Hội đồng rằng H2MilkTea không lưu DB tạm ở trình duyệt nên đổi máy thu ngân hay mở tab mới dữ liệu luôn đồng nhất 100%.'
+      },
+      'node-invariants': {
+        kind: 'BỘ BẢO VỆ BẤT BIẾN',
+        color: 'amber',
+        title: 'Invariant Guard (Bảo Toàn Admin & Khách Mua Về)',
+        desc: 'Dù quản trị viên chọn Preset xóa mạnh nhất trong Go-Live Cleaner, backend /api/db/manage luôn giữ lại tài khoản "admin" cùng user quản trị đang thao tác trong DSNV và tự động tái tạo bản ghi bàn "Khách mua về" trạng thái "Đang hoạt động" trong DSBAN.',
+        files: ['src/app/api/db/manage/route.ts', 'src/utils/authUtils.ts'],
+        tables: ['DSNV (admin)', 'DSBAN (Khách mua về)'],
+        tip: 'Đây là Safety Net chống lỗi thao tác con người: hệ thống không bao giờ rơi vào trạng thái không còn tài khoản đăng nhập hoặc gãy luồng bán mang về.'
+      },
+      'node-core-db': {
+        kind: 'CƠ SỞ DỮ LIỆU ĐƠN NGUỒN',
+        color: 'cyan',
+        title: '11 Bảng Lõi Nghiệp Vụ & 4 Bảng Vận Hành Realtime',
+        desc: 'Toàn bộ nghiệp vụ F&B tập trung trên 11 bảng cốt lõi (ALL_CORE_TABLES) và 4 bảng vận hành mở rộng phục vụ đồng bộ giỏ hàng đa thiết bị, duyệt đơn QR tại bàn, nhật ký AI và cấu hình hệ thống không cần redeploy.',
+        files: ['src/app/(dashboard)/settingdata/page.tsx', 'src/app/api/db/manage/route.ts'],
+        tables: ['DSNV', 'DSBAN', 'HOADON', 'HOADONDETAIL', 'DMHH', 'NGUYENLIEU', 'CAUHINH', 'KHACHHANG', 'KIEMKEKHO', 'NHAPXUATKHO', 'NHACUNGCAP', 'pos_orders', 'pos_cart_drafts', 'ai_audit_logs', 'app_settings'],
+        tip: 'Trang Trung tâm Quản trị Dữ liệu (/settingdata) tải song song toàn bộ bảng qua loadData() và bảo vệ bằng xác thực Admin/Manager.'
+      },
+      'node-golive-presets': {
+        kind: 'WIZARD DỌN RÁC GO-LIVE',
+        color: 'violet',
+        title: '4 Preset Dọn Dữ Liệu & Tự Động Sao Lưu Trước Khi Xóa',
+        desc: 'Cung cấp 4 kịch bản chọn nhanh trên UI (golive, transactions_only, catalog_inventory, all_except_staff) giúp cửa hàng chạy thử nghiệm UAT xong có thể xóa sạch đơn/nhật ký test để khai trương chỉ trong 1 thao tác, kèm tùy chọn autoBackupBeforeClear tải JSON về máy.',
+        files: ['src/app/(dashboard)/settingdata/page.tsx', 'src/utils/authUtils.ts'],
+        tables: ['12 CLEAR_TARGET_OPTIONS'],
+        tip: 'Nhấn mạnh tính thực tiễn triển khai: chủ quán tự dọn dữ liệu test trước ngày khai trương mà không cần kỹ sư mở SQL Editor.'
+      },
+      'node-fk-order': {
+        kind: 'THỨ TỰ XÓA TÔ-PÔ FK',
+        color: 'rose',
+        title: 'Trình Xóa Ràng Buộc Khóa Ngoại Có Thứ Tự (Topological Delete)',
+        desc: 'Endpoint POST /api/db/manage (action: selective_clear) thực thi DELETE nghiêm ngặt từ bảng lá lên bảng gốc: HOADONDETAIL -> HOADON -> pos_cart_drafts -> pos_orders -> CAUHINH -> NHAPXUATKHO -> KIEMKEKHO -> DMHH -> NGUYENLIEU -> NHACUNGCAP -> KHACHHANG -> DSBAN -> ai_audit_logs -> DSNV, đồng thời reset bàn về Trống và dọn remote_print_queue.',
+        files: ['src/app/api/db/manage/route.ts'],
+        tables: ['HOADONDETAIL', 'HOADON', 'CAUHINH', 'pos_cart_drafts', 'pos_orders', 'app_settings: print_bridge_queue'],
+        tip: 'Giải quyết triệt để lỗi "violates foreign key constraint" khi xóa nhiều bảng liên kết chặt trên PostgreSQL.'
+      },
+      'node-health-scan': {
+        kind: 'CHẨN ĐOÁN DỮ LIỆU',
+        color: 'amber',
+        title: 'Bộ Quét Sức Khỏe Nghiệp Vụ (healthCheck & getBusinessHealthDetails)',
+        desc: 'Kiểm tra chéo toàn bộ bảng cloud để đếm 5 chỉ số dị thường: bàn đang kẹt trạng thái "Đang sử dụng" dù không có đơn/nháp, công thức BOM CAUHINH mồ côi, dòng HOADONDETAIL mất hóa đơn cha, sản phẩm chưa cấu hình BOM và sự tồn tại của bàn Khách mua về.',
+        files: ['src/utils/authUtils.ts', 'src/app/(dashboard)/settingdata/page.tsx'],
+        tables: ['DSBAN', 'CAUHINH', 'HOADONDETAIL', 'DMHH'],
+        tip: 'Giúp quản trị viên phát hiện sớm dữ liệu lệch pha do tắt trình duyệt đột ngột hoặc import sai cấu trúc.'
+      },
+      'node-auto-fix': {
+        kind: 'ĐỘNG CƠ TỰ SỬA LỖI',
+        color: 'emerald',
+        title: '1-Click Auto-Fix Health Engine (action: auto_fix_health)',
+        desc: 'Khi bấm nút Tự động sửa lỗi, API quét các đơn pos_orders đang ở trạng thái PENDING/CONFIRMED/PREPARING và pos_cart_drafts còn hiệu lực để trả các bàn kẹt không có dữ liệu về "Trống", đồng thời xóa sạch mọi bản ghi CAUHINH và HOADONDETAIL mồ côi.',
+        files: ['src/app/api/db/manage/route.ts', 'src/utils/authUtils.ts'],
+        tables: ['DSBAN', 'pos_cart_drafts', 'pos_orders', 'CAUHINH', 'HOADONDETAIL'],
+        tip: 'Khác với reset mù quáng, Auto-Fix kiểm tra chéo đơn hàng đang mở để không bao giờ giải phóng nhầm bàn đang có khách ngồi.'
+      },
+      'node-excel-engine': {
+        kind: 'EXCEL 11 SHEET & SYNC',
+        color: 'cyan',
+        title: 'Import/Export Excel 11 Sheet & Đồng Bộ sync_tables',
+        desc: 'Xuất/nhập toàn bộ 11 bảng dữ liệu ra file Excel (.xlsx) bằng thư viện xlsx và tạo bộ file mẫu 6 sheet chuẩn (H2MilkTea-Mau-Nhap-Lieu-Chuan.xlsx). Khi import qua action: sync_tables, server xóa bảng con trước, chèn bảng cha trước và giữ nguyên mật khẩu đã băm của DSNV.',
+        files: ['src/utils/authUtils.ts', 'src/app/api/db/manage/route.ts'],
+        tables: ['11 bảng trong getTableNameMap()'],
+        tip: 'Hỗ trợ quán trà sữa nhập hàng loạt thực đơn 53 món, 52 nguyên liệu và 129 định mức BOM từ bảng tính Excel truyền thống.'
+      },
+      'node-gdrive-sync': {
+        kind: 'SAO LƯU GOOGLE DRIVE V3',
+        color: 'emerald',
+        title: 'Google Drive OAuth2 API v3 & Chính Sách Giữ Top 10',
+        desc: 'Xác thực người dùng ngay trên trình duyệt qua Google Identity Services (GIS OAuth2), tự động tạo thư mục trên Drive và upload file JSON multipart. Cơ chế shouldAutoSync() kiểm tra mỗi giờ để sao lưu định kỳ 24h và gọi deleteOldBackups(10) dọn bản cũ, hỗ trợ khôi phục 1-click về /api/backup/restore.',
+        files: ['src/utils/googleDriveUtils.ts', 'src/utils/authUtils.ts'],
+        tables: ['Google Drive API v3', '/api/backup/restore'],
+        tip: 'Tích hợp trực tiếp Google Drive cá nhân của chủ quán giúp không phát sinh thêm chi phí lưu trữ bản sao lưu đám mây.'
+      },
+      'node-cli-sha256': {
+        kind: 'CLI BACKUP & SHA-256',
+        color: 'violet',
+        title: 'Bộ Công Cụ CLI Backup & Kiểm Chứng Checksum SHA-256',
+        desc: 'Hai script scripts/db/backup.mjs và verify-backup.mjs cho phép xuất snapshot 8 bảng lõi + schema.sql từ pg_dump + manifest.json + record_counts.json + checksums.json (SHA-256). Lệnh npm run db:verify kiểm tra lại từng mã băm SHA-256 và đối khớp số dòng thực tế trên Supabase.',
+        files: ['scripts/db/backup.mjs', 'scripts/db/verify-backup.mjs', 'package.json'],
+        tables: ['backups/db/{ts}-{label}/checksums.json', 'record_counts.json'],
+        tip: 'Minh chứng quy trình vận hành DevOps chuẩn mực: mọi bản snapshot trước demo/bảo vệ đều được kiểm chứng toàn vẹn ở mức byte bằng SHA-256.'
+      }
+    };
+
+    const STEPS = [
+      {
+        title: 'Bước 1 — Thanh tẩy LocalStorage (Zero Local DB)',
+        desc: 'Khi khởi động, purgeLegacyLocalStorageData() xóa sạch khóa demoData* cũ, buộc mọi thao tác đọc/ghi đi qua Supabase PostgreSQL Cloud.',
+        nodes: ['node-cloud-purge', 'node-core-db'],
+        edges: ['e-purge-db']
+      },
+      {
+        title: 'Bước 2 — Thiết lập Lưới Bảo Vệ Bất Biến',
+        desc: 'Hệ thống đánh dấu bảo toàn tài khoản admin cùng user đang đăng nhập trong DSNV và giữ nguyên bàn "Khách mua về" để bảo đảm liên tục kinh doanh.',
+        nodes: ['node-invariants', 'node-core-db'],
+        edges: ['e-inv-db']
+      },
+      {
+        title: 'Bước 3 — Chọn Preset Dọn Rác Go-Live & Auto-Backup',
+        desc: 'Admin chọn 1 trong 4 Preset (ví dụ "golive") trên /settingdata và bật autoBackupBeforeClear để tải bản sao lưu JSON trước khi xóa dữ liệu test.',
+        nodes: ['node-golive-presets', 'node-gdrive-sync', 'node-invariants'],
+        edges: ['e-presets-drive', 'e-fk-inv']
+      },
+      {
+        title: 'Bước 4 — Thực thi Xóa Tô-pô Khóa Ngoại (/api/db/manage)',
+        desc: 'Backend chạy selective_clear từ HOADONDETAIL -> HOADON -> pos_cart_drafts -> pos_orders -> CAUHINH... giúp dọn sạch không vướng lỗi Foreign Key.',
+        nodes: ['node-golive-presets', 'node-fk-order', 'node-core-db'],
+        edges: ['e-presets-fk', 'e-fk-db']
+      },
+      {
+        title: 'Bước 5 — Quét Sức Khỏe Dữ Liệu Nghiệp Vụ',
+        desc: 'healthCheck() quét toàn bộ bảng Cloud phát hiện bàn kẹt "Đang sử dụng", định mức BOM mồ côi và chi tiết hóa đơn mất hóa đơn cha.',
+        nodes: ['node-core-db', 'node-health-scan'],
+        edges: ['e-db-health']
+      },
+      {
+        title: 'Bước 6 — Kích hoạt 1-Click Auto-Fix Health',
+        desc: 'auto_fix_health kiểm tra chéo pos_cart_drafts & pos_orders đang hoạt động trước khi trả bàn kẹt về Trống và xóa sạch dòng mồ côi.',
+        nodes: ['node-health-scan', 'node-auto-fix', 'node-core-db'],
+        edges: ['e-health-fix', 'e-fix-db']
+      },
+      {
+        title: 'Bước 7 — Nhập/Xuất Excel 11 Sheet & Google Drive 24h',
+        desc: 'sync_tables đồng bộ danh mục Excel theo thứ tự cha-con; Google Drive OAuth2 API v3 sao lưu định kỳ 24h và gọi deleteOldBackups(10) giữ top 10 bản.',
+        nodes: ['node-core-db', 'node-excel-engine', 'node-gdrive-sync'],
+        edges: ['e-db-excel', 'e-excel-drive']
+      },
+      {
+        title: 'Bước 8 — Kiểm Chứng Toàn Vẹn CLI bằng SHA-256',
+        desc: 'scripts/db/backup.mjs và verify-backup.mjs đối chiếu checksum SHA-256 từng bảng cùng record_counts.json với dữ liệu live trên Supabase.',
+        nodes: ['node-excel-engine', 'node-gdrive-sync', 'node-cli-sha256'],
+        edges: ['e-excel-cli', 'e-drive-cli']
+      }
+    ];
+
+    let currentScale = 1;
+    let currentStep = -1;
+    let playTimer = null;
+
+    function initStepList() {
+      const list = document.getElementById('stepList');
+      list.innerHTML = STEPS.map((s, idx) => `
+        <button onclick="goToStep(${idx})" data-step-btn="${idx}"
+          class="w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2">
+          <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">${idx + 1}</span>
+          <span class="leading-snug">${s.title.replace(/^Bước \d+ — /, '')}</span>
+        </button>
+      `).join('');
+    }
+
+    function selectNode(nodeId) {
+      stopWalkthrough(false);
+      const info = NODES[nodeId];
+      if (!info) return;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+
+      const connectedNodes = new Set([nodeId]);
+      const connectedEdges = [];
+      document.querySelectorAll('.svg-edge').forEach(edge => {
+        if (edge.dataset.from === nodeId || edge.dataset.to === nodeId) {
+          edge.classList.add('is-active');
+          connectedNodes.add(edge.dataset.from);
+          connectedNodes.add(edge.dataset.to);
+          connectedEdges.push({
+            id: edge.dataset.from === nodeId ? edge.dataset.to : edge.dataset.from,
+            dir: edge.dataset.from === nodeId ? '→' : '←'
+          });
+        }
+      });
+      connectedNodes.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('is-active');
+      });
+
+      renderPassport(info, connectedEdges);
+    }
+
+    function renderPassport(info, connections = []) {
+      const colorMap = {
+        emerald: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+        cyan: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+        violet: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+        amber: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+        rose: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+        orange: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+      };
+      const pKind = document.getElementById('pKind');
+      pKind.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold border ' + (colorMap[info.color] || colorMap.emerald);
+      pKind.textContent = info.kind;
+      document.getElementById('pTitle').textContent = info.title;
+      document.getElementById('pDesc').textContent = info.desc;
+
+      document.getElementById('pMeta').innerHTML = `
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Mã nguồn thực thi:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.files.map(f => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-300 font-mono text-[10px]">${f}</code>`).join('')}</div>
+        </div>
+        <div>
+          <span class="text-slate-500 font-mono text-[10px] uppercase">Bảng / Kênh dữ liệu:</span>
+          <div class="mt-1 flex flex-wrap gap-1">${info.tables.map(t => `<code class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-cyan-300 font-mono text-[10px]">${t}</code>`).join('')}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200/90 text-[11px] leading-relaxed">
+          <strong class="text-amber-300">💡 Bảo vệ đồ án:</strong> ${info.tip}
+        </div>
+      `;
+
+      const connWrap = document.getElementById('pConnections');
+      const connList = document.getElementById('pConnList');
+      if (connections.length > 0) {
+        connWrap.classList.remove('hidden');
+        connList.innerHTML = connections.map(c => {
+          const target = NODES[c.id];
+          return target ? `<button onclick="selectNode('${c.id}')" class="px-2 py-1 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-300 transition">${c.dir} ${target.title.split('(')[0].trim()}</button>` : '';
+        }).join('');
+      } else {
+        connWrap.classList.add('hidden');
+      }
+    }
+
+    function clearSelection() {
+      stopWalkthrough(false);
+      document.getElementById('archSvg').classList.remove('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      document.getElementById('pKind').textContent = 'HƯỚNG DẪN TƯƠNG TÁC';
+      document.getElementById('pTitle').textContent = 'Nhấp vào bất kỳ khối nào trên sơ đồ';
+      document.getElementById('pDesc').textContent = 'Chọn một thành phần trong 4 phân vùng (Cloud-Only & Bất Biến, Wizard Go-Live FK, 1-Click Auto-Fix Health, Excel & Google Drive OAuth2 + SHA-256) để xem file mã nguồn, danh sách bảng và điểm nhấn bảo vệ đồ án.';
+      document.getElementById('pMeta').innerHTML = '';
+      document.getElementById('pConnections').classList.add('hidden');
+    }
+
+    function filterFlow(flow) {
+      stopWalkthrough(false);
+      document.querySelectorAll('.flow-btn').forEach(b => {
+        if (b.dataset.flow === flow) {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-semibold bg-emerald-600 text-white transition';
+        } else {
+          b.className = 'flow-btn px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition';
+        }
+      });
+
+      const svg = document.getElementById('archSvg');
+      if (flow === 'all') {
+        svg.classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+        return;
+      }
+
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node, .svg-edge').forEach(el => {
+        const flows = (el.dataset.flow || '').split(' ');
+        el.classList.toggle('is-active', flows.includes(flow));
+      });
+    }
+
+    function applyStep(idx) {
+      currentStep = idx;
+      const step = STEPS[idx];
+      if (!step) return;
+
+      document.getElementById('walkBanner').classList.remove('hidden');
+      document.getElementById('walkStepTitle').textContent = step.title + ':';
+      document.getElementById('walkStepDesc').textContent = step.desc;
+      document.getElementById('stepBadge').textContent = `${idx + 1}/${STEPS.length}`;
+
+      const svg = document.getElementById('archSvg');
+      svg.classList.add('canvas-focusing');
+      document.querySelectorAll('.svg-node').forEach(n => n.classList.toggle('is-active', step.nodes.includes(n.id)));
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.toggle('is-active', step.edges.includes(e.dataset.edge)));
+
+      document.querySelectorAll('[data-step-btn]').forEach(btn => {
+        const active = Number(btn.dataset.stepBtn) === idx;
+        btn.className = active
+          ? 'w-full text-left px-2.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 transition flex items-start gap-2 font-medium'
+          : 'w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2';
+      });
+
+      if (step.nodes[0] && NODES[step.nodes[0]]) {
+        renderPassport(NODES[step.nodes[0]], []);
+      }
+    }
+
+    function goToStep(idx) {
+      pausePlay();
+      applyStep(idx);
+    }
+
+    function nextStep() {
+      pausePlay();
+      const next = (currentStep + 1) % STEPS.length;
+      applyStep(next);
+    }
+
+    function prevStep() {
+      pausePlay();
+      const prev = currentStep <= 0 ? STEPS.length - 1 : currentStep - 1;
+      applyStep(prev);
+    }
+
+    function startWalkthrough() {
+      applyStep(0);
+      if (!playTimer) togglePlay();
+    }
+
+    function togglePlay() {
+      if (playTimer) {
+        pausePlay();
+        return;
+      }
+      if (currentStep < 0) applyStep(0);
+      document.getElementById('playIcon').textContent = '❚❚';
+      document.getElementById('playLabel').textContent = 'Tạm dừng';
+      playTimer = setInterval(() => {
+        const next = (currentStep + 1) % STEPS.length;
+        applyStep(next);
+      }, 3200);
+    }
+
+    function pausePlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      document.getElementById('playIcon').textContent = '▶';
+      document.getElementById('playLabel').textContent = 'Mô phỏng';
+    }
+
+    function stopWalkthrough(clearVisuals) {
+      pausePlay();
+      currentStep = -1;
+      document.getElementById('walkBanner').classList.add('hidden');
+      document.getElementById('stepBadge').textContent = `0/${STEPS.length}`;
+      document.querySelectorAll('[data-step-btn]').forEach(btn => {
+        btn.className = 'w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:bg-slate-900 hover:border-slate-800 text-slate-400 transition flex items-start gap-2';
+      });
+      if (clearVisuals) {
+        document.getElementById('archSvg').classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+      }
+    }
+
+    function searchNodes(q) {
+      const term = q.trim().toLowerCase();
+      const svg = document.getElementById('archSvg');
+      if (!term) {
+        svg.classList.remove('canvas-focusing');
+        document.querySelectorAll('.svg-node, .svg-edge').forEach(el => el.classList.remove('is-active'));
+        return;
+      }
+      svg.classList.add('canvas-focusing');
+      let firstMatch = null;
+      Object.entries(NODES).forEach(([id, info]) => {
+        const hay = `${info.title} ${info.desc} ${info.files.join(' ')} ${info.tables.join(' ')}`.toLowerCase();
+        const hit = hay.includes(term);
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('is-active', hit);
+        if (hit && !firstMatch) firstMatch = id;
+      });
+      document.querySelectorAll('.svg-edge').forEach(e => e.classList.remove('is-active'));
+      if (firstMatch) renderPassport(NODES[firstMatch], []);
+    }
+
+    function zoomSvg(delta) {
+      currentScale = Math.min(1.5, Math.max(0.65, currentScale + delta));
+      document.getElementById('archSvg').style.transform = `scale(${currentScale})`;
+      document.getElementById('zoomPct').textContent = `${Math.round(currentScale * 100)}%`;
+    }
+
+    function resetView() {
+      currentScale = 1;
+      document.getElementById('archSvg').style.transform = 'scale(1)';
+      document.getElementById('zoomPct').textContent = '100%';
+      document.getElementById('nodeSearch').value = '';
+      filterFlow('all');
+      clearSelection();
+    }
+
+    initStepList();
+  </script>
+</body>
+</html>

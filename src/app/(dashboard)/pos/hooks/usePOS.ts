@@ -708,6 +708,10 @@ export const usePOS = () => {
     employee: string;
     notes?: string;
   }) => {
+    if (!isFeatureEnabled('pos_kitchen_print')) {
+      // Khi chức năng Bếp KDS đã tắt toàn hệ thống: bỏ qua việc đẩy đơn về bếp một cách an toàn
+      return;
+    }
     try {
       const idempotencyKey = crypto.randomUUID();
       const kitchenOrder = {
@@ -772,7 +776,7 @@ export const usePOS = () => {
       showNotification(error?.message || 'Lỗi gửi đơn hàng đến bếp!', 'error');
       throw error;
     }
-  }, [showNotification]);
+  }, [showNotification, isFeatureEnabled]);
 
   const settleQrOrder = useCallback(async (order: {
     id: string;
@@ -1219,7 +1223,7 @@ export const usePOS = () => {
     } catch (error) {
       console.error('Lỗi cập nhật thông tin khách hàng:', error);
     }
-  }, [showNotification]);
+  }, [showNotification, isFeatureEnabled]);
 
   // Process payment
   const processPayment = useCallback(async (paymentData: any) => {
@@ -1334,6 +1338,7 @@ export const usePOS = () => {
       };
 
       let isOfflineTransaction = false;
+      let latestBomWarnings: string[] = [];
 
       // P0-BIZ-04 & Offline Resilience: Lưu hóa đơn nguyên tử qua API Server hoặc xếp vào Offline Queue khi mất mạng
       try {
@@ -1346,6 +1351,26 @@ export const usePOS = () => {
         const checkoutData = await checkoutRes.json();
         if (!checkoutRes.ok || !checkoutData.success) {
           throw new Error(checkoutData.error || 'Lỗi xử lý thanh toán trên máy chủ!');
+        }
+        if (Array.isArray(checkoutData.bomWarnings) && checkoutData.bomWarnings.length > 0) {
+          latestBomWarnings = checkoutData.bomWarnings;
+        }
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(
+              'h2_last_erp_bom_audit',
+              JSON.stringify({
+                invoiceId,
+                timestamp: new Date().toISOString(),
+                fullyDeducted: latestBomWarnings.length === 0,
+                warnings: latestBomWarnings,
+                audit: checkoutData.bomAudit || null,
+              })
+            );
+            window.dispatchEvent(new CustomEvent('h2_erp_audit_updated'));
+          } catch {
+            // ignore storage error
+          }
         }
       } catch (checkoutErr: any) {
         const isNetworkFailure =
@@ -1466,6 +1491,33 @@ export const usePOS = () => {
         );
       } else {
         showNotification(isDebt ? `Ghi nợ đơn hàng thành công! (Nợ: ${new Intl.NumberFormat('vi-VN').format(debtAmount)}đ)` : 'Thanh toán thành công!');
+        if (latestBomWarnings.length > 0) {
+          const warnSummary = latestBomWarnings.join(' | ');
+          toast(
+            `⚠️ Đơn ${invoiceId} đã thanh toán an toàn, nhưng lưu ý định mức kho BOM: ${warnSummary}`,
+            {
+              duration: 8500,
+              style: {
+                background: '#fffbeb',
+                color: '#92400e',
+                border: '1px solid #f59e0b',
+                fontWeight: 600,
+                fontSize: '12.5px',
+              },
+            }
+          );
+          try {
+            const { pushAppNotification } = await import('@/utils/notificationStore');
+            pushAppNotification({
+              title: `Cảnh báo khấu trừ BOM (Đơn ${invoiceId})`,
+              message: `${warnSummary}. Hóa đơn vẫn được ghi nhận doanh thu bình thường. Hãy kiểm tra tại Cấu hình nguyên liệu hoặc Nhập/Xuất kho.`,
+              type: 'inventory',
+              triggerDesktop: false,
+            });
+          } catch {
+            // ignore notification store error
+          }
+        }
       }
     } catch (error: any) {
       console.error('Lỗi thanh toán:', error);

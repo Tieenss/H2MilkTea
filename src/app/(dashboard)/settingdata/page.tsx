@@ -260,6 +260,8 @@ const SettingDataPage = () => {
 
   // Selective Clear Modal State
   const [selectiveClearOpen, setSelectiveClearOpen] = useState(false);
+  const [thesisDefenseLock, setThesisDefenseLock] = useState<boolean>(true);
+  const [defensePinInput, setDefensePinInput] = useState<string>('');
   const [selectedClearIds, setSelectedClearIds] = useState<string[]>([
     'orders_invoices',
     'pos_live_orders',
@@ -422,6 +424,10 @@ const SettingDataPage = () => {
 
   // Thực thi xóa các phần đã tick chọn trên Supabase Cloud
   const handleExecuteSelectiveClear = async () => {
+    if (thesisDefenseLock && defensePinInput.trim() !== '2026') {
+      toast.error('Đang bật Khóa Bảo vệ Đồ án! Vui lòng nhập đúng mã PIN xác nhận (2026) để thực hiện xóa dữ liệu.');
+      return;
+    }
     try {
       setLoading(true);
 
@@ -461,6 +467,10 @@ const SettingDataPage = () => {
 
   // Xóa nhanh 1 bảng cụ thể từ tab Dữ Liệu Bảng
   const handleClearSingleTable = async (tableName: string) => {
+    if (thesisDefenseLock) {
+      toast.error('Đang bật Khóa Bảo vệ Đồ án! Hãy tắt Khóa Bảo vệ ở đầu trang nếu thực sự muốn làm trống bảng.');
+      return;
+    }
     try {
       setLoading(true);
       const result = await AuthUtils.clearSelectedData([tableName], {
@@ -869,7 +879,20 @@ const SettingDataPage = () => {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
-            onClick={() => setSelectiveClearOpen(true)}
+            type="button"
+            onClick={handleSeedSynchronizedData}
+            disabled={loading}
+            className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-sm"
+            title="Khôi phục tức thì trọn bộ Thực đơn 53 món, 129 dòng công thức BOM, 52 nguyên liệu, sơ đồ bàn và dữ liệu mẫu chuẩn"
+          >
+            <Sparkles className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            Khôi phục Dữ liệu Mẫu Chuẩn Đồ Án (1-Click)
+          </Button>
+          <Button
+            onClick={() => {
+              setDefensePinInput('');
+              setSelectiveClearOpen(true);
+            }}
             disabled={loading}
             variant="destructive"
             className="bg-rose-600 hover:bg-rose-700 shadow-sm"
@@ -881,6 +904,45 @@ const SettingDataPage = () => {
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Làm mới từ Cloud
           </Button>
+        </div>
+      </div>
+
+      {/* Thanh Lá Chắn Bảo Vệ Đồ Án (Thesis Defense Safe Lock) */}
+      <div className="p-4 rounded-xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50/90 via-teal-50/80 to-indigo-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="p-2 rounded-lg bg-emerald-600 text-white shrink-0 mt-0.5">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-emerald-950">
+                Lá Chắn Bảo Vệ Dữ Liệu Đồ Án Tốt Nghiệp (Thesis Defense Guard)
+              </h2>
+              <Badge className={thesisDefenseLock ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}>
+                {thesisDefenseLock ? 'Đang Khóa Bảo Vệ (Mã PIN: 2026)' : 'Đã Mở Khóa Tạm Thời'}
+              </Badge>
+            </div>
+            <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
+              Ngăn chặn rủi ro bấm nhầm nút xóa trắng Database lúc thuyết trình trước Hội đồng. Khi cần test tính năng xóa, hãy nhập mã PIN <strong>2026</strong>, sau đó bấm nút <strong>&quot;Khôi phục Dữ liệu Mẫu Chuẩn Đồ Án (1-Click)&quot;</strong> để lấy lại 100% thực đơn, công thức BOM và hóa đơn mẫu.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Label htmlFor="thesis-defense-lock" className="text-xs font-bold text-emerald-900 cursor-pointer">
+            Khóa bảo vệ PIN
+          </Label>
+          <Switch
+            id="thesis-defense-lock"
+            checked={thesisDefenseLock}
+            onCheckedChange={(checked) => {
+              setThesisDefenseLock(checked);
+              toast.success(
+                checked
+                  ? 'Đã BẬT Khóa Bảo vệ Đồ án (Yêu cầu mã PIN 2026 khi xóa dữ liệu).'
+                  : 'Đã TẮT tạm thời Khóa Bảo vệ Đồ án.'
+              );
+            }}
+          />
         </div>
       </div>
 
@@ -1919,6 +1981,23 @@ const SettingDataPage = () => {
                     📦 <strong>Tự động tải 1 bản Backup (.json) về máy trước khi xóa</strong> (khuyên dùng để khôi phục nếu cần)
                   </span>
                 </label>
+
+                {thesisDefenseLock && (
+                  <div className="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">
+                    <Label htmlFor="defense-pin-input" className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-amber-700" />
+                      Xác nhận kép Bảo vệ Đồ án: Nhập mã PIN &quot;2026&quot; để mở khóa nút Xóa
+                    </Label>
+                    <Input
+                      id="defense-pin-input"
+                      type="text"
+                      value={defensePinInput}
+                      onChange={(e) => setDefensePinInput(e.target.value)}
+                      placeholder="Nhập 2026 để xác nhận bạn thực sự muốn xóa dữ liệu..."
+                      className="h-9 bg-white border-amber-300 text-sm font-mono"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1932,6 +2011,7 @@ const SettingDataPage = () => {
               onClick={handleExecuteSelectiveClear}
               disabled={
                 loading ||
+                (thesisDefenseLock && defensePinInput.trim() !== '2026') ||
                 (selectedClearIds.length === 0 && !resetTableStatusOpt && !resetMaterialStockOpt)
               }
               className="bg-rose-600 hover:bg-rose-700"

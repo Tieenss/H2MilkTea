@@ -168,7 +168,7 @@ export const navigation: NavigationItem[] = [
                 ]
             },
             {
-                name: 'Bàn ',
+                name: 'Bàn',
                 href: '/tables',
                 icon: Store,
                 dashboard: true,

@@ -865,4 +865,90 @@ textarea,
   }
 }
 
+/* ==========================================================================
+   H2MILKTEA 60-144 FPS HIGH-REFRESH SCROLL ENGINE & GPU CONTAINMENT
+   Giải phóng Main Thread khi cuộn danh sách dài & tối ưu Composite Layer
+   ========================================================================== */
+[data-pos-card="true"],
+.h2-perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 180px;
+  contain: layout style paint;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+.h2-perf-list-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 64px;
+  contain: layout style paint;
+}
+
+[data-scroll-container],
+.h2-smooth-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
+}
+
+/* Desktop Rich Micro-Animations & Spring Popup System (>= 1024px) */
+@keyframes h2ModalSpringIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px) translateZ(0);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.008) translateY(-1px) translateZ(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0) translateZ(0);
+  }
+}
+
+@keyframes h2BackdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes h2ShimmerGlow {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.h2-modal-backdrop {
+  animation: h2BackdropFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.h2-modal-panel {
+  animation: h2ModalSpringIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 1024px) {
+  [data-pos-card="true"],
+  .h2-interactive-card {
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.2s ease !important;
+  }
+
+  [data-pos-card="true"]:hover,
+  .h2-interactive-card:hover {
+    transform: translateY(-3px) scale(1.01) translateZ(0);
+    box-shadow: 0 12px 24px -8px rgba(79, 70, 229, 0.16),
+                0 4px 10px -3px rgba(15, 23, 42, 0.08);
+  }
+}
+
+
 
