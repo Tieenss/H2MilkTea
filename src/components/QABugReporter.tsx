@@ -443,8 +443,8 @@ export function QABugReporter() {
     });
   };
 
-  // Ẩn hoàn toàn nút Báo lỗi QA trên trang Khách quét QR (/order) theo lựa chọn tối giản Mobile
-  if ((pathname || '').startsWith('/order')) {
+  // Ẩn hoàn toàn nút Báo lỗi QA trên trang Khách quét QR (/order) hoặc khi người dùng không phải Admin
+  if ((pathname || '').startsWith('/order') || userRole !== 'Admin') {
     return null;
   }
 

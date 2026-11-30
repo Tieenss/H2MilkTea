@@ -262,6 +262,7 @@ const SettingDataPage = () => {
   const [selectiveClearOpen, setSelectiveClearOpen] = useState(false);
   const [thesisDefenseLock, setThesisDefenseLock] = useState<boolean>(true);
   const [defensePinInput, setDefensePinInput] = useState<string>('');
+  const [isAdminUser, setIsAdminUser] = useState<boolean>(false);
   const [selectedClearIds, setSelectedClearIds] = useState<string[]>([
     'orders_invoices',
     'pos_live_orders',
@@ -315,7 +316,9 @@ const SettingDataPage = () => {
       return;
     }
     AuthUtils.purgeLegacyLocalStorageData();
-    AuthUtils.ensureRootAdminFallback(AuthUtils.getUserData());
+    const currentUser = AuthUtils.getUserData();
+    setIsAdminUser(currentUser?.['Phân quyền'] === 'Admin');
+    AuthUtils.ensureRootAdminFallback(currentUser);
     loadData();
   }, []);
 
@@ -878,28 +881,32 @@ const SettingDataPage = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            onClick={handleSeedSynchronizedData}
-            disabled={loading}
-            className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-sm"
-            title="Khôi phục tức thì trọn bộ Thực đơn 53 món, 129 dòng công thức BOM, 52 nguyên liệu, sơ đồ bàn và dữ liệu mẫu chuẩn"
-          >
-            <Sparkles className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-            Khôi phục Dữ liệu Mẫu Chuẩn Đồ Án (1-Click)
-          </Button>
-          <Button
-            onClick={() => {
-              setDefensePinInput('');
-              setSelectiveClearOpen(true);
-            }}
-            disabled={loading}
-            variant="destructive"
-            className="bg-rose-600 hover:bg-rose-700 shadow-sm"
-          >
-            <Eraser className="h-4 w-4 mr-2" />
-            Dọn Dữ Liệu Tùy Chọn (Go-Live)
-          </Button>
+          {isAdminUser && (
+            <>
+              <Button
+                type="button"
+                onClick={handleSeedSynchronizedData}
+                disabled={loading}
+                className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-sm"
+                title="Khôi phục tức thì trọn bộ Thực đơn 53 món, 129 dòng công thức BOM, 52 nguyên liệu, sơ đồ bàn và dữ liệu mẫu chuẩn"
+              >
+                <Sparkles className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                Khôi phục Dữ liệu Mẫu Chuẩn Đồ Án (1-Click)
+              </Button>
+              <Button
+                onClick={() => {
+                  setDefensePinInput('');
+                  setSelectiveClearOpen(true);
+                }}
+                disabled={loading}
+                variant="destructive"
+                className="bg-rose-600 hover:bg-rose-700 shadow-sm"
+              >
+                <Eraser className="h-4 w-4 mr-2" />
+                Dọn Dữ Liệu Tùy Chọn (Go-Live)
+              </Button>
+            </>
+          )}
           <Button onClick={loadData} disabled={loading} variant="outline">
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Làm mới từ Cloud

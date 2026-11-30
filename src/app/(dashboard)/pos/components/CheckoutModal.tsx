@@ -6,7 +6,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { X, Gift, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, Gift, ChevronDown, ChevronUp, Zap } from 'lucide-react';
+import toast from 'react-hot-toast';
+import authUtils from '@/utils/authUtils';
+import { playDesktopChime } from '@/utils/notificationStore';
 import { formatCurrency, formatInputCurrency, formatPoints, getNumericValue } from '../utils/formatters';
 import { PAYMENT_TYPES } from '../utils/constants';
 import { QRBankSelector, DEFAULT_STORE_BANK, DEFAULT_STORE_ACCOUNT_NUMBER, DEFAULT_STORE_ACCOUNT_NAME, type Bank } from './QRBankSelector';
@@ -66,6 +69,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [isMobile, setIsMobile] = useState(false);
   const [showOrderDetails, setShowOrderDetails] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+
+  useEffect(() => {
+    try {
+      const userData = authUtils.getUserData();
+      setIsAdminUser(userData?.['Phân quyền'] === 'Admin');
+    } catch {
+      setIsAdminUser(false);
+    }
+  }, []);
 
   // QR Code configuration (mặc định tài khoản quán để tab VietQR luôn hiển thị QR ngay lập tức)
   const [selectedBank, setSelectedBank] = useState<Bank | null>(DEFAULT_STORE_BANK);
@@ -304,6 +317,55 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   const vatPercent = subtotal > 0 ? Math.round((vat / subtotal) * 100) : 0;
+
+  // Giả lập nhận Webhook chuyển khoản VietQR từ SePay (Độc quyền Admin khi Demo Bảo vệ Đồ án)
+  const handleSimulateSePayWebhook = async () => {
+    if (!isAdminUser || isProcessing) return;
+    setIsProcessing(true);
+    try {
+      playDesktopChime();
+      toast.success(
+        `🎉 [SePay Webhook] Đã nhận chuyển khoản VietQR +${formatCurrency(finalTotal)} khớp tự động cho ${selectedTableName}!`,
+        {
+          duration: 5000,
+          style: {
+            background: '#ecfdf5',
+            color: '#065f46',
+            border: '2px solid #10b981',
+            fontWeight: 'bold',
+          },
+        }
+      );
+
+      await onProcessPayment({
+        customer: formData.customer,
+        discount: formData.discount,
+        customerDiscount,
+        totalDiscount: customerDiscount + formData.discount,
+        subtotal,
+        vat,
+        total: finalTotal,
+        paidAmount: finalTotal,
+        change: 0,
+        note: formData.note ? `${formData.note} · [SePay Webhook Auto-Matched]` : '[SePay Webhook Auto-Matched]',
+        paymentType: 'VietQR',
+        debtAmount: 0,
+        isDebt: false,
+        qrCodeUrl: qrCodeUrl || null,
+        bankInfo: selectedBank
+          ? {
+              bank: selectedBank,
+              accountNumber,
+              accountName,
+            }
+          : null,
+      });
+    } catch (err) {
+      console.error('Lỗi giả lập SePay Webhook:', err);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   // Mobile Layout
   if (isMobile) {
@@ -765,8 +827,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Refresh QR Button */}
-                      <div className="mt-3">
+                      {/* Refresh QR Button & Admin SePay Simulation */}
+                      <div className="mt-3 flex flex-col gap-2">
                         <Button
                           type="button"
                           variant="outline"
@@ -785,6 +847,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           </svg>
                           Làm mới QR
                         </Button>
+
+                        {isAdminUser && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isProcessing}
+                            onClick={handleSimulateSePayWebhook}
+                            className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold touch-target"
+                          >
+                            <Zap className="w-3.5 h-3.5 mr-1 fill-current" />
+                            Giả lập nhận tiền SePay (Demo Admin)
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </details>
@@ -1339,8 +1414,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                  </div>
                </div>
 
-               {/* Refresh QR Button */}
-               <div className="mt-4">
+               {/* Refresh QR Button & Admin SePay Simulation */}
+               <div className="mt-4 flex flex-col gap-2">
                  <Button
                    type="button"
                    variant="outline"
@@ -1359,6 +1434,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                    </svg>
                    Làm mới QR
                  </Button>
+
+                 {isAdminUser && (
+                   <Button
+                     type="button"
+                     size="sm"
+                     disabled={isProcessing}
+                     onClick={handleSimulateSePayWebhook}
+                     className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+                     title="Chỉ hiển thị với quyền Admin để demo khớp lệnh chuyển khoản tự động SePay trước Hội đồng"
+                   >
+                     <Zap className="w-3.5 h-3.5 mr-1.5 fill-current" />
+                     Giả lập nhận tiền SePay Webhook (Chỉ Admin)
+                   </Button>
+                 )}
                </div>
              </div>
            </div>

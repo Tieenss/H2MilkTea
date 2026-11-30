@@ -168,6 +168,89 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
         return products.filter(p => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
     }, [products, productMaterials]);
 
+    // Tính toán Giá vốn định mức (COGS) & Tỷ suất Lợi nhuận gộp (%) của từng sản phẩm theo BOM (Chuẩn ERP)
+    const productCogsAnalytics = useMemo(() => {
+        const materialMap = new Map<string, any>();
+        materials.forEach((m: any) => {
+            if (m?.IDNguyenLieu) materialMap.set(String(m.IDNguyenLieu).trim(), m);
+        });
+
+        const items = products
+            .map((prod: any) => {
+                const idsp = String(prod?.IDSP || '').trim();
+                const configs = productMaterials.filter(
+                    (pm) => String(pm.IDSP || '').trim() === idsp && pm['Trạng thái'] !== 'Ngừng hoạt động'
+                );
+                if (configs.length === 0) return null;
+
+                const sellingPrice = Number(prod['Đơn giá']) || 0;
+                let cogs = 0;
+
+                configs.forEach((cfg: any) => {
+                    const mat = materialMap.get(String(cfg.IDNguyenLieu || '').trim());
+                    const unitCost = Number(mat?.['Giá nhập'] ?? mat?.['Đơn giá'] ?? cfg['Giá vốn'] ?? 0) || 0;
+                    if (unitCost <= 0) return;
+
+                    const convertedQty = Number(cfg['Số lượng quy đổi']) || 0;
+                    const rawNeeded = Number(cfg['Số lượng cần']) || 0;
+                    const useUnit = String(cfg['Đơn vị sử dụng'] || '').toLowerCase().trim();
+                    const stockUnit = String(mat?.['Đơn vị tính'] || '').toLowerCase().trim();
+
+                    let factor = convertedQty > 0 ? convertedQty : rawNeeded;
+                    // Nếu chưa có Số lượng quy đổi mà đơn vị dùng là g/ml trong khi kho là kg/lít -> chia 1000
+                    if (convertedQty <= 0 && rawNeeded > 0) {
+                        const isSmallUnit = ['g', 'gram', 'gam', 'ml'].includes(useUnit);
+                        const isLargeUnit = ['kg', 'kilogram', 'l', 'lít', 'lit', 'hộp', 'chai', 'gói', 'bao'].some((u) =>
+                            stockUnit.includes(u)
+                        );
+                        if (isSmallUnit && isLargeUnit && rawNeeded >= 1) {
+                            factor = rawNeeded / 1000;
+                        }
+                    }
+
+                    cogs += factor * unitCost;
+                });
+
+                const roundedCogs = Math.round(cogs);
+                const grossProfit = Math.max(0, sellingPrice - roundedCogs);
+                const marginPercent = sellingPrice > 0 ? Math.round((grossProfit / sellingPrice) * 1000) / 10 : 0;
+
+                return {
+                    idsp,
+                    name: String(prod['Tên sản phẩm'] || idsp),
+                    category: String(prod['Loại sản phẩm'] || ''),
+                    sellingPrice,
+                    cogs: roundedCogs,
+                    grossProfit,
+                    marginPercent,
+                    ingredientCount: configs.length,
+                };
+            })
+            .filter(Boolean) as Array<{
+            idsp: string;
+            name: string;
+            category: string;
+            sellingPrice: number;
+            cogs: number;
+            grossProfit: number;
+            marginPercent: number;
+            ingredientCount: number;
+        }>;
+
+        const count = items.length;
+        const avgCogs = count > 0 ? Math.round(items.reduce((s, i) => s + i.cogs, 0) / count) : 0;
+        const avgProfit = count > 0 ? Math.round(items.reduce((s, i) => s + i.grossProfit, 0) / count) : 0;
+        const avgMargin =
+            count > 0 ? Math.round((items.reduce((s, i) => s + i.marginPercent, 0) / count) * 10) / 10 : 0;
+
+        return {
+            items,
+            avgCogs,
+            avgProfit,
+            avgMargin,
+        };
+    }, [products, materials, productMaterials]);
+
     React.useEffect(() => {
         if (!loading && products.length > 0) {
             try {
@@ -309,6 +392,73 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
 
             {/* Inventory Stats */}
             <ProductMaterialInventoryStats stats={inventoryStats} loading={inventoryLoading} />
+
+            {/* Bảng Phân tích Giá vốn định mức (COGS) & Lợi nhuận gộp theo Công thức BOM (Chuẩn ERP) */}
+            {productCogsAnalytics.items.length > 0 && (
+                <Card className="border-indigo-200 bg-gradient-to-r from-indigo-50/60 via-white to-emerald-50/50 shadow-xs">
+                    <CardHeader className="pb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <CardTitle className="text-base sm:text-lg text-indigo-950 flex items-center gap-2">
+                                    <Calculator className="h-5 w-5 text-indigo-600" />
+                                    Phân Tích Giá Vốn Định Mức (COGS) &amp; Lợi Nhuận Gộp Thực Đơn (ERP Costing)
+                                </CardTitle>
+                                <CardDescription className="text-xs mt-0.5">
+                                    Tự động tính giá vốn 1 ly từ định lượng nguyên liệu BOM × Giá nhập kho hiện hành ({productCogsAnalytics.items.length} món đã có công thức)
+                                </CardDescription>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
+                                    <span className="text-slate-500">Giá vốn TB/ly: </span>
+                                    <strong className="text-amber-700">{formatNumber(productCogsAnalytics.avgCogs)}đ</strong>
+                                </div>
+                                <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
+                                    <span className="text-slate-500">Lãi gộp TB/ly: </span>
+                                    <strong className="text-emerald-700">+{formatNumber(productCogsAnalytics.avgProfit)}đ</strong>
+                                </div>
+                                <div className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold shadow-2xs">
+                                    Tỷ suất lãi gộp TB: {productCogsAnalytics.avgMargin}%
+                                </div>
+                            </div>
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 max-h-56 overflow-y-auto pr-1">
+                            {(selectedProduct === 'ALL'
+                                ? productCogsAnalytics.items
+                                : productCogsAnalytics.items.filter((i) => i.idsp === selectedProduct)
+                            ).map((item) => (
+                                <button
+                                    key={item.idsp}
+                                    type="button"
+                                    onClick={() => setSelectedProduct(selectedProduct === item.idsp ? 'ALL' : item.idsp)}
+                                    className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
+                                        selectedProduct === item.idsp
+                                            ? 'border-indigo-500 bg-indigo-50/90 ring-1 ring-indigo-500'
+                                            : 'border-slate-200 bg-white hover:border-indigo-300'
+                                    }`}
+                                    title="Bấm để lọc xem chi tiết công thức của món này"
+                                >
+                                    <div className="flex items-center justify-between gap-1">
+                                        <span className="font-bold text-xs text-slate-900 truncate">{item.name}</span>
+                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+                                            Lãi {item.marginPercent}%
+                                        </span>
+                                    </div>
+                                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-600">
+                                        <span>Bán: <strong>{formatNumber(item.sellingPrice)}đ</strong></span>
+                                        <span>Vốn BOM: <strong className="text-amber-700">{formatNumber(item.cogs)}đ</strong></span>
+                                    </div>
+                                    <div className="mt-0.5 flex items-center justify-between text-[10.5px] text-emerald-700 font-semibold">
+                                        <span>Lãi gộp: +{formatNumber(item.grossProfit)}đ/ly</span>
+                                        <span className="text-slate-400">{item.ingredientCount} NVL</span>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
 
             {/* Data Table */}
             <Card>
