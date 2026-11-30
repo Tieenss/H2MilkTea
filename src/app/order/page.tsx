@@ -19,6 +19,7 @@ interface AvailableTableItem {
   tableId: string;
   tableName: string;
   status?: string;
+  qrToken?: string;
 }
 
 function OrderWelcomeContent() {
@@ -37,11 +38,16 @@ function OrderWelcomeContent() {
   const [faqCategory, setFaqCategory] = useState('Tất cả');
   const [tableViewMode, setTableViewMode] = useState<'grid' | 'list'>('grid');
 
-  const handleSelectTable = (selectedId: string, selectedName: string) => {
+  const handleSelectTable = (selectedId: string, selectedName: string, qrToken?: string) => {
     setTableId(selectedId);
     setTableName(selectedName);
     setIsValidTable(true);
     setTableInfo(selectedId, selectedName);
+    try {
+      if (qrToken) {
+        localStorage.setItem(`h2_qr_token_${selectedId}`, qrToken);
+      }
+    } catch {}
     router.push(`/order/menu?table=${encodeURIComponent(selectedId)}`);
   };
 
@@ -74,6 +80,11 @@ function OrderWelcomeContent() {
           setTableId(canonicalId);
           setTableName(canonicalName);
           setTableInfo(canonicalId, canonicalName);
+          try {
+            if (data.qrToken) {
+              localStorage.setItem(`h2_qr_token_${canonicalId}`, String(data.qrToken));
+            }
+          } catch {}
 
           // Kiểm tra xem bàn hiện tại có đơn đang pha chế / phục vụ hay không
           fetch(`/api/customer-order/table-cart?tableId=${encodeURIComponent(canonicalId)}`, { cache: 'no-store' })

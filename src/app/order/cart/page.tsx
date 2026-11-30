@@ -59,12 +59,20 @@ function CartPageContent() {
     setIsSubmitting(true);
     try {
       idempotencyKey.current ||= crypto.randomUUID();
+      let savedQrToken = '';
+      try {
+        if (tableParam) {
+          savedQrToken = localStorage.getItem(`h2_qr_token_${tableParam}`) || '';
+        }
+      } catch {}
+
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey.current },
         body: JSON.stringify({
           source: 'QR_TABLE',
           tableId: tableParam,
+          ...(savedQrToken ? { qrToken: savedQrToken } : {}),
           items: items.map(item => ({
             productId: item.product.IDSP,
             productName: item.product['Tên sản phẩm'],
