@@ -1,0 +1,17 @@
+sequenceDiagram
+    actor KH as Khách hàng (QR)
+    participant API as Next.js API
+    participant DB as PostgreSQL / Realtime
+    actor TN as Thu ngân (POS)
+    actor KDS as Pha chế (KDS)
+
+    KH->>API: Gửi đơn QR (tableId, qrToken, items)
+    API->>API: Kiểm tra Rate Limit & chữ ký HMAC
+    API->>DB: Tính giá từ DMHH & chèn pos_orders (awaiting_confirmation)
+    DB-->>KH: Trả tracking_token
+    DB-->>TN: Phát sự kiện Realtime (đơn QR mới)
+    TN->>API: Duyệt đơn (accept, expected status_version)
+    API->>DB: Cập nhật accepted & gộp vào pos_cart_drafts
+    DB-->>KDS: Phát sự kiện Realtime (đơn mới cần pha)
+    KDS->>API: Cập nhật tiến độ (preparing -> ready -> served)
+    DB-->>KH: Đồng bộ tiến độ tức thì qua tracking_token

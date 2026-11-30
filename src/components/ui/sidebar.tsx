@@ -515,24 +515,6 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                                 )}
                                 {item.name === 'Đơn hàng' ? (
                                     <TodayOrdersBadge />
-                                ) : itemBadge ? (
-                                    <span
-                                        className={cn(
-                                            "px-1.5 py-0.5 text-[9.5px] font-bold rounded-full shadow-2xs leading-none",
-                                            isActive ? "bg-white text-indigo-700" : itemBadge.className
-                                        )}
-                                    >
-                                        {itemBadge.label}
-                                    </span>
-                                ) : item.badge ? (
-                                    <span
-                                        className={cn(
-                                            "px-1.5 py-0.5 text-[9.5px] font-bold rounded-full leading-none",
-                                            isActive ? "bg-white text-indigo-700" : "bg-rose-500 text-white"
-                                        )}
-                                    >
-                                        {item.badge}
-                                    </span>
                                 ) : null}
 
                                 {isActive && (
@@ -598,44 +580,17 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                     </Button>
                 </div>
 
-                {/* Hộp Định vị "Đang mở" & Ô Tìm kiếm nhanh chức năng (khi Sidebar mở rộng) */}
+                {/* Ô Tìm kiếm nhanh chức năng (khi Sidebar mở rộng - gọn gàng, không lặp lại Breadcrumb Header) */}
                 {!collapsed && (
-                    <div className="px-3 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/50 space-y-2">
-                        {/* Thẻ báo hiệu chức năng đang chọn */}
-                        {activeContext.activeItem && (
-                            <div className="px-2.5 py-2 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70">
-                                <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                                    <span className="flex items-center gap-1 truncate">
-                                        <Compass className="w-3 h-3 shrink-0" />
-                                        Đang mở
-                                    </span>
-                                    {activeContext.sectionMeta && (
-                                        <span className="px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 text-[9.5px]">
-                                            {activeContext.sectionMeta.shortLabel}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="mt-0.5 text-xs font-bold text-slate-900 dark:text-white truncate">
-                                    {activeContext.parentGroup && activeContext.parentGroup.name !== activeContext.activeItem.name
-                                        ? `${activeContext.parentGroup.name} ▸ ${activeContext.activeItem.name.trim()}`
-                                        : activeContext.activeItem.name.trim()}
-                                </div>
-                                {activeContext.activeItem.description && (
-                                    <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                                        {activeContext.activeItem.description}
-                                    </p>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Ô Tìm kiếm nhanh chức năng */}
+                    <div className="px-3 pt-2.5 pb-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/50">
                         <div className="relative">
                             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                                 type="text"
+                                aria-label="Tìm nhanh chức năng trong menu"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Tìm nhanh chức năng..."
+                                placeholder="Tìm nhanh chức năng…"
                                 className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                             />
                             {searchQuery && (
@@ -664,11 +619,11 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                             <div key={section.id} className="space-y-1">
                                 {!collapsed ? (
                                     <div
-                                        className="px-2 pt-1 pb-1 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none"
+                                        className="px-2 pt-1.5 pb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none"
                                         title={section.description}
                                     >
-                                        <span className="flex items-center gap-1">
-                                            <span>{section.emoji}</span>
+                                        <span className="flex items-center gap-1.5">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-theme-primary opacity-75" />
                                             <span>{section.label}</span>
                                         </span>
                                     </div>

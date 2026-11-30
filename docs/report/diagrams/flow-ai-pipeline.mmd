@@ -1,0 +1,17 @@
+flowchart TB
+    A["Đầu vào: Câu lệnh / Giọng nói nhân viên"] --> B{"ai_assistant_enabled = true?"}
+    B -- "Tắt" --> Z1["Trả thông báo AI đang tạm tắt"]
+    B -- "Bật" --> C{"Rate Limit (<= 20 req/phút)?"}
+    C -- "Vượt" --> Z2["Trả 429 / fallback"]
+    C -- "Đạt" --> D{"Security Guardrails\n(Injection, vượt quyền, > 10 ly)?"}
+    D -- "Vi phạm" --> Z3["Chặn, ghi ai_audit_logs (blocked)"]
+    D -- "An toàn" --> E{"Tầng 1: Rule Engine\n(Từ điển alias + Menu + Bàn)?"}
+    E -- "Khớp (< 2 ms)" --> H["Ghi ai_audit_logs (rule / previewed)"]
+    E -- "Chưa khớp" --> F["Truy xuất Top-5 ngữ cảnh RAG"]
+    F --> G["Tầng 2: Gemini LLM (JSON) + Zod Schema"]
+    G -- "Lỗi / Timeout" --> Z4["Trả fallback hướng dẫn thao tác POS"]
+    G -- "Hợp lệ" --> H
+    H --> I["Hiển thị thẻ Preview Diff cho thu ngân"]
+    I --> J{"Thu ngân xác nhận?"}
+    J -- "Xác nhận" --> K["Cập nhật giỏ hàng & log confirmed"]
+    J -- "Hủy" --> L["Không đổi giỏ & log rejected"]

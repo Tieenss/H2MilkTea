@@ -1,0 +1,23 @@
+flowchart LR
+    Cashier(["Thu ngân / Nhân viên POS"])
+    Admin(["Admin / Quản lý"])
+
+    subgraph AIINV["Phân hệ Trợ lý AI & Quản trị Kho BOM"]
+        UC05["UC-05: Ra lệnh Trợ lý AI (nhập đơn / hỏi RAG)"]
+        UC05a["Xác nhận thẻ Preview Diff"]
+        UC08["UC-08: Cấu hình AI (Kill-switch, FAQ/RAG) & xem Audit Log"]
+        UC07["UC-07: Quản lý kho, định mức BOM & dự báo"]
+        UC09["UC-09: Quản lý thực đơn, sơ đồ bàn & sinh QR"]
+        UC10["UC-10: Quản lý nhân sự & phiên đăng nhập"]
+        UC12["UC-12: Sao lưu & phục hồi dữ liệu"]
+    end
+
+    Cashier --> UC05
+    UC05 -. "include" .-> UC05a
+
+    Admin --> UC05
+    Admin --> UC08
+    Admin --> UC07
+    Admin --> UC09
+    Admin --> UC10
+    Admin --> UC12

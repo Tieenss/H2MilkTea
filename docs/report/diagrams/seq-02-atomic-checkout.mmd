@@ -1,0 +1,24 @@
+sequenceDiagram
+    actor TN as Thu ngân (POS)
+    participant UI as Giao diện POS
+    participant Pay as PayOS / SePay
+    participant API as API Thanh toán
+    participant DB as PostgreSQL (pos_pay_order)
+
+    TN->>UI: Chọn bàn, khách thành viên & phương thức
+    alt Chuyển khoản VietQR
+        UI->>Pay: Tạo mã VietQR động kèm mã đối soát
+        Pay-->>UI: Hiển thị mã QR
+        Pay->>API: Webhook xác nhận tiền về (kèm secret)
+    end
+    UI->>API: Gửi yêu cầu thanh toán (idempotency_key)
+    API->>DB: Gọi RPC pos_pay_order(payload)
+    DB->>DB: Kiểm tra idempotency_key trong HOADON
+    alt Đã tồn tại
+        DB-->>API: Trả invoice_id cũ (idempotent: true)
+    else Giao dịch mới
+        DB->>DB: Khóa DSBAN FOR UPDATE, ghi HOADON & HOADONDETAIL
+        DB->>DB: Trả bàn Trống, xóa pos_cart_drafts, cập nhật pos_orders = paid
+        DB-->>API: Trả invoice_id mới (All-or-Nothing)
+    end
+    API-->>UI: Trả kết quả & mở in hóa đơn K80

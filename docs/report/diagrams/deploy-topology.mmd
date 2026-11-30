@@ -1,0 +1,21 @@
+flowchart LR
+    subgraph Store["Tại cửa hàng H2MilkTea"]
+        POS["Máy POS / Tablet Thu ngân"]
+        KDS["Màn hình Bếp (KDS)"]
+        QR["Điện thoại Khách hàng (QR)"]
+        PRN["Print Bridge & Máy in K80/Tem"]
+        POS --> PRN
+    end
+
+    subgraph Cloud["Hạ tầng Cloud (Tách biệt Production & Staging)"]
+        VER["Vercel Edge & Serverless\n(Next.js 15 App + 35 API Routes)"]
+        SUP["Supabase Cloud\n(PostgreSQL 15 bảng, Auth, Realtime)"]
+        GEM["Google Gemini API\n(gemini-2.5-flash)"]
+        PAY["Cổng PayOS / SePay\n(VietQR & Webhook)"]
+    end
+
+    POS & KDS & QR -- "HTTPS / WSS" --> VER
+    POS & KDS & QR -. "Realtime CDC (WSS)" .-> SUP
+    VER -- "SQL / RPC / Auth" --> SUP
+    VER -- "Tầng 2 AI (HTTPS)" --> GEM
+    PAY -- "Webhook đối soát" --> VER

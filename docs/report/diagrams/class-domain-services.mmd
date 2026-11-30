@@ -1,0 +1,68 @@
+classDiagram
+    class Product {
+        +string idsp
+        +string tenSanPham
+        +string loaiSanPham
+        +number donGia
+        +string trangThai
+    }
+    class DiningTable {
+        +string idban
+        +string tenBan
+        +string khuVuc
+        +number sucChua
+        +string trangThai
+    }
+    class PosCartDraft {
+        +string tableId
+        +CartItem[] cart
+        +number version
+        +datetime updatedAt
+    }
+    class PosOrder {
+        +uuid id
+        +string source
+        +string orderStatus
+        +string kitchenStatus
+        +string paymentStatus
+        +number statusVersion
+        +string trackingToken
+        +string idempotencyKey
+    }
+    class Invoice {
+        +string idhoadon
+        +number tongTien
+        +number giamGia
+        +string loaiThanhToan
+        +string idempotencyKey
+    }
+    class AiAuditLog {
+        +uuid id
+        +string source
+        +string status
+        +number latencyMs
+    }
+    class PosCheckoutService {
+        +syncCartDraft(tableId, expectedVersion)
+        +transferTableCart(srcId, dstId)
+        +payOrderAtomic(payload)
+    }
+    class QrOrderService {
+        +verifyQrToken(token)
+        +checkRateLimit(ip, tableId)
+        +decideOrder(orderId, statusVersion)
+    }
+    class AiPipelineService {
+        +checkGuardrails(msg, role)
+        +matchRuleBased(msg, catalog)
+        +fallbackLlm(msg, ragContext)
+    }
+
+    DiningTable "1" -- "0..1" PosCartDraft : sở hữu
+    DiningTable "1" -- "0..*" PosOrder : gắn với
+    PosOrder "0..*" -- "0..1" Invoice : thanh toán thành
+    PosCheckoutService ..> PosCartDraft : cập nhật OCC
+    PosCheckoutService ..> Invoice : tạo nguyên tử
+    QrOrderService ..> PosOrder : quản lý vòng đời
+    AiPipelineService ..> AiAuditLog : ghi nhật ký
+    AiPipelineService ..> Product : tra cứu danh mục

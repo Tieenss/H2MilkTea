@@ -1,0 +1,26 @@
+sequenceDiagram
+    actor TN as Thu ngân (POS)
+    participant API as API Trợ lý AI
+    participant Guard as Rate Limit & Guardrail
+    participant T1 as Tầng 1 (Rule + RAG)
+    participant T2 as Tầng 2 (Gemini + Zod)
+    participant DB as PostgreSQL (ai_audit_logs)
+
+    TN->>API: Nhập lệnh ("2 ts tcdd size L ban 2")
+    API->>Guard: Kiểm tra ai_assistant_enabled, 20 req/phút & Guardrails
+    alt Vi phạm / Prompt Injection
+        Guard->>DB: Ghi log (status: blocked)
+        API-->>TN: Từ chối an toàn
+    else Hợp lệ
+        Guard->>T1: Khớp luật, từ điển đồng nghĩa & RAG
+        alt Khớp Tầng 1
+            T1-->>API: Kết quả (source: rule)
+        else Chưa khớp
+            T1->>T2: Truy xuất Top-5 RAG & gọi gemini-2.5-flash (JSON + Zod)
+            T2-->>API: Kết quả chuẩn hóa (source: llm)
+        end
+        API->>DB: Ghi log (status: previewed)
+        API-->>TN: Hiển thị thẻ Preview Diff (Trước -> Sau)
+        TN->>API: Bấm Xác nhận duyệt (hoặc Hủy)
+        API->>DB: Cập nhật log (confirmed / rejected) & thêm vào giỏ bàn
+    end

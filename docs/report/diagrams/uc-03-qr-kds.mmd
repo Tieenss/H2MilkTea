@@ -1,0 +1,24 @@
+flowchart LR
+    Customer(["Khách hàng (QR)"])
+    Cashier(["Thu ngân / Nhân viên POS"])
+    Barista(["Nhân viên pha chế (KDS)"])
+
+    subgraph QRKDS["Phân hệ Đặt món QR & Điều phối KDS"]
+        UC03a["Quét QR chọn món & gửi đơn"]
+        UC06["UC-06: Theo dõi tiến độ & hủy đơn QR"]
+        UC15["UC-15: Gọi nhân viên & hỏi đáp FAQ"]
+        UC03b["UC-03: Nhận thông báo & duyệt/từ chối đơn QR"]
+        UC04["UC-04: Điều phối KDS & cập nhật trạng thái"]
+        UC14["UC-14: In tem ly & tra công thức"]
+    end
+
+    Customer --> UC03a
+    Customer --> UC06
+    Customer --> UC15
+
+    Cashier --> UC03b
+    UC03a -. "chờ duyệt" .-> UC03b
+    UC03b -. "khi duyệt" .-> UC04
+
+    Barista --> UC04
+    Barista --> UC14

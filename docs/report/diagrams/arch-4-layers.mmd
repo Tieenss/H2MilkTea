@@ -1,0 +1,25 @@
+flowchart TB
+    subgraph L1["Tầng 1: Trình diễn (Client - Next.js 15 / React 19)"]
+        UI1["Giao diện POS & Quản trị (/pos, /inventory, /reports)"]
+        UI2["Màn hình Bếp KDS (/kitchen)"]
+        UI3["QR Menu Khách hàng (/order)"]
+    end
+
+    subgraph L2["Tầng 2: Định tuyến & Điều khiển (Next.js Middleware & API Routes)"]
+        MW["Middleware (Auth Cookie, Correlation ID)"]
+        API["35 API Routes (app/api & pages/api): POS, QR, KDS, AI, Backup, DB"]
+    end
+
+    subgraph L3["Tầng 3: Dịch vụ Nghiệp vụ & AI (Domain Services)"]
+        S1["OCC & Sync (diffCartItems, version)"]
+        S2["Bảo mật QR (HMAC-SHA256, Rate Limit)"]
+        S3["AI 2 tầng (Guardrails, Rule Engine, RAG, Gemini Fallback)"]
+        S4["Kho BOM, Dự báo 30 ngày & Print Bridge"]
+    end
+
+    subgraph L4["Tầng 4: Dữ liệu & Tích hợp ngoài (Data & External)"]
+        DB["Supabase PostgreSQL (15 bảng, RPC ACID, Realtime CDC, RLS)"]
+        EXT["Google Gemini API · PayOS/SePay Webhook · Máy in K80/Tem"]
+    end
+
+    L1 --> L2 --> L3 --> L4

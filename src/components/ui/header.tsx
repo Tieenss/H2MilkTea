@@ -32,6 +32,7 @@ import {
     CloudOff,
     RefreshCw,
     Info,
+    Eye,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
@@ -134,7 +135,7 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
         window.addEventListener('h2_auth_changed', syncUser);
         window.addEventListener('storage', syncUser);
 
-        const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+        const timer = setInterval(() => setCurrentTime(new Date()), 30000);
         return () => {
             clearInterval(timer);
             window.removeEventListener('h2_auth_changed', syncUser);
@@ -156,15 +157,6 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
             window.removeEventListener('h2_notifications_updated', handleUpdate);
             window.removeEventListener('storage', handleUpdate);
         };
-    }, []);
-
-    // Cập nhật thời gian thực
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setCurrentTime(new Date());
-        }, 1000);
-
-        return () => clearInterval(timer);
     }, []);
 
     // Kiểm tra trạng thái Google Drive
@@ -405,9 +397,9 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
 
                     {/* Real-time clock */}
                     {currentTime && (
-                        <div className="hidden xl:flex items-center space-x-2 text-xs text-gray-600 dark:text-gray-400 shrink-0 whitespace-nowrap">
+                        <div className="hidden xl:flex items-center space-x-2 text-xs text-gray-600 dark:text-gray-400 shrink-0 whitespace-nowrap tabular-nums">
                             <span>{formatDate(currentTime)}</span>
-                            <span className="font-mono font-semibold">{formatTime(currentTime)}</span>
+                            <span className="font-mono font-semibold tabular-nums">{formatTime(currentTime)}</span>
                         </div>
                     )}
 
@@ -415,14 +407,15 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                     <button
                         type="button"
                         onClick={toggleElderlyMode}
-                        className={`flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 h-8 sm:h-9 rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0 ${
+                        aria-label={elderlyMode ? 'Tắt chế độ dễ nhìn' : 'Bật chế độ dễ nhìn'}
+                        className={`flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 h-8 sm:h-9 rounded-full text-xs font-bold transition-colors shadow-xs cursor-pointer shrink-0 ${
                             elderlyMode
                                 ? 'bg-amber-100 text-amber-900 border-2 border-amber-500 dark:bg-amber-950 dark:text-amber-200 ring-2 ring-amber-400/40'
                                 : 'bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-700'
                         }`}
                         title={elderlyMode ? 'Đang bật Chế độ Người cao tuổi (Click để tắt)' : 'Bật Chế độ Người cao tuổi / Dễ nhìn (Chữ to, nút lớn, độ tương phản cao)'}
                     >
-                        <span className="text-sm sm:text-base leading-none">👓</span>
+                        <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                         <span className="hidden md:inline whitespace-nowrap">
                             {elderlyMode ? 'Dễ nhìn: Bật' : 'Chế độ Dễ nhìn'}
                         </span>

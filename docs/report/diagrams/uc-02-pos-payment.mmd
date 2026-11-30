@@ -1,0 +1,23 @@
+flowchart LR
+    Cashier(["Thu ngân / Nhân viên POS"])
+    Admin(["Admin / Quản lý"])
+
+    subgraph POS["Phân hệ Bán hàng POS & Thanh toán"]
+        UC16["UC-16: Đăng nhập & phân quyền"]
+        UC01["UC-01: Đặt món & thanh toán POS"]
+        UC01a["Đồng bộ giỏ nháp đa thiết bị (OCC)"]
+        UC02["UC-02: Chuyển / gộp bàn"]
+        UC13["UC-13: Tra cứu & tích điểm khách hàng"]
+        UC11["UC-11: Báo cáo doanh thu & hủy hóa đơn"]
+    end
+
+    Cashier --> UC16
+    Cashier --> UC01
+    Cashier --> UC02
+    Cashier --> UC13
+    UC01 -. "include" .-> UC01a
+    UC13 -. "extend (chiết khấu)" .-> UC01
+
+    Admin --> UC16
+    Admin --> UC01
+    Admin --> UC11

@@ -216,6 +216,8 @@ function CartPageContent() {
           <div className="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <button
+                type="button"
+                aria-label="Quay lại thực đơn"
                 onClick={() => router.back()}
                 className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center active:scale-90 transition-transform"
               >
@@ -254,6 +256,8 @@ function CartPageContent() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <button
+                type="button"
+                aria-label="Quay lại thực đơn"
                 onClick={() => router.back()}
                 className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center active:scale-90 transition-transform"
               >
@@ -325,7 +329,7 @@ function CartPageContent() {
                 )}
 
                 {/* Price & Quantity */}
-                <div className="flex items-center justify-between mt-2">
+                <div className="flex items-center justify-between mt-2 num-tabular">
                   <div>
                     <span className="text-sm font-bold text-orange-600">
                       {(item.unitPrice * item.quantity).toLocaleString('vi-VN')}đ
@@ -336,6 +340,8 @@ function CartPageContent() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button
+                      type="button"
+                      aria-label={item.quantity === 1 ? `Xóa ${item.product['Tên sản phẩm']}` : `Giảm số lượng ${item.product['Tên sản phẩm']}`}
                       onClick={() => updateQuantity(item.id, item.quantity - 1)}
                       className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center active:scale-90 transition-transform text-slate-700"
                     >
@@ -347,6 +353,8 @@ function CartPageContent() {
                     </button>
                     <span className="text-sm font-bold text-gray-900 w-5 text-center">{item.quantity}</span>
                     <button
+                      type="button"
+                      aria-label={`Tăng số lượng ${item.product['Tên sản phẩm']}`}
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
                       className="w-10 h-10 rounded-xl bg-orange-600 hover:bg-orange-700 flex items-center justify-center text-white shadow-sm active:scale-90 transition-transform"
                     >
@@ -363,12 +371,13 @@ function CartPageContent() {
         <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-2">
             <MessageSquare className="w-4 h-4 text-gray-400" />
-            <label className="text-sm font-semibold text-gray-800">Ghi chú cho quán</label>
+            <label htmlFor="customer-order-note" className="text-sm font-semibold text-gray-800">Ghi chú cho quán</label>
           </div>
           <textarea
+            id="customer-order-note"
             value={orderNote}
             onChange={(e) => setOrderNote(e.target.value)}
-            placeholder="Ví dụ: Mang ra cùng lúc, thêm ống hút..."
+            placeholder="Ví dụ: Mang ra cùng lúc, thêm ống hút…"
             className="w-full px-3 py-2.5 rounded-xl bg-gray-50 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all placeholder:text-gray-400"
             rows={2}
           />

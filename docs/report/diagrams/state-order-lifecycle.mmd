@@ -1,0 +1,23 @@
+stateDiagram-v2
+    state "Vòng đời duyệt đơn (pos_orders.order_status)" as OS {
+        [*] --> awaiting_confirmation: Khách gửi QR / POS tạo chờ
+        awaiting_confirmation --> accepted: Thu ngân duyệt
+        awaiting_confirmation --> rejected: Thu ngân từ chối
+        awaiting_confirmation --> cancelled_by_customer: Khách tự hủy
+        awaiting_confirmation --> expired: Quá 15 phút (expire_stale_qr_orders)
+        accepted --> completed: Thanh toán thành công (pos_pay_order)
+        accepted --> cancelled: Hủy đơn theo thẩm quyền
+        rejected --> [*]
+        cancelled_by_customer --> [*]
+        expired --> [*]
+        completed --> [*]
+        cancelled --> [*]
+    }
+
+    state "Tiến độ pha chế (pos_orders.kitchen_status)" as KS {
+        [*] --> queued: Đơn vào hàng đợi KDS
+        queued --> preparing: Barista bắt đầu pha
+        preparing --> ready: Pha xong, chờ phục vụ
+        ready --> served: Đã giao ra bàn
+        served --> [*]
+    }

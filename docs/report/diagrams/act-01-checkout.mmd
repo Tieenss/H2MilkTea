@@ -1,0 +1,27 @@
+flowchart TB
+    subgraph S1["Thu ngân (POS)"]
+        A0((Bắt đầu)) --> A1["Chọn bàn có món & nhấn Thanh toán"]
+        A1 --> A2["Chọn khách thành viên (nếu có) & phương thức"]
+        A2 --> A3["Sinh khóa chống trùng & gửi yêu cầu thanh toán"]
+    end
+
+    subgraph S2["Hệ thống & CSDL (Giao dịch nguyên tử)"]
+        B1{"Kiểm tra khóa chống trùng đã tồn tại?"}
+        B2["Trả về hóa đơn cũ (không tạo trùng)"]
+        B3["Khóa bản ghi bàn theo thứ tự"]
+        B4["Kiểm tra giỏ/đơn hợp lệ & tính tổng cuối"]
+        B5{"Ghi hóa đơn, chi tiết, trả bàn, xóa giỏ nháp?"}
+        B6["Hoàn tác toàn bộ giao dịch & báo lỗi"]
+        B7["Xác nhận giao dịch thành công"]
+    end
+
+    subgraph S3["Đầu ra"]
+        C1["Hiển thị hóa đơn & mở in nhiệt K80"]
+        C2(((Kết thúc)))
+    end
+
+    A3 --> B1
+    B1 -- "Có" --> B2 --> C1
+    B1 -- "Chưa" --> B3 --> B4 --> B5
+    B5 -- "Lỗi" --> B6 --> C2
+    B5 -- "Thành công" --> B7 --> C1 --> C2

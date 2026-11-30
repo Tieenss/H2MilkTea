@@ -10,9 +10,17 @@ import { RouteProgress } from '@/components/ui/route-progress';
 import { cn } from '@/lib/utils';
 import { TodayOrdersProvider } from '@/context/TodayOrdersContext';
 import { GlobalPosSyncProvider } from '@/components/GlobalPosSyncProvider';
-import { GlobalAssistant } from '@/components/GlobalAssistant';
-import { QABugReporter } from '@/components/QABugReporter';
+import dynamic from 'next/dynamic';
 import { useSingleActiveSession } from '@/hooks/useSingleActiveSession';
+
+const GlobalAssistant = dynamic(
+  () => import('@/components/GlobalAssistant').then((m) => m.GlobalAssistant),
+  { ssr: false }
+);
+const QABugReporter = dynamic(
+  () => import('@/components/QABugReporter').then((m) => m.QABugReporter),
+  { ssr: false }
+);
 
 export default function DashboardLayout({
   children,
@@ -22,6 +30,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -60,6 +69,8 @@ export default function DashboardLayout({
         router.push(loginUrl.toString());
         return;
       }
+      const user = authUtils.getUserData();
+      setIsAdminUser(user?.['Phân quyền'] === 'Admin');
       setIsAuthenticated(true);
       setIsLoading(false);
     };
@@ -138,10 +149,10 @@ export default function DashboardLayout({
       </div>
       
       <ScrollToTop />
-      {/* Trợ lý AI toàn hệ thống nhận diện ngữ cảnh từng trang (Mục #16) */}
+      {/* Trợ lý AI toàn hệ thống nhận diện ngữ cảnh từng trang (Lazy-loaded) */}
       <GlobalAssistant />
-      {/* Công cụ Bắt lỗi & Checklist Kiểm thử QA trực tiếp trên từng màn hình */}
-      <QABugReporter />
+      {/* Công cụ Bắt lỗi & Checklist Kiểm thử QA (Chỉ nạp cho Admin) */}
+      {isAdminUser && <QABugReporter />}
       </GlobalPosSyncProvider>
     </TodayOrdersProvider>
   );

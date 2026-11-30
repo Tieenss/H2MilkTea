@@ -4,7 +4,36 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
+    --background: 38 33% 97%;
+    --foreground: 20 19% 9%;
+    --card: 0 0% 100%;
+    --card-foreground: 20 19% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 19% 9%;
+    --primary: 15 79% 34%;
+    --primary-foreground: 38 33% 98%;
+    --secondary: 35 24% 93%;
+    --secondary-foreground: 20 19% 12%;
+    --muted: 35 24% 93%;
+    --muted-foreground: 24 10% 38%;
+    --accent: 35 24% 93%;
+    --accent-foreground: 20 19% 12%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 35 23% 87%;
+    --input: 35 23% 87%;
+    --ring: 15 79% 34%;
+    --radius: 0.75rem;
+    --h2-theme-primary: #9a3412;
+    --h2-surface-canvas: #faf7f2;
+    --h2-surface-card: #ffffff;
+    --h2-ink-primary: #1c1613;
+    --h2-border-subtle: #e7e0d6;
+    --h2-accent-success: #15803d;
+  }
+
+  html[data-h2-concept="slate"] {
+    --background: 210 40% 98%;
     --foreground: 222.2 84% 4.9%;
     --card: 0 0% 100%;
     --card-foreground: 222.2 84% 4.9%;
@@ -18,47 +47,52 @@
     --muted-foreground: 215.4 16.3% 46.9%;
     --accent: 210 40% 96.1%;
     --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
     --ring: 243 75% 59%;
-    --radius: 0.75rem;
     --h2-theme-primary: #4f46e5;
+    --h2-surface-canvas: #f8fafc;
+    --h2-surface-card: #ffffff;
+    --h2-ink-primary: #0f172a;
+    --h2-border-subtle: #e2e8f0;
+    --h2-accent-success: #059669;
   }
 
   .dark {
-    --background: 224 71% 4%;
-    --foreground: 210 40% 98%;
-    --card: 224 71% 7%;
-    --card-foreground: 210 40% 98%;
-    --popover: 224 71% 7%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 243 75% 59%;
+    --background: 20 14% 7%;
+    --foreground: 36 25% 96%;
+    --card: 20 14% 10%;
+    --card-foreground: 36 25% 96%;
+    --popover: 20 14% 10%;
+    --popover-foreground: 36 25% 96%;
+    --primary: 24 85% 52%;
     --primary-foreground: 210 40% 98%;
-    --secondary: 217.2 32.6% 14.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 14.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 14.5%;
-    --accent-foreground: 210 40% 98%;
+    --secondary: 20 12% 16%;
+    --secondary-foreground: 36 25% 96%;
+    --muted: 20 12% 16%;
+    --muted-foreground: 30 12% 65%;
+    --accent: 20 12% 16%;
+    --accent-foreground: 36 25% 96%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 243 75% 59%;
+    --border: 20 12% 19%;
+    --input: 20 12% 19%;
+    --ring: 24 85% 52%;
   }
 }
 
 /* Theme accent helpers */
 .bg-theme-primary {
-  background-color: var(--h2-theme-primary, #4f46e5) !important;
+  background-color: var(--h2-theme-primary, #9a3412) !important;
 }
 .text-theme-primary {
-  color: var(--h2-theme-primary, #4f46e5) !important;
+  color: var(--h2-theme-primary, #9a3412) !important;
 }
 .border-theme-primary {
-  border-color: var(--h2-theme-primary, #4f46e5) !important;
+  border-color: var(--h2-theme-primary, #9a3412) !important;
+}
+.num-tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
@@ -207,8 +241,33 @@
   --h2-web-font-size: 15px;
   --h2-chat-font-family: var(--h2-app-font, "Be Vietnam Pro", Inter, system-ui, sans-serif);
   --h2-chat-font-size: 14px;
-  --h2-theme-primary: #4f46e5;
-  --h2-theme-ring: rgba(79, 70, 229, 0.25);
+  --h2-theme-primary: #9a3412;
+  --h2-theme-ring: rgba(154, 52, 18, 0.24);
+}
+
+/* Concept A (Specialty Tea & Roastery - Default) warm Steamed Milk surface mapping */
+html:not(.dark):not([data-h2-concept="slate"]) body,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-50,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-slate-50,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-50\/70,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-50\/80 {
+  background-color: var(--h2-surface-canvas, #faf7f2);
+}
+
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-100,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-slate-100 {
+  background-color: #f3ede2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 html,

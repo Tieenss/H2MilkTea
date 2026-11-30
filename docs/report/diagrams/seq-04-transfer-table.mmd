@@ -1,0 +1,18 @@
+sequenceDiagram
+    actor TN1 as Thu ngân 1 (A -> B)
+    actor TN2 as Thu ngân 2 (B -> A)
+    participant API as API Chuyển bàn
+    participant DB as PostgreSQL (pos_transfer_table_cart)
+
+    par Hai yêu cầu đồng thời
+        TN1->>API: POST chuyển bàn (A -> B)
+        TN2->>API: POST chuyển bàn (B -> A)
+    end
+    API->>DB: So sánh từ điển: min(A, B) = A, max(A, B) = B
+    DB->>DB: Giao dịch 1 khóa bàn A trước, rồi khóa bàn B (FOR UPDATE)
+    Note over DB: Giao dịch 2 chờ khóa bàn A (không tạo vòng chờ Deadlock)
+    DB->>DB: Chuyển/gộp pos_cart_drafts & pos_orders sang bàn đích
+    DB->>DB: Cập nhật trạng thái 2 bàn trong DSBAN & giải phóng khóa
+    DB-->>TN1: Hoàn tất & phát sự kiện Realtime
+    DB->>DB: Giao dịch 2 tiếp tục thực thi an toàn trên trạng thái mới
+    DB-->>TN2: Trả kết quả hợp lệ

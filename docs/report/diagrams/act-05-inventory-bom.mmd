@@ -1,0 +1,18 @@
+flowchart TB
+    subgraph S1["Admin / Quản lý"]
+        A0((Bắt đầu)) --> A1{"Chọn nghiệp vụ kho"}
+        A1 -- "Thiết lập BOM" --> A2["Chọn món & cấu hình định mức nguyên liệu"]
+        A1 -- "Nhập / Xuất kho" --> A3["Lập phiếu nhập/xuất & ghi chi tiết số lượng"]
+        A1 -- "Xem dự báo" --> A4["Xem tồn kho & đề xuất nhập hàng 30 ngày"]
+    end
+
+    subgraph S2["Hệ thống"]
+        B1["Lưu định mức quy đổi về đơn vị cơ sở"]
+        B2["Cập nhật tồn kho nguyên liệu & lưu chứng từ"]
+        B3["Tính trung bình động tiêu hao & cảnh báo dưới ngưỡng"]
+        B4["Tự động trừ tồn kho khi phát sinh chi tiết hóa đơn bán"]
+    end
+
+    A2 --> B1 --> B4 --> Z(((Kết thúc)))
+    A3 --> B2 --> Z
+    A4 --> B3 --> Z

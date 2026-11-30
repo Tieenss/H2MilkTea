@@ -1,0 +1,31 @@
+flowchart TB
+    subgraph S1["Thu ngân (POS)"]
+        A0((Bắt đầu)) --> A1["Nhập câu lệnh gõ tắt / giọng nói / hỏi đáp"]
+    end
+
+    subgraph S2["Hệ thống Trợ lý AI"]
+        B1{"AI bật & trong giới hạn tần suất?"}
+        B2{"Kiểm tra Guardrails an toàn?"}
+        B3["Chặn, ghi nhật ký blocked"]
+        B4{"Khớp Tầng 1 (Luật / Từ điển / RAG)?"}
+        B5["Trả kết quả ngay (rule)"]
+        B6["Gọi Tầng 2 (LLM + Top-5 RAG + kiểm tra lược đồ)"]
+        B7["Ghi nhật ký previewed & tạo thẻ Preview Diff"]
+    end
+
+    subgraph S3["Thu ngân xác nhận"]
+        C1{"Xác nhận thẻ Preview?"}
+        C2["Áp dụng vào giỏ bàn & cập nhật log confirmed"]
+        C3["Hủy bỏ & cập nhật log rejected"]
+    end
+
+    A1 --> B1
+    B1 -- "Không" --> Z(((Kết thúc)))
+    B1 -- "Có" --> B2
+    B2 -- "Vi phạm" --> B3 --> Z
+    B2 -- "An toàn" --> B4
+    B4 -- "Khớp" --> B5 --> B7
+    B4 -- "Chưa khớp" --> B6 --> B7
+    B7 --> C1
+    C1 -- "Xác nhận" --> C2 --> Z
+    C1 -- "Từ chối" --> C3 --> Z

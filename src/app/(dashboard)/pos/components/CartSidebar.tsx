@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Trash, User, Gift, Plus, Minus, ChefHat, Tag, QrCode, AlertTriangle, Receipt, CheckCircle2, Clock } from 'lucide-react';
+import { Trash, User, Gift, Plus, Minus, ChefHat, Tag, QrCode, AlertTriangle, Receipt, CheckCircle2, Clock, Utensils } from 'lucide-react';
 import { formatCurrency, formatPoints } from '../utils/formatters';
 import type { CartItem } from '../types/pos';
 import { Customer } from '@/app/(dashboard)/khachhang/types/customer';
@@ -368,10 +368,10 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({
           <button
             type="button"
             onClick={onShowTableModal}
-            className="h-8 px-2.5 rounded-lg bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
+            className="h-8 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[#9A3412] dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
             title="Chọn hoặc đổi bàn phục vụ"
           >
-            <span>🪑</span>
+            <Utensils className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate max-w-[100px]">{selectedTableName || 'Chọn bàn'}</span>
           </button>
 
@@ -602,28 +602,23 @@ const CartItemCard: React.FC<CartItemCardProps> = ({
                 </span>
               )}
             </h4>
-            <span className="text-xs sm:text-sm font-bold text-blue-600 dark:text-blue-400 shrink-0 whitespace-nowrap ml-1.5">
+            <span className="text-xs sm:text-sm font-bold text-theme-primary dark:text-amber-400 shrink-0 whitespace-nowrap ml-1.5 num-tabular">
               {formatCurrency(item.price * item.quantity)}
             </span>
           </div>
 
           {item.note && (
-            <p className="text-[11px] text-blue-600 italic mb-1.5 break-words leading-tight bg-blue-50/70 p-1.5 rounded-lg border border-blue-100">
+            <p className="text-[11px] text-stone-700 dark:text-slate-300 italic mb-1.5 break-words leading-tight bg-amber-50/70 dark:bg-slate-800 p-1.5 rounded-lg border border-amber-200/70 dark:border-slate-700">
               {item.note}
             </p>
           )}
 
-          {/* Status Badges: In tem nhãn & Gửi bếp */}
+          {/* Status Badges: Chỉ hiện badge "Đã in nhãn" khi đã in (ẩn badge xám "Chưa in tem" gây nhiễu) & trạng thái Gửi bếp */}
           <div className="flex flex-wrap items-center gap-1.5 my-1">
-            {item.printStatus === 'printed' ? (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800">
+            {item.printStatus === 'printed' && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-[#9A3412] border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
                 <Tag className="w-2.5 h-2.5" />
                 <span>Đã in nhãn</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
-                <Tag className="w-2.5 h-2.5" />
-                <span>Chưa in tem</span>
               </span>
             )}
 
@@ -641,56 +636,61 @@ const CartItemCard: React.FC<CartItemCardProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-1 pt-0.5">
-            <div className="text-[11px] text-slate-500 font-medium shrink-0">
+            <div className="text-[11px] text-slate-500 font-medium shrink-0 num-tabular">
               {formatCurrency(item.price)} × {item.quantity}
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                aria-label={`Giảm số lượng ${item.name}`}
                 onClick={() => onAdjustQuantity(item.id, -1)}
-                className="w-6 h-6 flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md transition-colors active:scale-95"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors active:scale-95"
                 title="Giảm 1"
               >
-                <Minus className="w-3 h-3" />
+                <Minus className="w-3.5 h-3.5" />
               </button>
 
               <input
                 type="number"
+                aria-label={`Số lượng ${item.name}`}
                 value={localQuantity}
                 onChange={handleQuantityChange}
                 onBlur={handleQuantityBlur}
-                className="w-8 h-6 text-center text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-500 select-all"
+                className="w-9 h-7 sm:h-8 text-center text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 select-all num-tabular"
                 min="1"
               />
 
               <button
                 type="button"
+                aria-label={`Tăng số lượng ${item.name}`}
                 onClick={() => onAdjustQuantity(item.id, 1)}
-                className="w-6 h-6 flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md transition-colors active:scale-95"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors active:scale-95"
                 title="Tăng 1"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3.5 h-3.5" />
               </button>
 
               {onPrintLabel && (
                 <button
                   type="button"
+                  aria-label={`In tem cho ${item.name}`}
                   onClick={() => onPrintLabel(item)}
-                  className="w-6 h-6 flex items-center justify-center bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-md transition-colors active:scale-95"
+                  className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-amber-50 hover:bg-amber-100 text-[#9A3412] border border-amber-200 rounded-lg transition-colors active:scale-95"
                   title="In tem món này"
                 >
-                  <Tag className="w-3 h-3" />
+                  <Tag className="w-3.5 h-3.5" />
                 </button>
               )}
 
               <button
                 type="button"
+                aria-label={`Ghi chú cho ${item.name}`}
                 onClick={() => onShowNoteModal(item)}
-                className="w-6 h-6 flex items-center justify-center bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md transition-colors active:scale-95"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg transition-colors active:scale-95"
                 title="Ghi chú topping"
               >
-                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"
                     d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
@@ -698,11 +698,12 @@ const CartItemCard: React.FC<CartItemCardProps> = ({
 
               <button
                 type="button"
+                aria-label={`Xóa ${item.name} khỏi giỏ`}
                 onClick={() => onRemove(item.id)}
-                className="w-6 h-6 flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-md transition-colors active:scale-95"
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg transition-colors active:scale-95"
                 title="Xóa món"
               >
-                <Trash className="w-3 h-3" />
+                <Trash className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -718,13 +719,13 @@ const CartSummary: React.FC<{
   total: number;
   customerDiscount: number;
 }> = ({ subtotal, vat, total, customerDiscount }) => (
-  <div className="space-y-1 sm:space-y-1.5 text-xs sm:text-sm">
-    <div className="flex justify-between items-center text-gray-600">
+  <div className="space-y-1 sm:space-y-1.5 text-xs sm:text-sm num-tabular">
+    <div className="flex justify-between items-center text-gray-600 dark:text-slate-400">
       <span className="truncate">Tạm tính:</span>
       <span className="font-medium shrink-0 ml-2">{formatCurrency(subtotal)}</span>
     </div>
 
-    <div className="flex justify-between items-center text-gray-600">
+    <div className="flex justify-between items-center text-gray-600 dark:text-slate-400">
       <span className="truncate">VAT ({subtotal > 0 ? Math.round((vat / subtotal) * 100) : 10}%):</span>
       <span className="font-medium shrink-0 ml-2">{formatCurrency(vat)}</span>
     </div>
@@ -741,11 +742,11 @@ const CartSummary: React.FC<{
       </div>
     )}
 
-    <div className="border-t border-gray-200 my-1"></div>
+    <div className="border-t border-gray-200 dark:border-slate-800 my-1"></div>
 
     <div className="flex justify-between items-center pt-0.5">
-      <span className="font-bold text-sm sm:text-base text-gray-800">Tổng tiền:</span>
-      <span className="font-black text-base sm:text-lg text-blue-600 tracking-tight">{formatCurrency(total)}</span>
+      <span className="font-bold text-sm sm:text-base text-gray-800 dark:text-slate-100">Tổng tiền:</span>
+      <span className="font-black text-base sm:text-lg text-theme-primary dark:text-amber-400 tracking-tight">{formatCurrency(total)}</span>
     </div>
   </div>
 );

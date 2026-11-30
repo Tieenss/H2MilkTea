@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import toast from 'react-hot-toast';
 import { Search, RefreshCw, Users, Filter, X, GalleryVertical, QrCode, ChefHat, ArrowRightLeft, ShoppingBag, ShieldCheck, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
@@ -13,23 +14,43 @@ import { Badge } from '@/components/ui/badge';
 import { formatCurrency } from './utils/formatters';
 
 import { usePOS } from './hooks/usePOS';
-import { BarcodeScanner } from './components/BarcodeScanner';
 import { ProductGrid } from './components/ProductGrid';
 import { CartSidebar } from './components/CartSidebar';
-import { TableModal } from './components/TableModal';
-import { CheckoutModal } from './components/CheckoutModal';
-import { TransferModal } from './components/TransferModal';
 import { NoteModal } from './components/NoteModal';
 import { ReceiptSettings } from './components/ReceiptSettings';
-import { TableQRModal } from './components/TableQRModal';
 import './styles/pos.css';
-import { CustomerSelectModal } from '@/app/(dashboard)/pos/components/CustomerSelectModal';
 import { QROrderInbox } from './components/QROrderInbox';
 import type { Customer } from '@/app/(dashboard)/khachhang/types/customer';
 // POSAssistant moved to GlobalAssistant across all dashboard pages (Mục #16)
 import { CartConflictModal } from './components/CartConflictModal';
 import { getPendingOfflineCount, syncPendingCheckouts } from '@/lib/offline/offlineSyncQueue';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
+
+// Lazy-load heavy POS modals & camera scanner (vercel-react-best-practices: bundle-dynamic-imports)
+const BarcodeScanner = dynamic(
+  () => import('./components/BarcodeScanner').then((m) => m.BarcodeScanner),
+  { ssr: false }
+);
+const TableModal = dynamic(
+  () => import('./components/TableModal').then((m) => m.TableModal),
+  { ssr: false }
+);
+const CheckoutModal = dynamic(
+  () => import('./components/CheckoutModal').then((m) => m.CheckoutModal),
+  { ssr: false }
+);
+const TransferModal = dynamic(
+  () => import('./components/TransferModal').then((m) => m.TransferModal),
+  { ssr: false }
+);
+const TableQRModal = dynamic(
+  () => import('./components/TableQRModal').then((m) => m.TableQRModal),
+  { ssr: false }
+);
+const CustomerSelectModal = dynamic(
+  () => import('@/app/(dashboard)/pos/components/CustomerSelectModal').then((m) => m.CustomerSelectModal),
+  { ssr: false }
+);
 
 export default function POSPage() {
   const {
@@ -692,61 +713,74 @@ export default function POSPage() {
               </div>
             )}
 
-            {/* Search and Filters */}
+            {/* Search and Reset */}
             <div className="flex items-center gap-1.5 ml-auto shrink-0">
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 text-muted-foreground w-3.5 h-3.5" />
                 <Input
                   type="text"
-                  placeholder="Tìm kiếm món..."
-                  className="pl-8 w-36 xl:w-48 h-9 text-xs xl:text-sm"
+                  aria-label="Tìm kiếm món theo tên hoặc viết tắt"
+                  placeholder="Tìm món, viết tắt (vd: tstcdd)…"
+                  className="pl-8 pr-7 w-44 xl:w-60 h-9 text-xs xl:text-sm"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    onClick={() => setSearchTerm('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="w-36 xl:w-44 h-9 text-xs shrink-0">
-                  <SelectValue placeholder="Chọn danh mục" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả danh mục</SelectItem>
-                  {categories.map(cat => (
-                    <SelectItem key={cat.name} value={cat.name}>
-                      <div className="flex items-center justify-between w-full">
-                        <span>{cat.name}</span>
-                        <Badge variant="secondary" className="ml-2 text-xs">
-                          {cat.count}
-                        </Badge>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={priceFilter} onValueChange={setPriceFilter}>
-                <SelectTrigger className="w-28 xl:w-32 h-9 text-xs shrink-0">
-                  <SelectValue placeholder="Chọn giá" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả giá</SelectItem>
-                  <SelectItem value="0-20000">0đ - 20,000đ</SelectItem>
-                  <SelectItem value="20000-50000">20,000đ - 50,000đ</SelectItem>
-                  <SelectItem value="50000+">Trên 50,000đ</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Button
-                type="button"
-                onClick={resetFilters}
-                variant="outline"
-                size="sm"
-                className="border-red-200 text-red-700 hover:bg-red-50 h-9 px-2.5 shrink-0"
-                title="Đặt lại bộ lọc"
-              >
-                <X className="w-3.5 h-3.5" />
-              </Button>
+              {(categoryFilter !== 'all' || searchTerm) && (
+                <Button
+                  type="button"
+                  aria-label="Đặt lại bộ lọc"
+                  onClick={resetFilters}
+                  variant="outline"
+                  size="sm"
+                  className="border-red-200 text-red-700 hover:bg-red-50 h-9 px-2.5 text-xs shrink-0"
+                  title="Đặt lại bộ lọc"
+                >
+                  <X className="w-3.5 h-3.5 mr-1" />
+                  <span>Tất cả</span>
+                </Button>
+              )}
             </div>
+          </div>
+
+          {/* Desktop 1-Tap Horizontal Category Pills Bar (Zero-dropdown commercial POS speed) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 mt-2 border-t border-stone-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('all')}
+              className={`h-8 px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors num-tabular ${
+                categoryFilter === 'all'
+                  ? 'bg-theme-primary text-white shadow-2xs'
+                  : 'bg-stone-100 dark:bg-slate-800 text-stone-700 dark:text-slate-300 hover:bg-stone-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              Tất cả ({products.length})
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.name}
+                type="button"
+                onClick={() => setCategoryFilter(cat.name)}
+                className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors num-tabular ${
+                  categoryFilter === cat.name
+                    ? 'bg-theme-primary text-white shadow-2xs'
+                    : 'bg-stone-100 dark:bg-slate-800 text-stone-700 dark:text-slate-300 hover:bg-stone-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {cat.name} ({cat.count})
+              </button>
+            ))}
           </div>
         </Card>
       </div>

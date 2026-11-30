@@ -15,16 +15,20 @@ import {
   Moon,
   Laptop,
   CheckCircle2,
+  Eye,
+  Layers,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
   AppearanceSettings,
   DEFAULT_APPEARANCE_SETTINGS,
+  DESIGN_CONCEPT_MAP,
   FONT_FAMILY_MAP,
   WEB_FONT_SIZE_MAP,
   CHATBOT_FONT_SIZE_MAP,
   THEME_COLOR_MAP,
   COLOR_MODE_OPTIONS,
+  DesignConceptOption,
   FontFamilyOption,
   WebFontSizeOption,
   ChatbotFontSizeOption,
@@ -68,12 +72,31 @@ export default function AppearanceSettingsPage() {
   }
 
   const currentFont = FONT_FAMILY_MAP[settings.fontFamily] || FONT_FAMILY_MAP['be-vietnam-pro'];
-  const currentTheme = THEME_COLOR_MAP[settings.themeColor] || THEME_COLOR_MAP['indigo'];
+  const currentConceptKey: DesignConceptOption = settings.designConcept === 'slate' ? 'slate' : 'tea';
+  const currentConcept = DESIGN_CONCEPT_MAP[currentConceptKey];
+  const currentTheme = THEME_COLOR_MAP[settings.themeColor] || THEME_COLOR_MAP[currentConcept.defaultThemeColor] || THEME_COLOR_MAP['oolong'];
   const isDarkMode =
     settings.colorMode === 'dark' ||
     (settings.colorMode === 'system' &&
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const handleSelectConcept = (conceptKey: DesignConceptOption) => {
+    const preset = DESIGN_CONCEPT_MAP[conceptKey];
+    const next: AppearanceSettings = {
+      ...settings,
+      designConcept: conceptKey,
+      themeColor: preset.defaultThemeColor,
+      lastUpdated: new Date().toISOString(),
+    };
+    setSettings(next);
+    saveAppearanceSettings(next);
+    toast.success(`Đã áp dụng ${preset.name}`, {
+      id: 'appearance-toast',
+      position: 'bottom-right',
+      duration: 2400,
+    });
+  };
 
   return (
     <div className="min-h-screen bg-gray-50/70 dark:bg-gray-950 pb-16 transition-colors duration-200">
@@ -154,29 +177,120 @@ export default function AppearanceSettingsPage() {
               Trà sữa Trân Châu Đường Đen Size L - 35,000đ | Cà phê Muối H2 - 28,000đ. Đơn hàng #1085 đang được pha chế tại khu bếp.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs opacity-75">
+              <span>Concept: <strong>{currentConcept.name}</strong></span>
+              <span>•</span>
               <span>Font: <strong>{currentFont.name}</strong></span>
               <span>•</span>
               <span>Cỡ chữ: <strong>{WEB_FONT_SIZE_MAP[settings.fontSize]?.label}</strong></span>
               <span>•</span>
-              <span>Theme: <strong>{currentTheme.name}</strong></span>
+              <span>Accent: <strong>{currentTheme.name}</strong></span>
             </div>
+          </div>
+        </div>
+
+        {/* Section 0: 1-Click Design System Concept Switcher (Concept A vs Concept B) */}
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-gray-800">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="p-2 rounded-xl text-white"
+                style={{ backgroundColor: currentTheme.primaryHex }}
+              >
+                <Layers className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg">
+                  Chủ đề Thiết kế Hệ thống (1-Click Design Concept)
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Chuyển đổi tức thì giữa phong cách Trà & Rang Xay Thủ Công (Concept A - Mặc định) và phong cách Phần mềm Quản trị Hiện đại (Concept B)
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {(Object.keys(DESIGN_CONCEPT_MAP) as DesignConceptOption[]).map((conceptKey) => {
+              const concept = DESIGN_CONCEPT_MAP[conceptKey];
+              const isSelected = currentConceptKey === conceptKey;
+              return (
+                <button
+                  key={conceptKey}
+                  type="button"
+                  onClick={() => handleSelectConcept(conceptKey)}
+                  className={`p-5 rounded-xl border-2 text-left transition-all flex flex-col justify-between gap-4 ${
+                    isSelected
+                      ? 'border-gray-900 dark:border-white shadow-md'
+                      : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
+                  }`}
+                  style={{
+                    backgroundColor: isDarkMode ? undefined : concept.canvasHex,
+                  }}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span
+                        className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white"
+                        style={{ backgroundColor: concept.primaryHex }}
+                      >
+                        {concept.badge}
+                      </span>
+                      {isSelected && (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full text-white"
+                          style={{ backgroundColor: concept.accentHex }}
+                        >
+                          <Check className="w-3.5 h-3.5" /> Đang áp dụng
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-bold text-gray-900 dark:text-white text-base mb-1">
+                      {concept.name}
+                    </h3>
+                    <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                      {concept.description}
+                    </p>
+                  </div>
+
+                  {/* Color Swatch Strip */}
+                  <div className="flex items-center gap-2 pt-2 border-t border-gray-200/70 dark:border-gray-800">
+                    {[
+                      { label: 'Canvas', hex: concept.canvasHex },
+                      { label: 'Ink', hex: concept.inkHex },
+                      { label: 'Primary', hex: concept.primaryHex },
+                      { label: 'Success', hex: concept.accentHex },
+                    ].map((swatch) => (
+                      <div key={swatch.label} className="flex items-center gap-1.5 bg-white/90 dark:bg-gray-800 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700">
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                        <span className="text-[10px] font-mono text-gray-700 dark:text-gray-300">
+                          {swatch.hex}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Chế độ Người cao tuổi & Dễ thao tác (Senior / Accessibility Mode) */}
         <div className={`rounded-2xl border-2 p-6 shadow-sm transition-all duration-300 ${
           settings.elderlyMode
-            ? 'bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border-amber-400 dark:border-amber-600 shadow-md ring-4 ring-amber-400/20'
+            ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-500 dark:border-amber-600 shadow-md'
             : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800'
         }`}>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-gray-200/80 dark:border-gray-800">
             <div className="flex items-start sm:items-center gap-3">
-              <span className={`p-3 rounded-2xl text-2xl shadow-inner ${
+              <span className={`p-3 rounded-2xl shadow-inner ${
                 settings.elderlyMode
-                  ? 'bg-amber-500 text-white shadow-amber-600/50 ring-4 ring-amber-300 dark:ring-amber-800'
+                  ? 'bg-amber-600 text-white'
                   : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
               }`}>
-                👓
+                <Eye className="w-6 h-6" />
               </span>
               <div>
                 <div className="flex items-center gap-2">
@@ -337,7 +451,7 @@ export default function AppearanceSettingsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
             {(Object.keys(THEME_COLOR_MAP) as ThemeColorOption[]).map((themeKey) => {
               const theme = THEME_COLOR_MAP[themeKey];
               const isSelected = settings.themeColor === themeKey;

@@ -1,0 +1,24 @@
+flowchart TB
+    subgraph S1["Thu ngân (POS)"]
+        A0((Bắt đầu)) --> A1["Chọn bàn nguồn đang có món"]
+        A1 --> A2["Mở sơ đồ bàn & chọn bàn đích"]
+    end
+
+    subgraph S2["Hệ thống & CSDL"]
+        B1{"Bàn nguồn == Bàn đích?"}
+        B2["Báo lỗi không hợp lệ"]
+        B3["So sánh mã bàn để xác định thứ tự khóa tăng dần"]
+        B4["Khóa cả hai bàn theo thứ tự cố định"]
+        B5{"Bàn đích đã có giỏ nháp?"}
+        B6["Chuyển mã bàn giỏ nguồn sang bàn đích"]
+        B7["Gộp danh sách món, cộng dồn phiên bản & xóa giỏ nguồn"]
+        B8["Chuyển các đơn chưa thanh toán & cập nhật trạng thái 2 bàn"]
+        B9["Phát sự kiện đồng bộ Realtime tới các máy POS"]
+    end
+
+    A2 --> B1
+    B1 -- "Trùng" --> B2 --> Z(((Kết thúc)))
+    B1 -- "Khác" --> B3 --> B4 --> B5
+    B5 -- "Chưa" --> B6 --> B8
+    B5 -- "Có" --> B7 --> B8
+    B8 --> B9 --> Z

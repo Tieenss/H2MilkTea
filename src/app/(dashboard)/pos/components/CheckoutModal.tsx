@@ -210,13 +210,46 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     handleInputChange('paidAmount', amount);
   };
 
+  // Lắng nghe phím Escape để đóng modal thanh toán nhanh (web-design-guidelines)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isProcessing) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isProcessing, onClose]);
+
+  const handleSetExactPaidAmount = (amount: number) => {
+    const safeAmount = Math.max(0, Math.round(amount));
+    if (paidAmountRef.current) {
+      paidAmountRef.current.value = new Intl.NumberFormat('vi-VN').format(safeAmount);
+      paidAmountRef.current.dataset.value = safeAmount.toString();
+    }
+    handleInputChange('paidAmount', safeAmount);
+  };
+
+  // Tính toán các mệnh giá tiền mặt VNĐ thực tế dựa trên finalTotal (Vừa đủ + 50k/100k/200k/500k)
+  const smartVndDenominations = React.useMemo(() => {
+    const base = Math.max(0, Math.ceil(finalTotal / 1000) * 1000);
+    const candidates = [
+      Math.ceil(base / 10000) * 10000,
+      Math.ceil(base / 20000) * 20000,
+      Math.ceil(base / 50000) * 50000,
+      Math.ceil(base / 100000) * 100000,
+      50000,
+      100000,
+      200000,
+      500000,
+    ];
+    const uniqueAbove = Array.from(new Set(candidates.filter((v) => v > base))).sort((a, b) => a - b);
+    return uniqueAbove.slice(0, 3);
+  }, [finalTotal]);
+
   const handleQuickAmount = (percentage: number) => {
     const amount = Math.ceil(finalTotal * percentage / 1000) * 1000;
-    if (paidAmountRef.current) {
-      paidAmountRef.current.value = new Intl.NumberFormat('vi-VN').format(amount);
-      paidAmountRef.current.dataset.value = amount.toString();
-      handleInputChange('paidAmount', amount);
-    }
+    handleSetExactPaidAmount(amount);
   };
 
   const handlePaymentTypeChange = (paymentType: string) => {
@@ -246,22 +279,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const isDebt = formData.paymentType === 'Ghi nợ';
 
-    // Validation
+    // Validation (Non-blocking toast feedback instead of browser alert())
     if (isDebt) {
       if (!selectedCustomer || formData.customer === 'Khách lẻ') {
-        alert('Vui lòng chọn khách hàng cụ thể trước khi thực hiện ghi nợ!');
+        toast.error('Vui lòng chọn khách hàng cụ thể trước khi thực hiện ghi nợ!');
         return;
       }
       if (formData.paidAmount > finalTotal) {
-        alert('Số tiền trả trước không được vượt quá tổng hóa đơn khi ghi nợ!');
+        toast.error('Số tiền trả trước không được vượt quá tổng hóa đơn khi ghi nợ!');
         return;
       }
       if (formData.paidAmount < 0) {
-        alert('Số tiền trả trước không hợp lệ!');
+        toast.error('Số tiền trả trước không hợp lệ!');
         return;
       }
     } else if (formData.paidAmount < finalTotal) {
-      alert('Số tiền khách trả không đủ!');
+      toast.error('Số tiền khách trả không đủ so với tổng thanh toán!');
+      paidAmountRef.current?.focus();
       return;
     }
 
@@ -280,7 +314,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     // Validation cho VietQR
     if (['Chuyển khoản', 'VietQR'].includes(formData.paymentType)) {
       if (!selectedBank || !accountNumber || !accountName) {
-        alert('Vui lòng chọn ngân hàng và nhập đầy đủ thông tin tài khoản!');
+        toast.error('Vui lòng chọn ngân hàng và nhập đầy đủ thông tin tài khoản!');
         return;
       }
     }
@@ -671,36 +705,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   )}
 
-                  {/* Quick Amount Buttons */}
+                  {/* Smart Vietnamese Cash Denomination Buttons (Mobile) */}
                   {formData.paymentType === 'Tiền mặt' && (
-                    <div className="grid grid-cols-3 gap-2 mt-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 num-tabular">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => handleQuickAmount(1)}
-                        className="text-xs touch-target"
+                        onClick={() => handleSetExactPaidAmount(finalTotal)}
+                        className="text-xs font-bold touch-target border-amber-300 bg-amber-50/70 text-[#9A3412]"
                       >
-                        Vừa đủ
+                        Vừa đủ ({Math.round(finalTotal / 1000)}k)
                       </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickAmount(1.05)}
-                        className="text-xs touch-target"
-                      >
-                        +5%
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickAmount(1.1)}
-                        className="text-xs touch-target"
-                      >
-                        +10%
-                      </Button>
+                      {smartVndDenominations.map((denom) => (
+                        <Button
+                          key={denom}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleSetExactPaidAmount(denom)}
+                          className="text-xs font-semibold touch-target"
+                        >
+                          {denom.toLocaleString('vi-VN')}đ
+                        </Button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1205,36 +1233,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                  </div>
                )}
 
-               {/* Quick Amount Buttons - Only show for cash payments */}
+               {/* Smart Vietnamese Cash Denomination Buttons (Desktop) */}
                {formData.paymentType === 'Tiền mặt' && (
-                 <div className="flex gap-2 mt-2">
+                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 num-tabular">
                    <Button
                      type="button"
                      variant="outline"
                      size="sm"
-                     onClick={() => handleQuickAmount(1)}
-                     className="flex-1 text-xs"
+                     onClick={() => handleSetExactPaidAmount(finalTotal)}
+                     className="text-xs font-bold border-amber-300 bg-amber-50/70 text-[#9A3412] hover:bg-amber-100"
                    >
-                     Vừa đủ
+                     Vừa đủ ({Math.round(finalTotal / 1000)}k)
                    </Button>
-                   <Button
-                     type="button"
-                     variant="outline"
-                     size="sm"
-                     onClick={() => handleQuickAmount(1.05)}
-                     className="flex-1 text-xs"
-                   >
-                     +5%
-                   </Button>
-                   <Button
-                     type="button"
-                     variant="outline"
-                     size="sm"
-                     onClick={() => handleQuickAmount(1.1)}
-                     className="flex-1 text-xs"
-                   >
-                     +10%
-                   </Button>
+                   {smartVndDenominations.map((denom) => (
+                     <Button
+                       key={denom}
+                       type="button"
+                       variant="outline"
+                       size="sm"
+                       onClick={() => handleSetExactPaidAmount(denom)}
+                       className="text-xs font-semibold"
+                     >
+                       {denom.toLocaleString('vi-VN')}đ
+                     </Button>
+                   ))}
                  </div>
                )}
              </div>

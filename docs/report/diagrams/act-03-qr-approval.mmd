@@ -1,0 +1,26 @@
+flowchart TB
+    subgraph S1["Khách hàng (QR)"]
+        A0((Bắt đầu)) --> A1["Quét QR bàn, chọn món & tùy chỉnh khẩu vị"]
+        A1 --> A2["Nhấn gửi đơn"]
+    end
+
+    subgraph S2["Hệ thống"]
+        B1{"Kiểm tra tần suất & chữ ký QR (nếu bật)?"}
+        B2["Từ chối (429 / 403)"]
+        B3["Tính lại giá chuẩn từ thực đơn & lưu trạng thái chờ duyệt"]
+        B4["Gửi thông báo Realtime tới POS & cấp mã theo dõi"]
+    end
+
+    subgraph S3["Thu ngân (POS) & KDS"]
+        C1{"Thu ngân xử lý?"}
+        C2["Chấp nhận: cập nhật phiên bản lạc quan, gộp giỏ bàn & đẩy KDS"]
+        C3["Từ chối: ghi lý do & thông báo khách"]
+        C4["Quá 15 phút: chuyển trạng thái hết hạn"]
+    end
+
+    A2 --> B1
+    B1 -- "Không hợp lệ" --> B2 --> Z(((Kết thúc)))
+    B1 -- "Hợp lệ" --> B3 --> B4 --> C1
+    C1 -- "Duyệt" --> C2 --> Z
+    C1 -- "Từ chối" --> C3 --> Z
+    C1 -- "Hết hạn" --> C4 --> Z

@@ -23,7 +23,19 @@ import menuData from '@/data/DMHH.json';
 function MenuPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { tableId, totalItems } = useCart();
+  const { tableId, totalItems, items: cartItems } = useCart();
+
+  // Map tổng số lượng đã chọn trong giỏ theo IDSP để hiển thị badge trên ProductCard
+  const selectedQtyMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const ci of cartItems) {
+      const pid = ci.product?.IDSP;
+      if (pid) {
+        map[pid] = (map[pid] || 0) + (ci.quantity || 0);
+      }
+    }
+    return map;
+  }, [cartItems]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tất cả');
@@ -214,21 +226,24 @@ function MenuPageContent() {
 
       {/* Search Bar */}
       <div className="sticky top-[98px] z-45 bg-white/95 backdrop-blur-lg px-4 py-2 border-b border-orange-50">
-        <div className={`relative transition-all duration-200 ${isSearchFocused ? 'scale-[1.02]' : ''}`}>
+        <div className={`relative transition-all duration-200 ${isSearchFocused ? 'scale-[1.01]' : ''}`}>
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             type="text"
+            aria-label="Tìm món đồ uống hoặc bánh ngọt"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             onFocus={() => setIsSearchFocused(true)}
             onBlur={() => setIsSearchFocused(false)}
-            placeholder="Tìm món bạn muốn..."
+            placeholder="Tìm món bạn muốn…"
             className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-gray-100 text-sm
                        focus:outline-none focus:ring-2 focus:ring-orange-300 focus:bg-white
                        transition-all placeholder:text-gray-400"
           />
           {searchTerm && (
             <button
+              type="button"
+              aria-label="Xóa từ khóa tìm kiếm"
               onClick={() => setSearchTerm('')}
               className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-gray-300 flex items-center justify-center"
             >
@@ -245,6 +260,25 @@ function MenuPageContent() {
         onCategoryChange={setActiveCategory}
         categoryCounts={categoryCounts}
       />
+
+      {/* Compact Inline Table Serving Banner (Đặt ngay dưới Category Tabs để tránh chồng 3 thanh nổi ở đáy màn hình) */}
+      {tableServingInfo && (
+        <div className="px-4 pt-2.5">
+          <button
+            type="button"
+            onClick={() => setIsServingDrawerOpen(true)}
+            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white shadow-xs border border-teal-700 active:scale-[0.99] transition-all"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="flex h-2 w-2 rounded-full bg-emerald-300 animate-ping shrink-0" />
+              <span className="text-xs font-bold tracking-wide truncate">{tableServingInfo.message}</span>
+            </div>
+            <span className="text-xs font-semibold underline underline-offset-2 shrink-0 ml-2">
+              Xem món →
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Banner Gacha Gacha Mở Hòm Đồ Uống (Chỉ hiển thị khối lớn trên Tablet/PC, trên Điện thoại thu gọn thành nút Pill cạnh bộ chọn Grid/List) */}
       <div className="hidden sm:block px-4 pt-3">
@@ -324,6 +358,7 @@ function MenuPageContent() {
                   key={product.IDSP}
                   product={product}
                   viewMode="grid"
+                  selectedQty={selectedQtyMap[product.IDSP] || 0}
                   onSelect={handleSelectProduct}
                   onQuickAdd={handleQuickAdd}
                 />
@@ -336,6 +371,7 @@ function MenuPageContent() {
                   key={product.IDSP}
                   product={product}
                   viewMode="list"
+                  selectedQty={selectedQtyMap[product.IDSP] || 0}
                   onSelect={handleSelectProduct}
                   onQuickAdd={handleQuickAdd}
                 />
@@ -376,24 +412,6 @@ function MenuPageContent() {
         isOpen={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}
       />
-
-      {/* Thanh nổi truy cập giỏ hàng & hóa đơn của bàn (Mục #13 & Patch 0.2210) */}
-      {tableServingInfo && (
-        <div className={`fixed left-4 right-4 z-35 max-w-lg mx-auto pointer-events-auto transition-all duration-200 ${totalItems > 0 ? "bottom-[76px]" : "bottom-4"}`}>
-          <button
-            onClick={() => setIsServingDrawerOpen(true)}
-            className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-teal-800 hover:bg-teal-900 text-white shadow-lg shadow-teal-950/25 border border-teal-700 active:scale-[0.98] transition-all"
-          >
-            <div className="flex items-center gap-2">
-              <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-300 animate-ping" />
-              <span className="text-xs font-bold tracking-wide">{tableServingInfo.message}</span>
-            </div>
-            <span className="text-xs font-semibold underline underline-offset-2 flex items-center gap-1">
-              Xem món đang phục vụ →
-            </span>
-          </button>
-        </div>
-      )}
 
       {/* Drawer Giỏ Hàng Bàn Đồng Bộ Live Từ Quầy POS */}
       {tableParam && (

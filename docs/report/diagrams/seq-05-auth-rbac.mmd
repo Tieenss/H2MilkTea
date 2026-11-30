@@ -1,0 +1,24 @@
+sequenceDiagram
+    actor User as Nhân viên / Admin
+    participant MW as Next.js Middleware
+    participant Auth as Supabase Auth & Session API
+    participant DB as PostgreSQL (DSNV / app_settings)
+    participant API as API Nghiệp vụ
+
+    User->>MW: Truy cập trang nội bộ (vd /pos, /settings/ai)
+    MW->>MW: Kiểm tra cookie authToken
+    alt Chưa có phiên
+        MW-->>User: Chuyển hướng về trang đăng nhập (/)
+    else Đã đăng nhập
+        MW-->>User: Cho phép tải trang giao diện
+    end
+    User->>Auth: Đăng nhập (username/password)
+    Auth->>DB: Xác thực Supabase Auth & tra cứu DSNV ("Phân quyền")
+    Auth-->>User: Thiết lập cookie phiên & vai trò
+    User->>API: Gửi yêu cầu API (vd cấu hình AI)
+    API->>API: Gọi getAuthenticatedStaff & getStaffRole
+    alt Không đủ quyền (vd Nhân viên vào cài đặt Admin)
+        API-->>User: Trả lỗi 403 Forbidden
+    else Hợp lệ
+        API->>DB: Thực thi thao tác & trả 200 OK
+    end

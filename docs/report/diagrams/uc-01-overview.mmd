@@ -1,0 +1,30 @@
+flowchart LR
+    Admin(["Admin / Quản lý"])
+    Cashier(["Thu ngân / Nhân viên POS"])
+    Barista(["Nhân viên pha chế (KDS)"])
+    Customer(["Khách hàng tại bàn (QR)"])
+
+    subgraph SYS["Hệ thống H2MilkTea"]
+        direction TB
+        G1["UC-16: Đăng nhập & kiểm tra phân quyền"]
+        G2["UC-01, UC-02, UC-13: Bán hàng POS, chuyển/gộp bàn & CRM"]
+        G3["UC-03, UC-06, UC-15: Đặt món QR, theo dõi/hủy đơn & FAQ"]
+        G4["UC-04, UC-14: Điều phối KDS, in tem ly & tra công thức"]
+        G5["UC-05, UC-08: Trợ lý AI 2 tầng, cấu hình & nhật ký AI"]
+        G6["UC-07, UC-09..12: Kho BOM, thực đơn/bàn, nhân sự, báo cáo & sao lưu"]
+    end
+
+    Admin --> G1
+    Admin --> G2
+    Admin --> G5
+    Admin --> G6
+
+    Cashier --> G1
+    Cashier --> G2
+    Cashier --> G3
+    Cashier --> G5
+
+    Barista --> G1
+    Barista --> G4
+
+    Customer --> G3

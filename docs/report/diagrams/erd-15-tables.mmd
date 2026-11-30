@@ -1,0 +1,129 @@
+erDiagram
+    DMHH {
+        text IDSP PK
+        text Ten_san_pham
+        text Loai_san_pham
+        numeric Don_gia
+        numeric Gia_von
+        text Trang_thai
+        jsonb Lich_su_ban
+    }
+    DSBAN {
+        text IDBAN PK
+        text Ten_ban
+        text Khu_vuc
+        numeric Suc_chua_toi_da
+        text Trang_thai
+        jsonb Lich_su_ban
+    }
+    DSNV {
+        text username PK
+        text password
+        text Ho_va_Ten
+        text Phan_quyen
+        text Email
+    }
+    KHACHHANG {
+        text IDKHACHHANG PK
+        text Ten_khach_hang
+        text So_dien_thoai
+        text Loai_khach_hang
+        numeric Diem_tich_luy
+        jsonb Hoa_don_lien_quan
+    }
+    HOADON {
+        text IDHOADON PK
+        text IDBAN FK
+        text Nhan_vien FK
+        text Khach_hang FK
+        numeric Tong_tien
+        text Trang_thai
+        text idempotency_key UK
+    }
+    HOADONDETAIL {
+        text IDHOADONDETAIL PK
+        text IDHOADON FK
+        text IDSP FK
+        numeric Don_gia
+        numeric So_luong
+        numeric Thanh_tien
+    }
+    NGUYENLIEU {
+        text IDNguyenLieu PK
+        text Ten_nguyen_lieu
+        text Don_vi_co_so
+        numeric He_so_quy_doi
+        numeric So_luong_canh_bao
+    }
+    CAUHINH {
+        text IDCauHinh PK
+        text IDSP FK
+        text IDNguyenLieu FK
+        numeric So_luong_can
+        numeric So_luong_quy_doi
+    }
+    NHACUNGCAP {
+        text IDNhaCungCap PK
+        text TenNhaCungCap
+        text TrangThai
+        jsonb LichSuDatHang
+    }
+    NHAPXUATKHO {
+        text IDGiaoDich PK
+        text LoaiGiaoDich
+        text NhaCungCap FK
+        text NhanVienThucHien FK
+        numeric TongTien
+        jsonb ChiTiet
+    }
+    KIEMKEKHO {
+        text IDKiemKe PK
+        text NgayKiemKe
+        text NhanVienThucHien FK
+        numeric TongMatHang
+        jsonb ChiTiet
+    }
+    pos_orders {
+        uuid id PK
+        text table_id FK
+        text source
+        jsonb items
+        text order_status
+        text kitchen_status
+        text idempotency_key UK
+        integer status_version
+    }
+    pos_cart_drafts {
+        text table_id PK
+        jsonb cart
+        jsonb selected_customer
+        bigint version
+        uuid updated_by FK
+    }
+    app_settings {
+        text key PK
+        jsonb value
+        uuid updated_by FK
+    }
+    ai_audit_logs {
+        uuid id PK
+        text staff_id
+        text raw_message
+        jsonb parsed_action
+        text source
+        text status
+        integer latency_ms
+    }
+
+    DSBAN ||--o{ HOADON : "phat sinh"
+    DSBAN ||--o{ pos_orders : "dat mon"
+    DSBAN ||--o| pos_cart_drafts : "gio nhap"
+    DSNV ||--o{ HOADON : "lap hoa don"
+    DSNV ||--o{ NHAPXUATKHO : "thuc hien"
+    DSNV ||--o{ KIEMKEKHO : "kiem ke"
+    KHACHHANG ||--o{ HOADON : "tich diem"
+    HOADON ||--|{ HOADONDETAIL : "bao gom"
+    DMHH ||--o{ HOADONDETAIL : "ban ra"
+    DMHH ||--o{ CAUHINH : "dinh muc"
+    NGUYENLIEU ||--o{ CAUHINH : "thanh phan"
+    NHACUNGCAP ||--o{ NHAPXUATKHO : "cung cap"

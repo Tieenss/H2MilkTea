@@ -261,37 +261,37 @@ const LoginPage = () => {
         }
     };
 
-    // Features data
+    // Features data — Editorial Specialty F&B & Enterprise ERP metrics
     const features = [
         {
             icon: BarChart3,
-            title: 'Báo cáo thống kê',
-            description: 'Dữ liệu bản demo dữ liệu local , Dữ liệu real-time(pro) ',
+            title: 'Báo cáo & Phân tích Đa chiều',
+            description: 'Theo dõi doanh thu, giá vốn COGS và biên lợi nhuận gộp theo thời gian thực.',
         },
         {
             icon: Shield,
-            title: 'Bảo mật cao',
-            description: 'Mã hóa dữ liệu 256-bit (pro), đảm bảo an toàn tuyệt đối',
+            title: 'Giao dịch ACID & Khóa OCC',
+            description: 'Chống xung đột giỏ hàng đa thiết bị và bảo toàn tồn kho tuyệt đối trên TiDB Cloud.',
         },
         {
             icon: Zap,
-            title: 'Tốc độ cao',
-            description: 'Xử lý giao dịch nhanh chóng, không giới hạn',
+            title: 'Định mức BOM Tự động (129 dòng)',
+            description: 'Khấu trừ nguyên liệu pha chế tự động ngay khi xuất hóa đơn với cơ chế Non-blocking.',
         },
         {
             icon: CreditCard,
-            title: 'Đa thanh toán (pro)',
-            description: 'Hỗ trợ nhiều hình thức thanh toán hiện đại , tạo hóa đơn điện tử',
+            title: 'Đối soát SePay VietQR & In nhiệt',
+            description: 'Tự động khớp lệnh chuyển khoản ngân hàng và kết nối cầu in LAN ESC/POS.',
         },
         {
             icon: Users,
-            title: 'Quản lý nhân viên',
-            description: 'Phân quyền chi tiết, theo dõi hiệu suất',
+            title: 'Phân quyền RBAC & Chấm công GPS',
+            description: 'Kiểm soát quyền truy cập chi tiết theo vai trò Quản lý, Thu ngân, Pha chế KDS.',
         },
         {
             icon: TrendingUp,
-            title: 'Dự báo kinh doanh (pro)',
-            description: 'Phân tích xu hướng, tối ưu lợi nhuận',
+            title: 'Gợi ý Món AI & Đặt món QR tại bàn',
+            description: 'Thực đơn điện tử quét mã QR chống giả mạo HMAC tích hợp trợ lý AI tư vấn.',
         }
     ];
 
@@ -320,74 +320,86 @@ const LoginPage = () => {
 
     if (!mounted) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 via-blue-800 to-cyan-900">
-                <div className="relative">
-                    <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
-                    <div className="absolute inset-0 w-12 h-12 border-4 border-transparent border-t-cyan-400 rounded-full animate-spin animate-reverse"></div>
-                </div>
+            <div className="min-h-screen flex items-center justify-center bg-[#1C1613]">
+                <div className="w-10 h-10 border-3 border-amber-200/30 border-t-[#D97706] rounded-full animate-spin"></div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-cyan-900 relative">
-            {/* Animated Background */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                {/* Floating orbs */}
-                <div className="absolute top-20 left-20 w-64 h-64 bg-blue-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob"></div>
-                <div className="absolute top-40 right-20 w-64 h-64 bg-cyan-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-2000"></div>
-                <div className="absolute bottom-20 left-40 w-64 h-64 bg-blue-300 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-4000"></div>
-                <div className="absolute bottom-40 right-40 w-64 h-64 bg-cyan-300 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-6000"></div>
-            </div>
+        <div className="min-h-screen bg-[#1C1613] text-[#FAF7F2] relative selection:bg-[#9A3412] selection:text-white">
+            {/* Subtle Architectural Grid & Warm Roastery Glow (No floating AI blobs) */}
+            <div
+                className="absolute inset-0 pointer-events-none opacity-25"
+                style={{
+                    backgroundImage:
+                        'radial-gradient(circle at 18% 20%, rgba(154, 52, 18, 0.42), transparent 45%), radial-gradient(circle at 82% 80%, rgba(21, 128, 61, 0.22), transparent 45%)',
+                }}
+            />
 
             <div className="container relative z-10 mx-auto px-4 py-8 lg:py-12">
-                <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center min-h-[calc(100vh-4rem)]">
+                <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[calc(100vh-4rem)]">
                     
-                    {/* Left Side (Desktop: Left Col / Mobile: Bottom Col after Login) */}
-                    <div className="text-white space-y-8 order-2 lg:order-1 pt-6 lg:pt-0">
-                        {/* Logo & Brand (Desktop view) */}
-                        <div className="hidden lg:block space-y-6">
+                    {/* Left Side — Editorial Specialty Tea & ERP Architecture Showcase (7 cols on Desktop) */}
+                    <div className="lg:col-span-7 text-[#FAF7F2] space-y-7 order-2 lg:order-1 pt-6 lg:pt-0">
+                        {/* Brand & Thesis Badge (Desktop view) */}
+                        <div className="hidden lg:block space-y-5">
+                            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#2A211D] border border-[#3E312B] text-amber-300/95 text-xs font-semibold tracking-wide uppercase">
+                                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                                Specialty Tea Roastery & Enterprise POS/ERP • v2.4
+                            </div>
+
                             <div className="flex items-center space-x-4">
-                                <div className="relative">
-                                    <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-400 to-cyan-400 rounded-2xl shadow-2xl">
-                                        <Coffee className="w-8 h-8 text-white" />
-                                    </div>
-                                    <div className="absolute -top-2 -right-2 w-6 h-6 bg-green-400 rounded-full border-4 border-blue-900 flex items-center justify-center">
-                                        <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
-                                    </div>
+                                <div className="inline-flex items-center justify-center w-15 h-15 bg-[#9A3412] border border-amber-500/30 rounded-2xl shadow-lg">
+                                    <Coffee className="w-8 h-8 text-[#FAF7F2]" />
                                 </div>
                                 <div>
-                                    <h1 className="text-4xl lg:text-5xl font-bold bg-gradient-to-r from-white to-cyan-200 bg-clip-text text-transparent">
-                                        H2 MilkTea
+                                    <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight text-[#FAF7F2]">
+                                        H2 MilkTea <span className="text-[#D97706] font-bold">&amp; Roastery</span>
                                     </h1>
-                                    <div className="flex items-center space-x-2 mt-2">
-                                        <span className="text-sm text-blue-200">Version 1.0</span>
-                                    </div>
+                                    <p className="text-sm text-stone-300 mt-1">
+                                        Nền tảng Quản trị Chuỗi Trà Sữa, Định mức BOM &amp; Điều phối Bếp KDS Thời gian thực
+                                    </p>
                                 </div>
                             </div>
 
-                            <div className="space-y-4">
-                                <h2 className="text-3xl lg:text-4xl font-bold leading-tight">
-                                    Hệ thống quản lý bán hàng & POS thông minh
-                                </h2>
+                            {/* Live Architecture Metrics Strip */}
+                            <div className="grid grid-cols-4 gap-3 pt-1">
+                                {[
+                                    { value: '15', label: 'Phân hệ ERP' },
+                                    { value: '53', label: 'Thực đơn Chuẩn' },
+                                    { value: '129', label: 'Định mức BOM' },
+                                    { value: '100%', label: 'ACID TiDB Sync' },
+                                ].map((stat) => (
+                                    <div
+                                        key={stat.label}
+                                        className="px-3.5 py-2.5 rounded-xl bg-[#251D1A] border border-[#3A2E29]"
+                                    >
+                                        <div className="text-lg font-extrabold text-amber-400 num-tabular">{stat.value}</div>
+                                        <div className="text-[11px] text-stone-300 font-medium">{stat.label}</div>
+                                    </div>
+                                ))}
                             </div>
                         </div>
 
-                        {/* Features Grid */}
-                        <div className="grid sm:grid-cols-2 gap-4">
+                        {/* Features Grid — Tactile 1px Border Cards without layout-shifting scale */}
+                        <div className="grid sm:grid-cols-2 gap-3.5">
                             {features.map((feature, index) => {
                                 const IconComponent = feature.icon;
                                 return (
-                                    <div key={index} className="group bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6 hover:bg-white/10 transition-all duration-300 hover:scale-105">
-                                        <div className="flex items-start space-x-4">
-                                            <div className="flex-shrink-0 w-12 h-12 bg-gradient-to-br from-blue-400 to-cyan-400 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                                                <IconComponent className="w-6 h-6 text-white" />
+                                    <div
+                                        key={index}
+                                        className="group bg-[#241C19]/90 border border-[#3A2E29] hover:border-[#9A3412] rounded-2xl p-4.5 transition-colors duration-200"
+                                    >
+                                        <div className="flex items-start space-x-3.5">
+                                            <div className="flex-shrink-0 w-10 h-10 bg-[#9A3412]/25 border border-[#9A3412]/50 rounded-xl flex items-center justify-center text-amber-400">
+                                                <IconComponent className="w-5 h-5" />
                                             </div>
                                             <div className="flex-1 min-w-0">
-                                                <h3 className="font-semibold text-white mb-2 group-hover:text-cyan-200 transition-colors">
+                                                <h3 className="font-bold text-[#FAF7F2] text-sm mb-1">
                                                     {feature.title}
                                                 </h3>
-                                                <p className="text-sm text-blue-200 leading-relaxed">
+                                                <p className="text-xs text-stone-300 leading-relaxed">
                                                     {feature.description}
                                                 </p>
                                             </div>
@@ -398,10 +410,10 @@ const LoginPage = () => {
                         </div>
 
                         {/* Social Links */}
-                        <div className="flex items-center space-x-4 pt-2">
-                            <div className="flex items-center space-x-2 text-blue-200">
-                                <Globe className="w-5 h-5" />
-                                <span className="text-sm font-medium">Kết nối với chúng tôi:</span>
+                        <div className="flex items-center space-x-3 pt-1">
+                            <div className="flex items-center space-x-2 text-stone-300">
+                                <Globe className="w-4 h-4 text-amber-400" />
+                                <span className="text-xs font-medium">Tài liệu &amp; Kênh hỗ trợ:</span>
                             </div>
                             {socialLinks.map((social) => {
                                 const IconComponent = social.icon;
@@ -410,46 +422,50 @@ const LoginPage = () => {
                                         key={social.name}
                                         type="button"
                                         onClick={() => handleSocialClick(social.url, social.name)}
-                                        className="group w-12 h-12 bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl flex items-center justify-center transition-all duration-300 hover:bg-white/20 hover:scale-110"
+                                        aria-label={social.description}
+                                        className="w-10 h-10 bg-[#251D1A] border border-[#3A2E29] hover:border-amber-500/50 rounded-xl flex items-center justify-center transition-colors"
                                         title={social.description}
                                     >
-                                        <IconComponent className="w-5 h-5 text-blue-200 group-hover:text-white transition-colors" />
+                                        <IconComponent className="w-4 h-4 text-stone-200" />
                                     </button>
                                 );
                             })}
                         </div>
                     </div>
 
-                    {/* Right Side - Login Form (Mobile: Top Col order-1 / Desktop: Right Col order-2) (Mục #9) */}
-                    <div className="flex flex-col items-center justify-center order-1 lg:order-2">
+                    {/* Right Side - Login Form (5 cols on Desktop) */}
+                    <div className="lg:col-span-5 flex flex-col items-center justify-center order-1 lg:order-2">
                         {/* Mobile Brand Header */}
                         <div className="lg:hidden text-center mb-6">
-                            <div className="inline-flex items-center justify-center w-14 h-14 bg-gradient-to-br from-blue-400 to-cyan-400 rounded-2xl shadow-xl mb-3">
-                                <Coffee className="w-7 h-7 text-white" />
+                            <div className="inline-flex items-center justify-center w-14 h-14 bg-[#9A3412] border border-amber-500/30 rounded-2xl shadow-lg mb-3">
+                                <Coffee className="w-7 h-7 text-[#FAF7F2]" />
                             </div>
-                            <h1 className="text-3xl font-extrabold text-white tracking-tight">H2 MilkTea</h1>
-                            <p className="text-xs text-blue-200 mt-1 font-medium">Hệ thống quản lý bán hàng & POS thông minh</p>
+                            <h1 className="text-3xl font-extrabold text-[#FAF7F2] tracking-tight">H2 MilkTea</h1>
+                            <p className="text-xs text-stone-300 mt-1 font-medium">Hệ thống Quản trị Chuỗi F&amp;B &amp; POS thông minh</p>
                         </div>
 
                         <div className="w-full max-w-md">
-                            <Card className="bg-white/95 backdrop-blur-xl shadow-2xl rounded-3xl border border-white/20 overflow-hidden">
+                            <Card className="bg-[#FAF7F2] text-[#1C1613] shadow-2xl rounded-2xl border border-[#E7E0D6] overflow-hidden">
                                 <CardContent className="p-6 sm:p-8">
                                     
                                     {!forgotMode ? (
                                         <>
                                             {/* Header text on Card */}
                                             <div className="mb-6 text-center">
-                                                <h2 className="text-xl sm:text-2xl font-bold text-gray-800">Đăng nhập tài khoản</h2>
-                                                <p className="text-xs sm:text-sm text-gray-500 mt-1">Truy cập vào hệ thống làm việc của bạn</p>
+                                                <span className="inline-block px-3 py-1 rounded-full bg-amber-900/10 text-[#9A3412] text-[11px] font-bold uppercase tracking-wider mb-2">
+                                                    Cổng thông tin nhân sự
+                                                </span>
+                                                <h2 className="text-xl sm:text-2xl font-extrabold text-[#1C1613]">Đăng nhập hệ thống</h2>
+                                                <p className="text-xs sm:text-sm text-stone-600 mt-1">Sử dụng tài khoản Quản lý, Thu ngân hoặc Bếp KDS</p>
                                             </div>
 
                                             {/* Return URL Alert */}
                                             {searchParams?.get('returnUrl') && (
-                                                <div className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-cyan-50 border-l-4 border-blue-500 rounded-lg">
+                                                <div className="mb-6 p-3.5 bg-amber-50 border-l-4 border-[#9A3412] rounded-lg">
                                                     <div className="flex items-center">
-                                                        <Shield className="w-5 h-5 mr-3 text-blue-600 flex-shrink-0" />
-                                                        <p className="text-sm font-medium text-blue-800">
-                                                            Yêu cầu xác thực để truy cập chức năng
+                                                        <Shield className="w-5 h-5 mr-2.5 text-[#9A3412] flex-shrink-0" />
+                                                        <p className="text-xs sm:text-sm font-semibold text-stone-800">
+                                                            Yêu cầu xác thực quyền truy cập phân hệ
                                                         </p>
                                                     </div>
                                                 </div>
@@ -458,18 +474,20 @@ const LoginPage = () => {
                                             <form onSubmit={handleSubmit} className="space-y-5">
                                                 {/* Username Field */}
                                                 <div className="space-y-2">
-                                                    <Label className="text-sm font-bold text-gray-700 flex items-center">
-                                                        <User className="w-4 h-4 mr-2 text-blue-600" />
+                                                    <Label htmlFor="login-username" className="text-sm font-bold text-stone-800 flex items-center">
+                                                        <User className="w-4 h-4 mr-2 text-[#9A3412]" />
                                                         Tên đăng nhập
                                                     </Label>
                                                     <div className="relative">
                                                         <Input
+                                                            id="login-username"
                                                             name="username"
                                                             type="text"
                                                             required
                                                             autoFocus
-                                                            placeholder="Nhập tên đăng nhập"
-                                                            className="pl-4 pr-4 py-3 sm:py-4 text-base bg-white border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
+                                                            autoComplete="username"
+                                                            placeholder="Nhập tên đăng nhập (VD: admin)…"
+                                                            className="pl-4 pr-4 py-3 sm:py-3.5 text-base bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-[#9A3412] focus:border-[#9A3412] transition-colors"
                                                             value={formData.username}
                                                             onChange={handleChange}
                                                         />
@@ -478,30 +496,32 @@ const LoginPage = () => {
 
                                                 {/* Password Field */}
                                                 <div className="space-y-2">
-                                                    <Label className="text-sm font-bold text-gray-700 flex items-center">
-                                                        <Lock className="w-4 h-4 mr-2 text-blue-600" />
+                                                    <Label htmlFor="login-password" className="text-sm font-bold text-stone-800 flex items-center">
+                                                        <Lock className="w-4 h-4 mr-2 text-[#9A3412]" />
                                                         Mật khẩu
                                                     </Label>
                                                     <div className="relative">
                                                         <Input
+                                                            id="login-password"
                                                             name="password"
                                                             type={showPassword ? 'text' : 'password'}
                                                             required
-                                                            placeholder="Nhập mật khẩu"
-                                                            className="pl-4 pr-12 py-3 sm:py-4 text-base bg-white border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
+                                                            autoComplete="current-password"
+                                                            placeholder="Nhập mật khẩu…"
+                                                            className="pl-4 pr-12 py-3 sm:py-3.5 text-base bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-[#9A3412] focus:border-[#9A3412] transition-colors"
                                                             value={formData.password}
                                                             onChange={handleChange}
                                                         />
                                                         <button
                                                             type="button"
+                                                            aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                                                             className="absolute inset-y-0 right-0 pr-4 flex items-center"
                                                             onClick={() => setShowPassword(!showPassword)}
-                                                            tabIndex={-1}
                                                         >
                                                             {showPassword ? (
-                                                                <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600 transition-colors" />
+                                                                <EyeOff className="h-5 w-5 text-stone-400 hover:text-stone-700 transition-colors" />
                                                             ) : (
-                                                                <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600 transition-colors" />
+                                                                <Eye className="h-5 w-5 text-stone-400 hover:text-stone-700 transition-colors" />
                                                             )}
                                                         </button>
                                                     </div>
@@ -514,16 +534,16 @@ const LoginPage = () => {
                                                             id="remember-me"
                                                             name="remember-me"
                                                             type="checkbox"
-                                                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded cursor-pointer"
+                                                            className="h-4 w-4 text-[#9A3412] focus:ring-[#9A3412] border-stone-300 rounded cursor-pointer"
                                                         />
-                                                        <label htmlFor="remember-me" className="ml-2 text-xs sm:text-sm text-gray-700 font-medium cursor-pointer">
+                                                        <label htmlFor="remember-me" className="ml-2 text-xs sm:text-sm text-stone-700 font-medium cursor-pointer">
                                                             Ghi nhớ đăng nhập
                                                         </label>
                                                     </div>
                                                     <button
                                                         type="button"
                                                         onClick={openForgotPassword}
-                                                        className="text-xs sm:text-sm text-blue-600 hover:text-blue-800 font-semibold transition-colors cursor-pointer"
+                                                        className="text-xs sm:text-sm text-[#9A3412] hover:text-[#7C2D12] font-semibold transition-colors cursor-pointer"
                                                     >
                                                         Quên mật khẩu?
                                                     </button>
@@ -533,18 +553,18 @@ const LoginPage = () => {
                                                 <Button
                                                     type="submit"
                                                     disabled={loading}
-                                                    className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white rounded-xl py-3.5 sm:py-4 text-base font-bold transition-all duration-200 shadow-xl hover:shadow-2xl transform hover:scale-[1.01]"
+                                                    className="w-full bg-[#9A3412] hover:bg-[#7C2D12] text-white rounded-xl py-3.5 sm:py-4 text-base font-bold transition-colors duration-200 shadow-md"
                                                 >
                                                     {loading ? (
                                                         <div className="flex items-center justify-center">
                                                             <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin mr-3"></div>
-                                                            Đang xử lý...
+                                                            Đang xác thực…
                                                         </div>
                                                     ) : (
                                                         <div className="flex items-center justify-center">
-                                                            <Shield className="w-5 h-5 mr-2 sm:mr-3" />
+                                                            <Shield className="w-5 h-5 mr-2" />
                                                             Đăng nhập hệ thống
-                                                            <ArrowRight className="ml-2 sm:ml-3 w-5 h-5" />
+                                                            <ArrowRight className="ml-2 w-5 h-5" />
                                                         </div>
                                                     )}
                                                 </Button>
