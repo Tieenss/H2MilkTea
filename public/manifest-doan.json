@@ -1,0 +1,27 @@
+{
+  "name": "H2 MilkTea POS (Đồ Án)",
+  "short_name": "H2 MilkTea ĐA",
+  "description": "Hệ thống quản lý bán hàng thông minh H2 MilkTea - Bản Đồ Án",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#dc2626",
+  "icons": [
+    {
+      "src": "/favicon-doan.ico?v=doan",
+      "sizes": "48x48 32x32 16x16",
+      "type": "image/x-icon"
+    },
+    {
+      "src": "/icon-doan-192.png?v=doan",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/icon-doan-512.png?v=doan",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -3,6 +3,24 @@ import type { NextRequest } from 'next/server';
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const host = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '').toLowerCase();
+  const isDoAnHost = host.includes('doan') || process.env.NEXT_PUBLIC_IS_DOAN === 'true';
+
+  if (isDoAnHost) {
+    const doanAssetMap: Record<string, string> = {
+      '/favicon.ico': '/favicon-doan.ico',
+      '/icon.png': '/icon-doan.png',
+      '/icon-192.png': '/icon-doan-192.png',
+      '/icon-512.png': '/icon-doan-512.png',
+      '/apple-touch-icon.png': '/apple-touch-icon-doan.png',
+      '/apple-icon.png': '/apple-touch-icon-doan.png',
+      '/logo-h2.png': '/logo-h2-doan.png',
+      '/manifest.json': '/manifest-doan.json',
+    };
+    if (doanAssetMap[pathname]) {
+      return NextResponse.rewrite(new URL(doanAssetMap[pathname], request.url));
+    }
+  }
 
   // 1. Quản lý Correlation ID cho truy vết lỗi
   const correlationId = request.headers.get('x-correlation-id') || crypto.randomUUID();
@@ -130,6 +148,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico).*)',
+    '/((?!_next/static|_next/image).*)',
   ],
 };
