@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   BarChart3,
@@ -106,6 +107,7 @@ const GACHA_POOL = [
 const AI_DEMO_PROMPT = 'Đặt 3 trà sữa khoai môn vào bàn 3';
 
 export default function LandingPage() {
+  const router = useRouter();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [autoPlay, setAutoPlay] = useState(true);
@@ -122,7 +124,12 @@ export default function LandingPage() {
 
   useEffect(() => {
     try {
-      setIsLoggedIn(authUtils.isAuthenticated());
+      const authed = authUtils.isAuthenticated();
+      setIsLoggedIn(authed);
+      if (authed) {
+        router.replace('/dashboard');
+        return;
+      }
     } catch {
       setIsLoggedIn(false);
     }
@@ -131,7 +138,7 @@ export default function LandingPage() {
       document.documentElement.style.overflowY = '';
       document.body.style.overflow = '';
     }
-  }, []);
+  }, [router]);
 
   // Auto-cycle workflow diagram steps
   useEffect(() => {

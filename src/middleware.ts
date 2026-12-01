@@ -129,7 +129,7 @@ export function middleware(request: NextRequest) {
     request.nextUrl.searchParams.has('logout') ||
     request.nextUrl.searchParams.has('expired');
 
-  if ((pathname === '/login' || pathname === '/register') && authToken && !hasClientRedirectParam) {
+  if ((pathname === '/' || pathname === '/login' || pathname === '/register') && authToken && !hasClientRedirectParam) {
     const redirectRes = NextResponse.redirect(new URL('/dashboard', request.url));
     redirectRes.headers.set('x-correlation-id', correlationId);
     return redirectRes;
