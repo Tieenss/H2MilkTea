@@ -20,6 +20,14 @@ export interface TableMatchResult {
   availableTables?: string[];
 }
 
+export interface TransferTablesResult {
+  intent: 'transfer' | 'merge';
+  sourceTable?: TableInfo;
+  targetTable?: TableInfo;
+  sourceResult: TableMatchResult | null;
+  targetResult: TableMatchResult | null;
+}
+
 const NUMBER_WORDS: Record<string, number> = {
   'mot': 1,
   'hai': 2,
@@ -32,7 +40,37 @@ const NUMBER_WORDS: Record<string, number> = {
   'tam': 8,
   'chin': 9,
   'muoi': 10,
+  'muoi mot': 11,
+  'muoi hai': 12,
+  'muoi ba': 13,
+  'muoi bon': 14,
+  'muoi tu': 14,
+  'muoi lam': 15,
+  'muoi nam': 15,
+  'muoi sau': 16,
+  'muoi bay': 17,
+  'muoi tam': 18,
+  'muoi chin': 19,
+  'hai muoi': 20,
+  'hai muoi mot': 21,
+  'hai mot': 21,
+  'hai muoi hai': 22,
+  'hai muoi ba': 23,
+  'hai muoi bon': 24,
+  'hai muoi tu': 24,
+  'hai muoi lam': 25,
+  'hai muoi nam': 25,
+  'hai muoi sau': 26,
+  'hai muoi bay': 27,
+  'hai muoi tam': 28,
+  'hai muoi chin': 29,
+  'ba muoi': 30,
 };
+
+const NUMBER_WORD_REGEX_PART = Object.keys(NUMBER_WORDS)
+  .sort((a, b) => b.length - a.length)
+  .map((k) => k.replace(/\s+/g, '\\s+'))
+  .join('|');
 
 /**
  * Trích xuất và khớp bàn mục tiêu từ câu nói của người dùng
@@ -96,12 +134,15 @@ export function resolveTableFromMessage(
   }
 
   // 3. Kiểm tra mẫu câu gọi bàn bằng số hoặc từ ngữ:
-  // "bàn 3", "bàn 03", "bàn số 3", "b3", "table 3", "bàn ba", "bàn năm"
-  const tableRegex = /\b(?:ban|table|b)\s*(?:so\s*)?([0-9]{1,3}|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)\b/gi;
+  // "bàn 3", "bàn 03", "bàn số 3", "b3", "table 3", "bàn số bảy", "bàn mười một".."bàn hai mươi"
+  const tableRegex = new RegExp(
+    `\\b(?:ban|table|b)\\s*(?:so\\s*)?([0-9]{1,3}|${NUMBER_WORD_REGEX_PART})\\b`,
+    'gi'
+  );
   const match = tableRegex.exec(normalized);
 
   if (match) {
-    const rawNumberPart = match[1].toLowerCase();
+    const rawNumberPart = match[1].toLowerCase().replace(/\s+/g, ' ').trim();
     const tableNumber = NUMBER_WORDS[rawNumberPart] ?? parseInt(rawNumberPart, 10);
 
     if (Number.isInteger(tableNumber) && tableNumber > 0) {
@@ -179,4 +220,44 @@ export function resolveTableFromMessage(
   }
 
   return null;
+}
+
+/**
+ * Nhận diện cặp bàn nguồn -> bàn đích trong câu lệnh chuyển bàn hoặc gộp bàn
+ * Ví dụ: "chuyển bàn 2 sang bàn 5", "gộp bàn 1 vào bàn 4", "chuyển bàn số bảy sang bàn mười một"
+ */
+export function resolveTransferTables(
+  message: string,
+  tables: TableInfo[],
+): TransferTablesResult | null {
+  if (!message || !tables.length) return null;
+
+  const normalized = normalizeSearchText(message);
+  const transferMatch = normalized.match(
+    /\b(chuyen|doi|di\s+chuyen|gop|nhap)\s+(?:don\s+|khach\s+|mon\s+)?(.+?)\s+(?:sang|qua|vao|toi|den|ve|voi|thanh)\s+(.+)$/i
+  );
+
+  if (!transferMatch) return null;
+
+  const verb = transferMatch[1].toLowerCase().replace(/\s+/g, ' ').trim();
+  const sourceSegment = transferMatch[2].trim();
+  const targetSegment = transferMatch[3].trim();
+
+  if (!sourceSegment || !targetSegment) return null;
+
+  const sourceResult = resolveTableFromMessage(sourceSegment, tables);
+  const targetResult = resolveTableFromMessage(targetSegment, tables);
+
+  if (!sourceResult || !targetResult) return null;
+
+  const intent: 'transfer' | 'merge' =
+    verb === 'gop' || verb === 'nhap' ? 'merge' : 'transfer';
+
+  return {
+    intent,
+    sourceTable: sourceResult.table,
+    targetTable: targetResult.table,
+    sourceResult,
+    targetResult,
+  };
 }

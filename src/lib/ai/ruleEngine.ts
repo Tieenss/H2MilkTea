@@ -17,6 +17,7 @@ export interface RuleEngineContextOptions {
   customChunks?: ProjectKnowledgeChunk[] | null;
   customFaqs?: StoreFAQItem[] | null;
   customRecipes?: StoreRecipeNote[] | null;
+  maxItemQuantity?: number;
 }
 
 const GREETING_REGEX = /^(xin chào(\s+(bạn|bot|em|shop|ad|trợ lý|ai))?|chào(\s+(bạn|bot|em|shop|ad|trợ lý|ai|buổi sáng|buổi trưa|buổi chiều|buổi tối))?|hello(\s+(bạn|bot|trợ lý|ai))?|hi(\s+(bạn|bot))?|alo(\s+(bạn|bot))?|hey)[!. ]*$/i;
@@ -58,7 +59,29 @@ const MULTI_TOPPING_CLAUSE_REGEX = new RegExp(
   'gi'
 );
 
+const NEGATED_TOPPING_REGEX = new RegExp(
+  `\\b(?:khong|ko|dung)\\s+(?:(?:lay|bo|cho|them|can)\\s+)?(?:topping\\s+)?(${SINGLE_TOPPING_SOURCE}(?:${TOPPING_SEP_SOURCE}${SINGLE_TOPPING_SOURCE})*)`,
+  'gi'
+);
+
 const SINGLE_TOPPING_GLOBAL_REGEX = new RegExp(SINGLE_TOPPING_SOURCE, 'gi');
+
+const VIET_ITEM_NUMBER_WORDS: Record<string, number> = {
+  mot: 1,
+  hai: 2,
+  ba: 3,
+  bon: 4,
+  nam: 5,
+  sau: 6,
+  bay: 7,
+  tam: 8,
+  chin: 9,
+  muoi: 10,
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 export function normalizeToppingName(raw: string): string {
   const norm = normalizeSearchText(raw);
@@ -99,23 +122,46 @@ function normalizeForRuleEngine(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
-/**
- * Trích xuất các tùy chọn phổ biến (size, đường, đá, nhiều topping, nhiệt độ)
- */
-export function extractNoteAndOptions(text: string): {
+interface ExtractedOptionsDetailed {
   cleanText: string;
   note: string;
   size: string;
   sugar: string;
   ice: string;
   toppings: string[];
-} {
+  hasExplicitSize: boolean;
+  hasExplicitSugar: boolean;
+  hasExplicitIce: boolean;
+}
+
+function extractNoteAndOptionsDetailed(text: string): ExtractedOptionsDetailed {
   const notes: string[] = [];
   let remaining = normalizeForRuleEngine(text);
   let size = 'M';
   let sugar = '100%';
   let ice = '100% đá';
+  let hasExplicitSize = false;
+  let hasExplicitSugar = false;
+  let hasExplicitIce = false;
   const toppingsList: string[] = [];
+
+  // 0. Phủ định Topping (ví dụ: "không lấy trân châu", "đừng bỏ thạch dừa") -> ghi vào note, KHÔNG thêm vào toppings
+  const negatedToppingMatches = Array.from(remaining.matchAll(NEGATED_TOPPING_REGEX));
+  for (const match of negatedToppingMatches) {
+    const fullClause = match[0];
+    const itemsPart = match[1] || '';
+    const rawToppings = itemsPart.match(SINGLE_TOPPING_GLOBAL_REGEX) || [];
+    for (const rawT of rawToppings) {
+      const normalizedName = normalizeToppingName(rawT);
+      if (normalizedName) {
+        const negatedNote = `Không ${normalizedName.charAt(0).toLowerCase()}${normalizedName.slice(1)}`;
+        if (!notes.includes(negatedNote)) {
+          notes.push(negatedNote);
+        }
+      }
+    }
+    remaining = remaining.replace(fullClause, ' ');
+  }
 
   // 1. Tùy chọn Topping (hỗ trợ nhiều topping cùng lúc, thực hiện trước để tránh từ "vừa"/"lớn" hoặc dấu "+" bị cắt nhầm)
   const toppingMatches = Array.from(remaining.matchAll(MULTI_TOPPING_CLAUSE_REGEX));
@@ -150,6 +196,7 @@ export function extractNoteAndOptions(text: string): {
     /\b(size\s*[sml]|(size|ly|coc|co)\s*(lon|to|vua|nho|be|[sml]))\b/i
   );
   if (sizeMatch) {
+    hasExplicitSize = true;
     const rawVal = sizeMatch[0]
       .toLowerCase()
       .replace(/^(size|ly|coc|co)\s*/i, '')
@@ -160,59 +207,76 @@ export function extractNoteAndOptions(text: string): {
     remaining = remaining.replace(sizeMatch[0], ' ');
   }
 
-  // 3. Tùy chọn Đá / Nhiệt độ (0%, 30%, 50%, 70%, 100% đá, đá riêng, ít đá, không đá, nóng)
+  // 3. Tùy chọn Đá / Nhiệt độ (0%, 30%, 50%, 70%, 100% đá, đá riêng, ít đá, không đá, đừng bỏ đá, nóng)
   const tempMatch = remaining.match(
-    /\b(da\s*de\s*rieng|de\s*da\s*rieng|da\s*rieng|tach\s*da|\d+\s*%?\s*da|khong\s*da|ko\s*da|it\s*da|nua\s*da|vua\s*da|nhieu\s*da|da\s*binh\s*thuong|binh\s*thuong\s*da|uong\s*nong|nong|am)\b/i
+    /\b(da\s*de\s*rieng|de\s*da\s*rieng|da\s*rieng|tach\s*da|\d+\s*%?\s*da|(?:khong|ko|dung)\s*(?:lay|bo|cho|can)?\s*da|it\s*da|nua\s*da|vua\s*da|nhieu\s*da|da\s*binh\s*thuong|binh\s*thuong\s*da|uong\s*nong|nong|am)\b/i
   );
   if (tempMatch) {
+    hasExplicitIce = true;
     const rawIce = tempMatch[0].trim();
-    notes.push(rawIce);
     const numMatch = rawIce.match(/^(\d+)/);
     if (numMatch) {
+      notes.push(rawIce);
       ice = `${numMatch[1]}% đá`;
     } else if (/da\s*de\s*rieng|de\s*da\s*rieng|da\s*rieng|tach\s*da/i.test(rawIce)) {
+      notes.push(rawIce);
       ice = 'đá riêng';
-    } else if (/khong\s*da|ko\s*da/i.test(rawIce)) {
+    } else if (/(?:khong|ko|dung)\s*(?:lay|bo|cho|can)?\s*da/i.test(rawIce)) {
+      notes.push(/(?:dung|lay|bo|cho|can)/i.test(rawIce) ? 'Không đá' : rawIce);
       ice = 'không đá';
     } else if (/it\s*da/i.test(rawIce)) {
+      notes.push(rawIce);
       ice = 'ít đá';
     } else if (/nua\s*da|vua\s*da/i.test(rawIce)) {
+      notes.push(rawIce);
       ice = '50% đá';
     } else if (/nhieu\s*da/i.test(rawIce)) {
+      notes.push(rawIce);
       ice = 'nhiều đá';
     } else if (/binh\s*thuong/i.test(rawIce)) {
+      notes.push(rawIce);
       ice = '100% đá';
     } else if (/nong|am/i.test(rawIce)) {
+      notes.push(rawIce);
       ice = 'nóng';
     } else {
+      notes.push(rawIce);
       ice = rawIce;
     }
     remaining = remaining.replace(tempMatch[0], ' ');
   }
 
-  // 4. Tùy chọn Đường (0%, 30%, 50%, 70%, 100%)
+  // 4. Tùy chọn Đường (0%, 30%, 50%, 70%, 100%, đừng bỏ đường, không lấy đường)
   const sugarMatch = remaining.match(
-    /\b(\d+\s*%?\s*(?:duong|ngot)|khong\s*duong|ko\s*duong|khong\s*ngot|rat\s*it\s*(?:duong|ngot)|it\s*duong|it\s*ngot|nua\s*duong|vua\s*duong|hoi\s*ngot|nhieu\s*duong|ngot\s*nhieu|(?:duong\s*)?binh\s*thuong(?:\s*duong)?)\b/i
+    /\b(\d+\s*%?\s*(?:duong|ngot)|(?:khong|ko|dung)\s*(?:lay|bo|cho|can)?\s*(?:duong|ngot)|rat\s*it\s*(?:duong|ngot)|it\s*duong|it\s*ngot|nua\s*duong|vua\s*duong|hoi\s*ngot|nhieu\s*duong|ngot\s*nhieu|(?:duong\s*)?binh\s*thuong(?:\s*duong)?)\b/i
   );
   if (sugarMatch) {
+    hasExplicitSugar = true;
     const rawSugar = sugarMatch[0].trim();
-    notes.push(rawSugar);
     const numMatch = rawSugar.match(/^(\d+)/);
     if (numMatch) {
+      notes.push(rawSugar);
       sugar = `${numMatch[1]}%`;
-    } else if (/khong\s*duong|ko\s*duong|khong\s*ngot/i.test(rawSugar)) {
+    } else if (/(?:khong|ko|dung)\s*(?:lay|bo|cho|can)?\s*(?:duong|ngot)/i.test(rawSugar)) {
+      notes.push(/(?:dung|lay|bo|cho|can)/i.test(rawSugar) ? 'Không đường' : rawSugar);
       sugar = '0%';
     } else if (/rat\s*it/i.test(rawSugar)) {
+      notes.push(rawSugar);
       sugar = '30%';
     } else if (/nua\s*duong|vua\s*duong/i.test(rawSugar)) {
+      notes.push(rawSugar);
       sugar = '50%';
     } else if (/it\s*duong|it\s*ngot/i.test(rawSugar)) {
+      notes.push(rawSugar);
       sugar = '50%';
     } else if (/hoi\s*ngot/i.test(rawSugar)) {
+      notes.push(rawSugar);
       sugar = '70%';
     } else if (/nhieu\s*duong|ngot\s*nhieu|binh\s*thuong/i.test(rawSugar)) {
+      notes.push(rawSugar);
       sugar = '100%';
     } else {
+      notes.push(rawSugar);
       sugar = rawSugar;
     }
     remaining = remaining.replace(sugarMatch[0], ' ');
@@ -226,7 +290,25 @@ export function extractNoteAndOptions(text: string): {
     sugar,
     ice,
     toppings: attachLegacyNormalizedSome(toppingsList),
+    hasExplicitSize,
+    hasExplicitSugar,
+    hasExplicitIce,
   };
+}
+
+/**
+ * Trích xuất các tùy chọn phổ biến (size, đường, đá, nhiều topping, nhiệt độ)
+ */
+export function extractNoteAndOptions(text: string): {
+  cleanText: string;
+  note: string;
+  size: string;
+  sugar: string;
+  ice: string;
+  toppings: string[];
+} {
+  const { cleanText, note, size, sugar, ice, toppings } = extractNoteAndOptionsDetailed(text);
+  return { cleanText, note, size, sugar, ice, toppings };
 }
 
 const GENERIC_CATEGORY_QUERIES = new Set([
@@ -437,6 +519,9 @@ function isPureKnowledgeOrFaqQuery(normMsg: string): boolean {
   if (/^\d+\s+/.test(normMsg)) {
     return false;
   }
+  if (/^(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(?:ly|coc|phan|chai|suat|dia|tach|tra|ca\s*phe|cafe|bac\s*xiu|ep|nuoc|sinh\s*to|matcha|hong\s*tra)\b/i.test(normMsg)) {
+    return false;
+  }
 
   const qaPatterns = [
     /\b(?:cach|huong\s*dan|lam\s*sao|nhu\s*the\s*nao|o\s*dau|la\s*gi|tai\s*sao|khi\s*nao|bao\s*nhieu\s*calo)\b/i,
@@ -545,19 +630,46 @@ export function matchRuleBased(
   }
 
   // 4. Phân tích thêm/bớt món theo mẫu rõ ràng (Rule-based item matching)
-  const isRemove = /(bớt|xóa|hủy|giảm)\s+/i.test(trimmed);
-  const initialAction: 'add' | 'remove' = isRemove ? 'remove' : 'add';
+  const maxItemQty =
+    typeof contextOptions?.maxItemQuantity === 'number' &&
+    Number.isFinite(contextOptions.maxItemQuantity) &&
+    contextOptions.maxItemQuantity > 0
+      ? Math.floor(contextOptions.maxItemQuantity)
+      : 10;
 
   let workingText = normalizeForRuleEngine(trimmed);
 
-  // Xóa phần bàn ra khỏi chuỗi để phân tích món
+  // Bảo vệ câu hỗn hợp thêm + bớt hoặc câu đổi món (vd: "thêm 2 trà vải bớt 1 cà phê sữa đá", "đổi trà đào thành trà vải")
+  // Không để rule engine gán nhầm toàn bộ câu thành remove hoặc add -> chuyển LLM xử lý có cấu trúc
+  const textWithoutToppingClauses = workingText
+    .replace(NEGATED_TOPPING_REGEX, ' ')
+    .replace(MULTI_TOPPING_CLAUSE_REGEX, ' ');
+  const hasRemoveVerb = /\b(?:bot|xoa|huy|giam)\s+/i.test(textWithoutToppingClauses);
+  const hasAddVerb =
+    /\b(?:them|lay|dat|goi|order|len\s+don)\s+|\bcho\s+(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+/i.test(
+      textWithoutToppingClauses
+    );
+  const isSwapIntent = /\b(?:doi|thay)\b.+\b(?:thanh|sang|bang)\b/i.test(normMsg);
+  if ((hasRemoveVerb && hasAddVerb) || isSwapIntent) {
+    return { matched: false };
+  }
+
+  const isRemove = hasRemoveVerb || /(bớt|xóa|hủy|giảm)\s+/i.test(trimmed);
+  const initialAction: 'add' | 'remove' = isRemove ? 'remove' : 'add';
+
+  // Xóa phần bàn ra khỏi chuỗi để phân tích món (escape regex metacharacters cho tên bàn tùy biến như "Bàn VIP (1)", "Sân+Vườn")
   if (tableRes && tableRes.matchedText) {
     const normMatched = normalizeSearchText(tableRes.matchedText);
-    const tablePattern = new RegExp(
-      `(?:cho|vao|va|o|sang|mo)?\\s*(?:${tableRes.matchedText}|${normMatched})`,
-      'gi'
+    const escapedCandidates = Array.from(
+      new Set([escapeRegExp(tableRes.matchedText), escapeRegExp(normMatched)].filter(Boolean))
     );
-    workingText = workingText.replace(tablePattern, ' ');
+    if (escapedCandidates.length > 0) {
+      const tablePattern = new RegExp(
+        `(?:cho|vao|va|o|sang|mo)?\\s*(?:${escapedCandidates.join('|')})`,
+        'gi'
+      );
+      workingText = workingText.replace(tablePattern, ' ');
+    }
   }
 
   // Tách từ khóa hành động và các cụm đại từ xưng hô tự nhiên
@@ -570,26 +682,57 @@ export function matchRuleBased(
     .replace(/\b(?:cho|gium|ho)\s+(?:toi|tao|minh|em|anh|chi|khach)\b/gi, ' ')
     .trim();
 
-  // Bảo vệ các cụm nhiều topping (ví dụ: "thêm trân châu đen và kem cheese", "kèm pudding trứng, thạch củ năng")
+  // Trích xuất tùy chọn dùng chung ở cuối câu cho đơn nhiều món
+  // Ví dụ: "1 trà đào 1 trà vải đều size L 30% đường ít đá", "1 trà đào và 1 trà vải cả hai đều ít đá"
+  let sharedOptions: ExtractedOptionsDetailed | null = null;
+  const sharedModMatch = workingText.match(
+    /\b(?:ca\s*(?:2|hai|ba|bon|\d+)\s*(?:ly|coc|mon)?\s*(?:deu)?|tat\s*ca\s*(?:deu)?|deu(?:\s+(?:la|lay|chon|uong))?|cung(?:\s+(?:la|lay|uong))?)\s+(.+)$/i
+  );
+  if (sharedModMatch && sharedModMatch.index !== undefined && sharedModMatch.index > 0) {
+    const candidateClause = sharedModMatch[1].trim();
+    const extractedShared = extractNoteAndOptionsDetailed(candidateClause);
+    const leftoverWithoutFillers = extractedShared.cleanText
+      .replace(/\b(?:het|nha|nhe|giup|gium|em|oi|a|di|luon)\b/gi, '')
+      .trim();
+    const hasAnySharedModifier =
+      extractedShared.hasExplicitSize ||
+      extractedShared.hasExplicitSugar ||
+      extractedShared.hasExplicitIce ||
+      extractedShared.toppings.length > 0 ||
+      Boolean(extractedShared.note);
+    if (!leftoverWithoutFillers && hasAnySharedModifier) {
+      sharedOptions = extractedShared;
+      workingText = workingText.slice(0, sharedModMatch.index).trim();
+    }
+  }
+
+  // Bảo vệ các cụm nhiều topping & phủ định topping (ví dụ: "thêm trân châu đen và kem cheese", "không lấy trân châu và thạch dừa")
   // để không bị tách nhầm thành các món riêng biệt khi split câu lệnh
   const savedToppingClauses: string[] = [];
-  const maskedWorkingText = workingText.replace(MULTI_TOPPING_CLAUSE_REGEX, (fullMatch, _g1, offset) => {
-    const before = workingText.slice(0, Number(offset)).trim();
-    if (
-      /tra\s*sua$/i.test(before) &&
-      /^topping\s+thach\s+cu\s+nang$/i.test(fullMatch.trim())
-    ) {
-      return fullMatch;
-    }
-    const idx = savedToppingClauses.length;
-    savedToppingClauses.push(fullMatch);
-    return ` __toppingclause${idx}__ `;
-  });
+  const maskedWorkingText = workingText
+    .replace(NEGATED_TOPPING_REGEX, (fullMatch) => {
+      const idx = savedToppingClauses.length;
+      savedToppingClauses.push(fullMatch);
+      return ` __toppingclause${idx}__ `;
+    })
+    .replace(MULTI_TOPPING_CLAUSE_REGEX, (fullMatch, _g1, offset, sourceStr) => {
+      const before = String(sourceStr).slice(0, Number(offset)).trim();
+      if (
+        /tra\s*sua$/i.test(before) &&
+        /^topping\s+thach\s+cu\s+nang$/i.test(fullMatch.trim())
+      ) {
+        return fullMatch;
+      }
+      const idx = savedToppingClauses.length;
+      savedToppingClauses.push(fullMatch);
+      return ` __toppingclause${idx}__ `;
+    });
 
-  // Tách các món: hỗ trợ dấu phẩy, "va", "voi", "kem" (không phải kem cheese/kem phô mai), "+", hoặc khoảng trắng trước số lượng tiếp theo
+  // Tách các món: hỗ trợ dấu phẩy, "va", "voi", "kem" (không phải kem cheese/kem phô mai), "+",
+  // hoặc khoảng trắng trước số lượng tiếp theo (tránh tách nhầm số lượng đứng cuối như "trà sữa ô long 2 ly", "trà đào 3 cốc")
   const parts = maskedWorkingText
     .split(
-      /,|\bva\b|\bvoi\b|\bkem(?!\s*(?:cheese|pho\s*mai|trung|foam|macchiato|sua|tuoi))\b|\+|\s+(?=\d+\s*(?!%|\s*(?:duong|da|ngot)\b)[a-z]+)/i
+      /,|\bva\b|\bvoi\b|\bkem(?!\s*(?:cheese|pho\s*mai|trung|foam|macchiato|sua|tuoi))\b|\+|\s+(?=\d+\s*(?!%|\s*(?:duong|da|ngot)\b)(?!(?:ly|coc|phan|chai|suat|dia|tach)(?:\s*$|\s*(?:,|size|it|khong|ko|nhieu|nua|vua|binh|da|duong|ngot|nong|am|them|topping|kem|dung|bo|lay|deu)\b))[a-z]+)|\s+(?=(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(?:(?:ly|coc|phan|chai|suat|dia|tach)\s+(?!(?:size|it|khong|ko|nhieu|nua|vua|binh|da|duong|ngot|nong|am|them|topping|kem|dung|bo|lay|deu)\b)[a-z]+|(?:tra|ca\s*phe|cafe|bac\s*xiu|hong\s*tra|matcha|macha|ep|nuoc|sinh\s*to|sua\s*chua)\b))/i
     )
     .filter((p): p is string => typeof p === 'string')
     .map((p) =>
@@ -626,31 +769,94 @@ export function matchRuleBased(
       )
       .trim();
 
-    const qtyMatch = cleanPart.match(/^(\d+)\s*(ly|coc|phan|chai|suat|dia|tach)?\s*(.*)$/i);
     let quantity = 1;
     let queryPart = cleanPart;
+    let hasExplicitQty = false;
 
-    if (qtyMatch) {
-      quantity = parseInt(qtyMatch[1], 10);
-      queryPart = qtyMatch[3] || '';
+    const leadingNumMatch = cleanPart.match(/^(\d+)\s*(ly|coc|phan|chai|suat|dia|tach)?\s*(.*)$/i);
+    if (leadingNumMatch) {
+      quantity = parseInt(leadingNumMatch[1], 10);
+      queryPart = leadingNumMatch[3] || '';
+      hasExplicitQty = true;
+    } else {
+      const leadingWordMatch = cleanPart.match(
+        /^(mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(?:(ly|coc|phan|chai|suat|dia|tach)\s+)?(.+)$/i
+      );
+      if (leadingWordMatch) {
+        const wordVal = VIET_ITEM_NUMBER_WORDS[leadingWordMatch[1].toLowerCase()];
+        if (wordVal) {
+          quantity = wordVal;
+          queryPart = leadingWordMatch[3] || '';
+          hasExplicitQty = true;
+        }
+      }
     }
 
-    if (quantity > 10) {
+    // Hỗ trợ số lượng đứng sau tên món (ví dụ: "trà sữa ô long 2 ly", "trà đào 3 cốc", "bạc xỉu hai ly")
+    if (!hasExplicitQty) {
+      const trailingNumMatch = queryPart.match(/\b(\d+)\s*(ly|coc|phan|chai|suat|dia|tach)\b/i);
+      if (trailingNumMatch) {
+        quantity = parseInt(trailingNumMatch[1], 10);
+        queryPart = queryPart.replace(trailingNumMatch[0], ' ').replace(/\s+/g, ' ').trim();
+        hasExplicitQty = true;
+      } else {
+        const trailingWordMatch = queryPart.match(
+          /\b(mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(ly|coc|phan|chai|suat|dia|tach)\b/i
+        );
+        if (trailingWordMatch) {
+          const wordVal = VIET_ITEM_NUMBER_WORDS[trailingWordMatch[1].toLowerCase()];
+          if (wordVal) {
+            quantity = wordVal;
+            queryPart = queryPart.replace(trailingWordMatch[0], ' ').replace(/\s+/g, ' ').trim();
+            hasExplicitQty = true;
+          }
+        }
+      }
+    }
+
+    if (quantity > maxItemQty) {
       return {
         matched: true,
         output: {
           action: 'none',
           targetTable: tableRes?.table || null,
           items: [],
-          message: `Yêu cầu gọi ${quantity} ly vượt quá giới hạn an toàn (tối đa 10 ly/lần). Vui lòng nhờ quản lý xác nhận số lượng lớn.`,
+          message: `Yêu cầu gọi ${quantity} ly vượt quá giới hạn an toàn (tối đa ${maxItemQty} ly/lần). Vui lòng nhờ quản lý xác nhận số lượng lớn.`,
           isBlocked: false,
           blockedReason: null,
         },
       };
     }
 
-    const { cleanText, note, size, sugar, ice, toppings } = extractNoteAndOptions(queryPart);
+    const extracted = extractNoteAndOptionsDetailed(queryPart);
+    const { cleanText } = extracted;
+    let { note, size, sugar, ice, toppings } = extracted;
     if (!cleanText) continue;
+
+    if (sharedOptions) {
+      if (!extracted.hasExplicitSize && sharedOptions.hasExplicitSize) {
+        size = sharedOptions.size;
+      }
+      if (!extracted.hasExplicitSugar && sharedOptions.hasExplicitSugar) {
+        sugar = sharedOptions.sugar;
+      }
+      if (!extracted.hasExplicitIce && sharedOptions.hasExplicitIce) {
+        ice = sharedOptions.ice;
+      }
+      if (sharedOptions.toppings.length > 0) {
+        const mergedToppings = [...toppings];
+        for (const t of sharedOptions.toppings) {
+          if (!mergedToppings.includes(t)) mergedToppings.push(t);
+        }
+        toppings = attachLegacyNormalizedSome(mergedToppings);
+      }
+      if (sharedOptions.note) {
+        const noteParts = [note, sharedOptions.note]
+          .flatMap((s) => s.split(',').map((p) => p.trim()))
+          .filter(Boolean);
+        note = Array.from(new Set(noteParts)).join(', ');
+      }
+    }
 
     // Kiểm tra trường hợp câu lệnh gọi tên danh mục chung mơ hồ (vd: "cho 2 trà sữa", "lấy 1 cà phê", "thêm 1 trà", "1 nước ép")
     const genericCandidates = findGenericCategoryCandidates(cleanText, catalog);

@@ -43,6 +43,64 @@ export interface RetrievedChunk {
   matchedTerms: string[];
 }
 
+export interface LiveRagCatalogItem {
+  id?: string;
+  IDSP?: string;
+  name?: string;
+  'Tên sản phẩm'?: string;
+  price?: number | string;
+  'Đơn giá'?: number | string;
+  category?: string;
+  'Loại sản phẩm'?: string;
+  unit?: string;
+  'Đơn vị tính'?: string;
+  status?: string;
+  'Trạng thái'?: string;
+  description?: string;
+  'Mô tả'?: string;
+}
+
+export interface LiveRagSnapshot {
+  catalog?: LiveRagCatalogItem[] | null;
+  bomRows?: Array<Record<string, any>> | null;
+  ingredients?: Array<Record<string, any>> | null;
+  updatedAt: number;
+}
+
+const LIVE_RAG_TTL_MS = 60 * 1000;
+let liveRagCache: LiveRagSnapshot | null = null;
+
+/**
+ * Lưu snapshot dữ liệu Live từ Supabase vào bộ nhớ đệm trong 60 giây
+ * để RAG phản ánh ngay thay đổi giá bán / BOM mà không phụ thuộc JSON tĩnh.
+ */
+export function setLiveRagSnapshot(snapshot: {
+  catalog?: LiveRagCatalogItem[] | null;
+  bomRows?: Array<Record<string, any>> | null;
+  ingredients?: Array<Record<string, any>> | null;
+}): void {
+  liveRagCache = {
+    catalog: snapshot.catalog !== undefined ? snapshot.catalog : liveRagCache?.catalog ?? null,
+    bomRows: snapshot.bomRows !== undefined ? snapshot.bomRows : liveRagCache?.bomRows ?? null,
+    ingredients:
+      snapshot.ingredients !== undefined ? snapshot.ingredients : liveRagCache?.ingredients ?? null,
+    updatedAt: Date.now(),
+  };
+}
+
+export function getLiveRagSnapshot(): LiveRagSnapshot | null {
+  if (!liveRagCache) return null;
+  if (Date.now() - liveRagCache.updatedAt > LIVE_RAG_TTL_MS) {
+    liveRagCache = null;
+    return null;
+  }
+  return liveRagCache;
+}
+
+export function clearLiveRagSnapshot(): void {
+  liveRagCache = null;
+}
+
 export interface RagRetrievalOptions {
   topK?: number;
   minScore?: number;
@@ -50,6 +108,9 @@ export interface RagRetrievalOptions {
   customChunks?: ProjectKnowledgeChunk[] | null;
   customFaqs?: StoreFAQItem[] | null;
   customRecipes?: StoreRecipeNote[] | null;
+  liveCatalog?: LiveRagCatalogItem[] | null;
+  liveBomRows?: Array<Record<string, any>> | null;
+  liveIngredients?: Array<Record<string, any>> | null;
 }
 
 const STOP_WORDS = new Set([
@@ -227,24 +288,36 @@ export function getMergedProjectChunks(
 
 /**
  * Tạo các Chunks công khai cho khách hàng từ danh mục Menu & Topping (chỉ gồm Tên, Loại, Giá bán, Mô tả - KHÔNG lộ Giá vốn/BOM).
+ * Ưu tiên dữ liệu Live từ Supabase (truyền qua options hoặc 60s TTL cache) trước khi fallback về DMHH.json tĩnh.
  */
-function buildPublicCustomerMenuChunks(): Array<RetrievedChunk & { keywords: string[] }> {
-  const activeItems = (dmhhData as Array<Record<string, any>>).filter((p) => {
-    const status = String(p['Trạng thái'] || '').toLowerCase();
-    return p['Tên sản phẩm'] && !status.includes('ngừng');
+function buildPublicCustomerMenuChunks(
+  liveCatalog?: LiveRagCatalogItem[] | null
+): Array<RetrievedChunk & { keywords: string[] }> {
+  const cached = getLiveRagSnapshot();
+  const sourceProducts: Array<LiveRagCatalogItem> =
+    Array.isArray(liveCatalog) && liveCatalog.length > 0
+      ? liveCatalog
+      : Array.isArray(cached?.catalog) && cached.catalog.length > 0
+      ? cached.catalog
+      : (dmhhData as Array<LiveRagCatalogItem>);
+
+  const activeItems = sourceProducts.filter((p) => {
+    const name = String(p.name || p['Tên sản phẩm'] || '').trim();
+    const status = String(p.status || p['Trạng thái'] || '').toLowerCase();
+    return Boolean(name) && !status.includes('ngừng');
   });
 
   const byCategory = new Map<string, Array<{ name: string; price: number; unit: string; desc: string }>>();
   for (const p of activeItems) {
-    const category = String(p['Loại sản phẩm'] || 'Đồ uống').trim();
+    const category = String(p.category || p['Loại sản phẩm'] || 'Đồ uống').trim();
     if (!byCategory.has(category)) {
       byCategory.set(category, []);
     }
     byCategory.get(category)!.push({
-      name: String(p['Tên sản phẩm']).trim(),
-      price: Number(p['Đơn giá']) || 0,
-      unit: String(p['Đơn vị tính'] || 'Ly').trim(),
-      desc: String(p['Mô tả'] || '').trim(),
+      name: String(p.name || p['Tên sản phẩm'] || '').trim(),
+      price: Number(p.price ?? p['Đơn giá']) || 0,
+      unit: String(p.unit || p['Đơn vị tính'] || 'Ly').trim(),
+      desc: String(p.description || p['Mô tả'] || '').trim(),
     });
   }
 
@@ -292,18 +365,48 @@ function buildPublicCustomerMenuChunks(): Array<RetrievedChunk & { keywords: str
 }
 
 /**
- * Tạo các Chunks định mức nguyên liệu thực tế từ bảng CAUHINH + DMHH + NGUYENLIEU
+ * Tạo các Chunks định mức nguyên liệu thực tế từ bảng CAUHINH + DMHH + NGUYENLIEU.
+ * Ưu tiên dữ liệu Live từ Supabase (truyền qua options hoặc 60s TTL cache) trước khi fallback về JSON tĩnh.
  */
-function buildBomKnowledgeChunks(): RetrievedChunk[] {
+function buildBomKnowledgeChunks(
+  liveCatalog?: LiveRagCatalogItem[] | null,
+  liveBomRows?: Array<Record<string, any>> | null,
+  liveIngredients?: Array<Record<string, any>> | null
+): RetrievedChunk[] {
+  const cached = getLiveRagSnapshot();
+
+  const sourceProducts: Array<LiveRagCatalogItem> =
+    Array.isArray(liveCatalog) && liveCatalog.length > 0
+      ? liveCatalog
+      : Array.isArray(cached?.catalog) && cached.catalog.length > 0
+      ? cached.catalog
+      : (dmhhData as Array<LiveRagCatalogItem>);
+
+  const sourceBomRows: Array<Record<string, any>> =
+    Array.isArray(liveBomRows) && liveBomRows.length > 0
+      ? liveBomRows
+      : Array.isArray(cached?.bomRows) && cached.bomRows.length > 0
+      ? cached.bomRows
+      : (cauhinhData as Array<Record<string, any>>);
+
+  const sourceIngredients: Array<Record<string, any>> =
+    Array.isArray(liveIngredients) && liveIngredients.length > 0
+      ? liveIngredients
+      : Array.isArray(cached?.ingredients) && cached.ingredients.length > 0
+      ? cached.ingredients
+      : (nguyenlieuData as Array<Record<string, any>>);
+
   const productMap = new Map<string, string>();
-  for (const p of dmhhData as Array<Record<string, any>>) {
-    if (p.IDSP && p['Tên sản phẩm']) {
-      productMap.set(String(p.IDSP), String(p['Tên sản phẩm']));
+  for (const p of sourceProducts) {
+    const id = String(p.id || p.IDSP || '').trim();
+    const name = String(p.name || p['Tên sản phẩm'] || '').trim();
+    if (id && name) {
+      productMap.set(id, name);
     }
   }
 
   const ingredientMap = new Map<string, { name: string; unit: string }>();
-  for (const nvl of nguyenlieuData as Array<Record<string, any>>) {
+  for (const nvl of sourceIngredients) {
     if (nvl.IDNguyenLieu) {
       ingredientMap.set(String(nvl.IDNguyenLieu), {
         name: String(nvl['Tên nguyên liệu'] || nvl.IDNguyenLieu),
@@ -313,7 +416,7 @@ function buildBomKnowledgeChunks(): RetrievedChunk[] {
   }
 
   const byProduct = new Map<string, { productName: string; lines: string[] }>();
-  for (const cfg of cauhinhData as Array<Record<string, any>>) {
+  for (const cfg of sourceBomRows) {
     if (cfg['Trạng thái'] && cfg['Trạng thái'] !== 'Hoạt động') continue;
     const spId = String(cfg.IDSP || '');
     const nvlId = String(cfg.IDNguyenLieu || '');
@@ -480,7 +583,7 @@ export function retrieveProjectKnowledge(
 
   // Nguồn 1b: Menu công khai, Giá bán & Topping dành cho Khách hàng QR
   if (roleScope === 'customer') {
-    const publicMenuChunks = buildPublicCustomerMenuChunks();
+    const publicMenuChunks = buildPublicCustomerMenuChunks(options?.liveCatalog);
     for (const mc of publicMenuChunks) {
       const { score, matchedTerms } = scoreCandidate(
         query,
@@ -618,7 +721,11 @@ export function retrieveProjectKnowledge(
 
   // Nguồn 4: Định mức tiêu hao nguyên liệu BOM (Chỉ dành cho Staff/Admin khi hỏi định mức kho)
   if (roleScope !== 'customer' && /(dinh muc|nguyen lieu|tru kho|bom|cauhinh|cong thuc kho)/i.test(queryNorm)) {
-    const bomChunks = buildBomKnowledgeChunks();
+    const bomChunks = buildBomKnowledgeChunks(
+      options?.liveCatalog,
+      options?.liveBomRows,
+      options?.liveIngredients
+    );
     for (const bom of bomChunks) {
       const { score, matchedTerms } = scoreCandidate(
         query,
@@ -708,3 +815,8 @@ export function buildSelectiveRagPrompt(
     bestCitation: bestDocChunk?.citation,
   };
 }
+
+/**
+ * Alias tương thích ngược cho các caller gọi retrieveRelevantChunks
+ */
+export const retrieveRelevantChunks = retrieveProjectKnowledge;

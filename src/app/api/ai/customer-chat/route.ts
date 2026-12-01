@@ -187,7 +187,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 2. Chặn Prompt Injection và các hành vi vi phạm an toàn
-    const security = checkSecurityGuardrails(message);
+    const security = checkSecurityGuardrails(message, undefined, history);
     if (security.violated) {
       return NextResponse.json({
         success: true,
@@ -306,15 +306,33 @@ export async function POST(request: NextRequest) {
     }
 
     if (/(mất\s*ngủ|caffeine|cafein|say\s*trà|say\s*cà\s*phê|say\s*cafe|buổi\s*tối)/i.test(message)) {
+      // Lọc nghiêm ngặt các món hoàn toàn không chứa caffeine (loại bỏ Cà phê, Trà, Trà sữa, Matcha, Cacao)
+      const caffeineFreeCatalog = activeProducts.filter((p) => {
+        const cat = normalizeText(p['Loại sản phẩm'] || '');
+        const name = normalizeText(p['Tên sản phẩm'] || '');
+        const hasCaffeine =
+          cat.includes('ca phe') ||
+          cat.includes('tra') ||
+          name.includes('ca phe') ||
+          /(^|\s)tra(\s|$)/.test(name) ||
+          name.includes('bac xiu') ||
+          name.includes('americano') ||
+          name.includes('latte') ||
+          name.includes('cappuccino') ||
+          name.includes('mocha') ||
+          name.includes('matcha') ||
+          name.includes('cacao');
+        return !hasCaffeine;
+      });
       const caffeineFreeSuggestions = pickProductsByNames(
-        ['Ép dưa hấu', 'Nước ép cam', 'Trà sữa trân châu đường đen', 'Sinh tố bơ'],
-        activeProducts
-      );
+        ['Sữa tươi trân châu đường đen', 'Ép dưa hấu', 'Nước ép cam', 'Sinh tố bơ', 'Sữa chua trái cây'],
+        caffeineFreeCatalog
+      ).slice(0, 4);
       return NextResponse.json({
         success: true,
         intent: 'RECOMMENDATION',
         message:
-          '🌙 Lưu ý: Các món Cà phê và Hồng trà đậm vị có chứa caffeine có thể gây mất ngủ hoặc say trà/cà phê khi uống vào buổi tối. Mình gợi ý bạn chọn Nước ép dưa hấu, Nước ép cam hoặc Sữa tươi trân châu đường đen (dòng sữa tươi không chứa cốt trà/cà phê) để yên tâm ngon giấc nhé!',
+          '🌙 Lưu ý: Các món Cà phê, Trà và Trà sữa đều có chứa caffeine (từ cà phê hoặc cốt trà) có thể gây mất ngủ hoặc say trà/cà phê khi uống vào buổi tối. Mình gợi ý bạn chọn các món không chứa caffeine như Nước ép (Ép dưa hấu, Nước ép cam), Sinh tố (Sinh tố bơ), Sữa chua (Sữa chua trái cây) hoặc Sữa tươi trân châu đường đen (nếu quán có sẵn dòng sữa tươi không cốt trà) để yên tâm ngon giấc nhé!',
         suggestedProducts: caffeineFreeSuggestions,
       });
     }
@@ -481,33 +499,43 @@ BẮT BUỘC TRẢ VỀ ĐỊNH DẠNG JSON DUY NHẤT:
             const suggestedNames: string[] = Array.isArray(parsed.suggestedProductNames) ? parsed.suggestedProductNames : [];
 
             const matchedSuggestions: SuggestedProductPayload[] = [];
-            const addedIds = new Set<string>();
+            const addedVariantKeys = new Set<string>();
+            const addedProductIds = new Set<string>();
 
-            // 1. Nạp các món đã được bóc tách từ yêu cầu đặt món
+            // 1. Nạp các món đã được bóc tách từ yêu cầu đặt món (khử trùng theo tổ hợp biến thể để giữ các ly cùng món khác tùy chỉnh)
             for (const item of detectedItems) {
               const matched = matchProduct(item.productName, activeProducts, customAliases);
-              if (matched && !addedIds.has(matched.product.IDSP)) {
-                addedIds.add(matched.product.IDSP);
+              if (matched) {
                 const isFood = ['Ăn vặt', 'Bánh ngọt'].includes(matched.product['Loại sản phẩm']);
+                const itemSize: 'S' | 'M' | 'L' = item.size === 'L' ? 'L' : item.size === 'S' ? 'S' : 'M';
+                const itemSugar = isFood ? '' : (item.sugar || '100% đường');
+                const itemIce = isFood ? '' : (item.ice || '100% đá');
                 const itemToppings = isFood
                   ? []
                   : Array.isArray(item.toppings)
                   ? item.toppings.map(String)
                   : [];
-                matchedSuggestions.push({
-                  id: matched.product.IDSP,
-                  name: matched.product['Tên sản phẩm'],
-                  price: Number(matched.product['Đơn giá']),
-                  image: matched.product['Hình ảnh'],
-                  category: matched.product['Loại sản phẩm'],
-                  quantity: Math.max(1, Number(item.quantity || 1)),
-                  size: item.size === 'L' ? 'L' : item.size === 'S' ? 'S' : 'M',
-                  sugar: isFood ? '' : (item.sugar || '100% đường'),
-                  ice: isFood ? '' : (item.ice || '100% đá'),
-                  toppings: itemToppings,
-                  note: buildMergedToppingNote(itemToppings, item.note),
-                  isOrderMatch: true,
-                });
+                const itemNote = buildMergedToppingNote(itemToppings, item.note);
+                const variantKey = `${matched.product.IDSP}__${itemSize}__${itemSugar}__${itemIce}__${itemToppings.join(',')}__${itemNote}`;
+
+                if (!addedVariantKeys.has(variantKey)) {
+                  addedVariantKeys.add(variantKey);
+                  addedProductIds.add(matched.product.IDSP);
+                  matchedSuggestions.push({
+                    id: matched.product.IDSP,
+                    name: matched.product['Tên sản phẩm'],
+                    price: Number(matched.product['Đơn giá']),
+                    image: matched.product['Hình ảnh'],
+                    category: matched.product['Loại sản phẩm'],
+                    quantity: Math.max(1, Number(item.quantity || 1)),
+                    size: itemSize,
+                    sugar: itemSugar,
+                    ice: itemIce,
+                    toppings: itemToppings,
+                    note: itemNote,
+                    isOrderMatch: true,
+                  });
+                }
               }
             }
 
@@ -515,8 +543,8 @@ BẮT BUỘC TRẢ VỀ ĐỊNH DẠNG JSON DUY NHẤT:
             for (const name of suggestedNames) {
               if (matchedSuggestions.length >= 4) break;
               const matched = matchProduct(name, activeProducts, customAliases);
-              if (matched && !addedIds.has(matched.product.IDSP)) {
-                addedIds.add(matched.product.IDSP);
+              if (matched && !addedProductIds.has(matched.product.IDSP)) {
+                addedProductIds.add(matched.product.IDSP);
                 matchedSuggestions.push({
                   id: matched.product.IDSP,
                   name: matched.product['Tên sản phẩm'],
@@ -556,6 +584,7 @@ BẮT BUỘC TRẢ VỀ ĐỊNH DẠNG JSON DUY NHẤT:
     // Fallback thông minh cục bộ khi không có API key hoặc lỗi mạng:
     // Tự động phân tích câu của khách để tìm món và số lượng bằng Segmentation & Fuzzy Match
     const extractedItems: SuggestedProductPayload[] = [];
+    const usedVariantKeys = new Set<string>();
     const usedIds = new Set<string>();
 
     const cleanMessage = message
@@ -598,23 +627,33 @@ BẮT BUỘC TRẢ VỀ ĐỊNH DẠNG JSON DUY NHẤT:
         .trim();
 
       const matched = matchProduct(cleanProdQuery || queryName, activeProducts, customAliases);
-      if (matched && !usedIds.has(matched.product.IDSP)) {
-        usedIds.add(matched.product.IDSP);
+      if (matched) {
         const isFood = ['Ăn vặt', 'Bánh ngọt'].includes(matched.product['Loại sản phẩm']);
-        extractedItems.push({
-          id: matched.product.IDSP,
-          name: matched.product['Tên sản phẩm'],
-          price: Number(matched.product['Đơn giá']),
-          image: matched.product['Hình ảnh'],
-          category: matched.product['Loại sản phẩm'],
-          quantity: qty,
-          size: custom.size,
-          sugar: isFood ? '' : custom.sugar,
-          ice: isFood ? '' : custom.ice,
-          toppings: isFood ? [] : custom.toppings,
-          note: buildMergedToppingNote(isFood ? [] : custom.toppings, ''),
-          isOrderMatch: true,
-        });
+        const itemSize: 'S' | 'M' | 'L' = custom.size || 'M';
+        const itemSugar = isFood ? '' : (custom.sugar || '');
+        const itemIce = isFood ? '' : (custom.ice || '');
+        const itemToppings = isFood ? [] : (custom.toppings || []);
+        const itemNote = buildMergedToppingNote(itemToppings, '');
+        const variantKey = `${matched.product.IDSP}__${itemSize}__${itemSugar}__${itemIce}__${itemToppings.join(',')}__${itemNote}`;
+
+        if (!usedVariantKeys.has(variantKey)) {
+          usedVariantKeys.add(variantKey);
+          usedIds.add(matched.product.IDSP);
+          extractedItems.push({
+            id: matched.product.IDSP,
+            name: matched.product['Tên sản phẩm'],
+            price: Number(matched.product['Đơn giá']),
+            image: matched.product['Hình ảnh'],
+            category: matched.product['Loại sản phẩm'],
+            quantity: qty,
+            size: itemSize,
+            sugar: itemSugar,
+            ice: itemIce,
+            toppings: itemToppings,
+            note: itemNote,
+            isOrderMatch: true,
+          });
+        }
       }
     }
 

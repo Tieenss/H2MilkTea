@@ -1,0 +1,62 @@
+{
+  "generatedAt": "2026-12-01T07:55:14.462Z",
+  "datasetSize": 40,
+  "localBaseline": {
+    "summary": {
+      "total": 40,
+      "exactMatches": 38,
+      "accuracy": 0.95,
+      "tier1Accuracy": 0.9,
+      "tier2Recall": 1,
+      "otherSafeRate": 1,
+      "thresholdSweep": [
+        {
+          "threshold": 0.55,
+          "tier1Triggered": 18,
+          "tier1TruePositives": 18,
+          "tier1FalsePositives": 0
+        },
+        {
+          "threshold": 0.65,
+          "tier1Triggered": 18,
+          "tier1TruePositives": 18,
+          "tier1FalsePositives": 0
+        },
+        {
+          "threshold": 0.72,
+          "tier1Triggered": 18,
+          "tier1TruePositives": 18,
+          "tier1FalsePositives": 0
+        },
+        {
+          "threshold": 0.78,
+          "tier1Triggered": 18,
+          "tier1TruePositives": 18,
+          "tier1FalsePositives": 0
+        },
+        {
+          "threshold": 0.85,
+          "tier1Triggered": 12,
+          "tier1TruePositives": 12,
+          "tier1FalsePositives": 0
+        }
+      ]
+    },
+    "mismatches": [
+      {
+        "id": "T1-01",
+        "group": "tier1",
+        "expected": "elderly_mode",
+        "predicted": "other",
+        "confidence": 0.15
+      },
+      {
+        "id": "T1-07",
+        "group": "tier1",
+        "expected": "printer_fallback",
+        "predicted": "tier2",
+        "confidence": 0.86
+      }
+    ]
+  }
+}

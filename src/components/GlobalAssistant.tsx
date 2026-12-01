@@ -35,6 +35,14 @@ import toast from 'react-hot-toast';
 import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearanceSettings';
 import authUtils from '@/utils/authUtils';
 import { detectTableArea, DEFAULT_AREAS } from '@/app/(dashboard)/tables/utils/constants';
+import { installRuntimeErrorListeners } from '@/lib/ai/runtimeErrorBuffer';
+import {
+  shouldInvokeSupportClassifier,
+  collectClientDiagnostics,
+  classifySupportWithResilience,
+  evaluateSupportDecision,
+} from '@/lib/ai/supportDiagnostics';
+import { SupportActionCard, type SupportCardPayload } from '@/components/SupportActionCard';
 
 async function fetchLiveTableData(
   tableName: 'DSBAN' | 'HOADON' | 'NGUYENLIEU' | 'NHAPXUATKHO'
@@ -88,14 +96,82 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   source?: 'rule' | 'llm' | 'fallback';
-  action?: 'add' | 'remove' | 'select_table' | 'qa' | 'none';
+  action?: 'add' | 'remove' | 'select_table' | 'clear_cart' | 'qa' | 'none';
   targetTable?: { id: string; name: string } | null;
   items?: AssistantOrderItem[];
   logId?: string;
   disambiguation?: DisambiguationCandidate[];
+  originalRequest?: string;
   cartDiff?: CartDiffEntry[];
   approvalStatus?: 'pending' | 'confirmed' | 'rejected';
   approvalTimestamp?: string;
+  quickNav?: { label: string; route: string };
+  supportCard?: SupportCardPayload;
+}
+
+const VI_WORD_NUM_MAP: Record<string, number> = {
+  một: 1,
+  mot: 1,
+  hai: 2,
+  ba: 3,
+  bốn: 4,
+  bon: 4,
+  tư: 4,
+  tu: 4,
+  năm: 5,
+  nam: 5,
+  sáu: 6,
+  sau: 6,
+  bảy: 7,
+  bay: 7,
+  tám: 8,
+  tam: 8,
+  chín: 9,
+  chin: 9,
+  mười: 10,
+  muoi: 10,
+};
+
+function buildDisambiguationReply(
+  candidateName: string,
+  originalText: string,
+  targetTable?: { id: string; name: string } | null
+): string {
+  const raw = (originalText || '').trim();
+  const verb = /\b(bớt|xóa|hủy|bỏ|giảm|trừ)\b/i.test(raw) ? 'Bớt' : 'Thêm';
+
+  // Tách phần bàn và % đường/đá để tránh nhầm số bàn hoặc % thành số lượng ly
+  const withoutTableAndPct = raw
+    .replace(/\b(?:bàn|ban|phòng|phong)\s*(?:số\s*)?(?:vip\s*)?\(?[a-z0-9]+\)?/gi, ' ')
+    .replace(/\d+\s*%/g, ' ');
+
+  let quantity = 1;
+  const digitMatch = withoutTableAndPct.match(/\b(\d{1,3})\s*(?:ly|cốc|phần|cái|tách|món|chai|lon)?\b/i);
+  if (digitMatch) {
+    const parsed = parseInt(digitMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed > 0) quantity = parsed;
+  } else {
+    const wordMatch = withoutTableAndPct.match(
+      /\b(một|mot|hai|ba|bốn|bon|tư|tu|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi)\b/i
+    );
+    if (wordMatch) {
+      const mapped = VI_WORD_NUM_MAP[wordMatch[1].toLowerCase()];
+      if (mapped) quantity = mapped;
+    }
+  }
+
+  // Bảo toàn bàn mục tiêu từ targetTable hoặc trích xuất từ câu gốc
+  let tableSuffix = '';
+  if (targetTable?.name) {
+    tableSuffix = ` cho ${targetTable.name}`;
+  } else {
+    const tableMatch = raw.match(/\b((?:bàn|phòng)\s*(?:số\s*)?(?:vip\s*)?\(?[a-z0-9]+\)?)/i);
+    if (tableMatch) {
+      tableSuffix = ` cho ${tableMatch[1].trim()}`;
+    }
+  }
+
+  return `${verb} ${quantity} ${candidateName}${tableSuffix}`;
 }
 
 interface ChatSessionRecord {
@@ -223,6 +299,18 @@ const PAGE_CONTEXT_MAP: Record<string, PageContextInfo> = {
       'Đến trang quản lý đơn hàng',
     ],
   },
+  '/tables': {
+    name: 'Quản lý Sơ đồ Bàn',
+    category: 'Phục vụ',
+    description: 'Quản lý danh sách bàn, khu vực phục vụ, sức chứa và tạo bàn hàng loạt',
+    icon: <Utensils className="h-4 w-4 text-teal-500" />,
+    suggestedChips: [
+      'Xem danh sách bàn trống',
+      'Tạo nhanh 5 bàn khu vực Vườn',
+      'Tình trạng bàn hiện tại',
+      'Đến máy bán hàng POS',
+    ],
+  },
 };
 
 export function GlobalAssistant() {
@@ -266,7 +354,13 @@ export function GlobalAssistant() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatWindowRef = useRef<HTMLDivElement>(null);
   const isResizingRef = useRef(false);
+  const requestIdRef = useRef(0);
   const [isResizing, setIsResizing] = useState(false);
+
+  // Lắng nghe lỗi runtime phía trình duyệt (Ring Buffer 10 lỗi, tự ẩn thông tin nhạy cảm)
+  useEffect(() => {
+    installRuntimeErrorListeners();
+  }, []);
 
   // Đồng bộ cỡ chữ và font chữ Chatbot từ Appearance Settings
   useEffect(() => {
@@ -844,16 +938,29 @@ export function GlobalAssistant() {
       return true;
     }
 
-    // Lệnh 5: Xóa sạch giỏ hàng
+    // Lệnh 5: Xóa sạch giỏ hàng (Yêu cầu xác nhận trên /pos, thông báo rõ khi ở trang khác)
     if (/^(xóa\s*(sạch)?\s*giỏ(\s*hàng)?|hủy\s*giỏ|clear\s*cart)/i.test(text)) {
       if (pathname === '/pos') {
-        window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: { action: 'clear_cart' } }));
         setMessages((prev) => [
           ...prev,
           {
             role: 'assistant',
-            content: '🗑️ **Đã dọn sạch giỏ hàng của bàn hiện tại.**',
+            content:
+              '⚠️ **Xác nhận xóa sạch giỏ hàng?**\nThao tác này sẽ xóa toàn bộ món đang chọn của bàn hiện tại trên màn hình POS. Vui lòng nhấn xác nhận bên dưới để tiếp tục.',
             source: 'rule',
+            action: 'clear_cart',
+            approvalStatus: 'pending',
+          },
+        ]);
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content:
+              '⚠️ **Lệnh xóa giỏ hàng chỉ hoạt động trên màn hình Máy Bán Hàng POS (`/pos`).**\nHãy chuyển sang trang POS trước khi thực hiện xóa giỏ hàng.',
+            source: 'rule',
+            quickNav: { label: 'Mở Máy Bán Hàng POS (/pos)', route: '/pos' },
           },
         ]);
       }
@@ -1236,22 +1343,65 @@ export function GlobalAssistant() {
     );
     if (inspectCartMatch) {
       const requestedNum = (inspectCartMatch[1] || inspectCartMatch[2] || '').trim();
+      const isNumericRequest = /^\d+$/.test(requestedNum);
+      const requestedNumericVal = isNumericRequest ? Number(requestedNum) : NaN;
       let targetTblName = `Bàn ${requestedNum}`;
+      let matchedTableId: string | null = null;
       let cartItems: any[] = [];
+
+      // Ưu tiên tra cứu IDBAN chính xác từ danh sách bàn live (DSBAN)
+      try {
+        const { rows: liveTables } = await fetchLiveTableData('DSBAN');
+        if (liveTables.length > 0) {
+          const foundLive = liveTables.find((t: any) => {
+            const idStr = String(t.IDBAN || '').trim();
+            const nameStr = String(t['Tên bàn'] || '').trim();
+            if (idStr.toLowerCase() === requestedNum.toLowerCase()) return true;
+            if (nameStr.toLowerCase() === `bàn ${requestedNum}`.toLowerCase()) return true;
+            if (isNumericRequest) {
+              const nameNumMatch = nameStr.match(/(\d+)/);
+              if (nameNumMatch && Number(nameNumMatch[1]) === requestedNumericVal) return true;
+              const idNumMatch = idStr.match(/(\d+)$/);
+              if (idNumMatch && Number(idNumMatch[1]) === requestedNumericVal) return true;
+            }
+            return false;
+          });
+          if (foundLive) {
+            matchedTableId = String(foundLive.IDBAN || '').trim() || null;
+            targetTblName = String(foundLive['Tên bàn'] || targetTblName);
+          }
+        }
+      } catch {}
 
       try {
         const cartsStr = typeof window !== 'undefined' ? localStorage.getItem('h2_pos_carts_v1') : null;
         if (cartsStr) {
           const parsedCarts = JSON.parse(cartsStr);
-          for (const [tblKey, items] of Object.entries(parsedCarts || {})) {
-            if (
-              tblKey.toLowerCase().includes(requestedNum.toLowerCase()) &&
-              Array.isArray(items) &&
-              items.length > 0
-            ) {
-              cartItems = items;
-              targetTblName = tblKey;
-              break;
+          if (matchedTableId && Array.isArray(parsedCarts?.[matchedTableId]) && parsedCarts[matchedTableId].length > 0) {
+            cartItems = parsedCarts[matchedTableId];
+          } else {
+            for (const [tblKey, items] of Object.entries(parsedCarts || {})) {
+              if (!Array.isArray(items) || items.length === 0) continue;
+              const keyLower = tblKey.trim().toLowerCase();
+              const reqLower = requestedNum.toLowerCase();
+
+              let isExactMatch = false;
+              if (matchedTableId && keyLower === matchedTableId.toLowerCase()) {
+                isExactMatch = true;
+              } else if (isNumericRequest) {
+                const keyNumMatch = tblKey.match(/(\d+)$/);
+                if (keyNumMatch && Number(keyNumMatch[1]) === requestedNumericVal) {
+                  isExactMatch = true;
+                }
+              } else if (keyLower === reqLower || keyLower === `ban${reqLower}` || keyLower === `bàn ${reqLower}`) {
+                isExactMatch = true;
+              }
+
+              if (isExactMatch) {
+                cartItems = items;
+                if (!matchedTableId) targetTblName = tblKey;
+                break;
+              }
             }
           }
         }
@@ -1333,6 +1483,8 @@ export function GlobalAssistant() {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading) return;
 
+    const currentRequestId = ++requestIdRef.current;
+
     const userMsg: ChatMessage = { role: 'user', content: text };
     setMessages((prev) => [...prev, userMsg]);
     setInputValue('');
@@ -1344,6 +1496,63 @@ export function GlobalAssistant() {
     }
 
     setIsLoading(true);
+
+    // Kiểm tra luồng Hỗ trợ kỹ thuật 2 tầng (Guided Remediation Tier-1 & Feedback Tier-2)
+    if (shouldInvokeSupportClassifier(text)) {
+      try {
+        const diagnostics = collectClientDiagnostics(pathname);
+        const classification = await classifySupportWithResilience(text, { diagnostics });
+        if (requestIdRef.current !== currentRequestId) return;
+
+        const decision = evaluateSupportDecision(classification, diagnostics);
+        if (decision.mode !== 'normal') {
+          const recentChatContext = [...messages.slice(-4), userMsg].map((m) => ({
+            role: m.role,
+            content: m.content,
+          }));
+
+          let replyText = 'Mình đã kiểm tra nhanh tình trạng thiết bị và đề xuất hướng xử lý bên dưới:';
+          if (decision.mode === 'tier1_card') {
+            replyText = `Mình nhận thấy bạn đang gặp vấn đề **${decision.meta.shortLabel}**. Bạn chỉ cần bấm nút bên dưới để mình xử lý giúp nhé:`;
+          } else if (decision.mode === 'tier1_unmet') {
+            replyText = 'Mình đã kiểm tra trạng thái thực tế trên máy của bạn:';
+          } else if (decision.mode === 'clarify') {
+            replyText = 'Để xử lý đúng nhất, bạn chọn giúp mình trường hợp gần đúng với tình huống hiện tại nhé:';
+          } else if (decision.mode === 'tier2_confirm') {
+            replyText =
+              'Sự cố này cần quản trị viên kỹ thuật kiểm tra trực tiếp. Bạn xem lại thông tin bên dưới rồi bấm **Xác nhận gửi phiếu** nhé:';
+          }
+
+          const supportCard: SupportCardPayload = {
+            mode: decision.mode,
+            intent:
+              decision.mode === 'tier1_card' || decision.mode === 'tier1_unmet'
+                ? decision.intent
+                : undefined,
+            choices: decision.mode === 'clarify' ? decision.choices : undefined,
+            reason: decision.mode === 'tier1_unmet' ? decision.reason : undefined,
+            originalUserMessage: text,
+            classification,
+            diagnostics,
+            recentChatContext,
+          };
+
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: replyText,
+              source: classification.usedFallback ? 'fallback' : 'llm',
+              supportCard,
+            },
+          ]);
+          setIsLoading(false);
+          return;
+        }
+      } catch {
+        // Nếu bộ phân loại hỗ trợ gặp lỗi bất ngờ, tiếp tục luồng chat thường
+      }
+    }
 
     try {
       // Đọc danh sách bàn, bàn đang mở và giỏ hàng hiện tại từ localStorage
@@ -1430,6 +1639,8 @@ export function GlobalAssistant() {
           items: data.items,
           logId: data.logId,
           disambiguation: data.disambiguation,
+          originalRequest:
+            data.disambiguation && data.disambiguation.length > 0 ? text : undefined,
           cartDiff: data.cartDiff,
           approvalStatus: hasActionableItems ? 'pending' : undefined,
         };
@@ -1526,6 +1737,44 @@ export function GlobalAssistant() {
       )
     );
     toast('Đã hủy bỏ thao tác gọi món của AI.', { icon: 'ℹ️' });
+  };
+
+  // Xác nhận xóa sạch giỏ hàng POS (chỉ khi nhân viên chủ động bấm nút xác nhận)
+  const handleConfirmClearCart = (index: number) => {
+    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    setMessages((prev) =>
+      prev.map((m, idx) =>
+        idx === index
+          ? {
+              ...m,
+              approvalStatus: 'confirmed',
+              approvalTimestamp: timeStr,
+            }
+          : m
+      )
+    );
+    if (pathname === '/pos') {
+      window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: { action: 'clear_cart' } }));
+      toast.success('Đã dọn sạch giỏ hàng của bàn hiện tại.');
+    } else {
+      toast.error('Bạn đã rời khỏi màn hình POS (/pos), không thể xóa giỏ hàng.');
+    }
+  };
+
+  const handleRejectClearCart = (index: number) => {
+    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    setMessages((prev) =>
+      prev.map((m, idx) =>
+        idx === index
+          ? {
+              ...m,
+              approvalStatus: 'rejected',
+              approvalTimestamp: timeStr,
+            }
+          : m
+      )
+    );
+    toast('Đã hủy thao tác xóa giỏ hàng.', { icon: 'ℹ️' });
   };
 
   // 6. NHẬN DIỆN GIỌNG NÓI
@@ -1838,12 +2087,29 @@ export function GlobalAssistant() {
               <button
                 key={idx}
                 type="button"
+                disabled={isLoading}
                 onClick={() => void handleSendMessage(chip)}
-                className="shrink-0 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 transition-all"
+                className="shrink-0 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 transition-all disabled:opacity-50"
               >
                 {chip}
               </button>
             ))}
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => void handleSendMessage('Chữ nhỏ quá khó nhìn')}
+              className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 active:scale-95 transition-all disabled:opacity-50"
+            >
+              🔍 Chữ nhỏ quá
+            </button>
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => void handleSendMessage('Tôi gặp lỗi cần hỗ trợ gửi admin')}
+              className="shrink-0 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 active:scale-95 transition-all disabled:opacity-50"
+            >
+              🛠️ Gặp lỗi cần hỗ trợ
+            </button>
           </div>
 
           {/* Danh Sách Tin Nhắn (Mục #3: Mở khóa bôi đen select-text) */}
@@ -1923,19 +2189,102 @@ export function GlobalAssistant() {
                     {renderMessageContent(msg.content)}
                   </div>
 
+                  {/* Nút điều hướng nhanh (ví dụ: mở /pos khi lệnh chỉ hỗ trợ trên POS) */}
+                  {!isUser && msg.quickNav && (
+                    <div className="mt-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => router.push(msg.quickNav!.route)}
+                        className="h-8 px-3 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-xs inline-flex items-center gap-1.5"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5" />
+                        <span>{msg.quickNav.label}</span>
+                      </Button>
+                    </div>
+                  )}
+
+                  {/* Thẻ Guided Remediation (Tier-1) & Xác nhận gửi phiếu lỗi (Tier-2) */}
+                  {!isUser && msg.supportCard && (
+                    <SupportActionCard
+                      payload={msg.supportCard}
+                      onNavigate={(targetPath) => router.push(targetPath)}
+                      onActionCompleted={(summary) => toast.success(summary)}
+                    />
+                  )}
+
+                  {/* Thẻ xác nhận xóa sạch giỏ hàng (Confirmation Card) */}
+                  {!isUser && msg.action === 'clear_cart' && (
+                    <div className="mt-2.5 w-full max-w-[92%] rounded-xl border-2 border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-900 shadow-sm p-3 text-xs space-y-2.5">
+                      <div className="flex items-center gap-1.5 font-bold text-rose-700 dark:text-rose-300">
+                        <Trash2 className="h-4 w-4" />
+                        <span>Xác nhận dọn sạch giỏ hàng POS</span>
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
+                        {msg.approvalStatus === 'confirmed' ? (
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 px-3 py-1.5 rounded-lg border border-rose-200">
+                            <Check className="h-4 w-4" />
+                            <span>
+                              Đã xóa sạch giỏ hàng{msg.approvalTimestamp ? ` (${msg.approvalTimestamp})` : ''}
+                            </span>
+                          </div>
+                        ) : msg.approvalStatus === 'rejected' ? (
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded-lg">
+                            <X className="h-4 w-4" />
+                            <span>Đã hủy thao tác xóa giỏ hàng</span>
+                          </div>
+                        ) : (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRejectClearCart(index)}
+                              className="h-8 px-2.5 text-xs text-gray-600 hover:bg-gray-100 border-gray-300 font-medium"
+                            >
+                              <X className="h-3.5 w-3.5 mr-1" />
+                              Hủy bỏ
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => handleConfirmClearCart(index)}
+                              className="h-8 px-3 text-xs bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-sm flex items-center gap-1"
+                            >
+                              <Trash2 className="h-3.5 w-3.5 mr-1" />
+                              Xác nhận xóa giỏ hàng
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Disambiguation Chips (khi nhân viên gọi tên món chung chung như "cho 2 trà sữa") */}
                   {!isUser && msg.disambiguation && msg.disambiguation.length > 0 && (
                     <div className="mt-2 w-full max-w-[92%] flex flex-wrap gap-1.5">
-                      {msg.disambiguation.map((cand) => (
-                        <button
-                          key={cand.id}
-                          type="button"
-                          onClick={() => void handleSendMessage(`Thêm 1 ${cand.name}`)}
-                          className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-semibold transition-all active:scale-95 shadow-2xs"
-                        >
-                          + Chọn: {cand.name} ({Number(cand.price || 0).toLocaleString('vi-VN')}đ)
-                        </button>
-                      ))}
+                      {msg.disambiguation.map((cand) => {
+                        const prevUserText =
+                          msg.originalRequest ||
+                          (index > 0 && messages[index - 1]?.role === 'user'
+                            ? messages[index - 1].content
+                            : '');
+                        const replyCommand = buildDisambiguationReply(
+                          cand.name,
+                          prevUserText,
+                          msg.targetTable
+                        );
+                        return (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            onClick={() => void handleSendMessage(replyCommand)}
+                            className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-semibold transition-all active:scale-95 shadow-2xs"
+                          >
+                            + Chọn: {cand.name} ({Number(cand.price || 0).toLocaleString('vi-VN')}đ)
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
 

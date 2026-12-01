@@ -67,10 +67,57 @@ export function expandAliases(text: string): string {
   return replaced.join(' ');
 }
 
+export function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+
+  let prev = new Array<number>(b.length + 1);
+  let curr = new Array<number>(b.length + 1);
+
+  for (let j = 0; j <= b.length; j++) {
+    prev[j] = j;
+  }
+
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= b.length; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(
+        prev[j] + 1,      // deletion
+        curr[j - 1] + 1,  // insertion
+        prev[j - 1] + cost // substitution
+      );
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+
+  return prev[b.length];
+}
+
+export function levenshteinSimilarity(a: string, b: string): number {
+  const normA = normalizeSearchText(a);
+  const normB = normalizeSearchText(b);
+  if (!normA && !normB) return 1;
+  if (!normA || !normB) return 0;
+  if (normA === normB) return 1;
+
+  const maxLen = Math.max(normA.length, normB.length);
+  const dist = levenshteinDistance(normA, normB);
+  return Number((1 - dist / maxLen).toFixed(4));
+}
+
 function scoreProduct(query: string, product: CatalogProduct): ProductMatch {
   const normalizedQuery = normalizeSearchText(query);
   const expandedQuery = expandAliases(query);
   const normalizedName = normalizeSearchText(product.name);
+
+  if (!normalizedQuery || !normalizedName) {
+    return { product, score: 0, exact: false };
+  }
 
   if (normalizedQuery === normalizedName || expandedQuery === normalizedName) {
     return { product, score: 1, exact: true };
@@ -86,19 +133,55 @@ function scoreProduct(query: string, product: CatalogProduct): ProductMatch {
     return { product, score: 0.95, exact: false };
   }
 
-  const queryTokens = new Set([...normalizedQuery.split(' '), ...expandedQuery.split(' ')].filter(Boolean));
-  const nameTokens = new Set(normalizedName.split(' ').filter(Boolean));
-  const matchedTokens = [...queryTokens].filter((token) => nameTokens.has(token)).length;
+  const queryTokens = Array.from(new Set([...normalizedQuery.split(' '), ...expandedQuery.split(' ')].filter(Boolean)));
+  const nameTokens = Array.from(new Set(normalizedName.split(' ').filter(Boolean)));
+  const nameTokenSet = new Set(nameTokens);
 
-  if (queryTokens.size === 0 || nameTokens.size === 0 || matchedTokens === 0) {
-    return { product, score: 0, exact: false };
+  let matchedWeight = 0;
+  for (const qt of queryTokens) {
+    if (nameTokenSet.has(qt)) {
+      matchedWeight += 1;
+    } else if (qt.length >= 4) {
+      let bestTokenSim = 0;
+      for (const nt of nameTokens) {
+        if (nt.length < 4) continue;
+        const sim = levenshteinSimilarity(qt, nt);
+        if (sim > bestTokenSim) {
+          bestTokenSim = sim;
+        }
+      }
+      if (bestTokenSim >= 0.78) {
+        matchedWeight += bestTokenSim * 0.9;
+      }
+    }
   }
 
-  const precision = matchedTokens / queryTokens.size;
-  const recall = matchedTokens / nameTokens.size;
-  const f1 = (2 * precision * recall) / (precision + recall);
+  let f1 = 0;
+  if (queryTokens.length > 0 && nameTokens.length > 0 && matchedWeight > 0) {
+    const precision = Math.min(1, matchedWeight / queryTokens.length);
+    const recall = Math.min(1, matchedWeight / nameTokens.length);
+    f1 = (2 * precision * recall) / (precision + recall);
+  }
 
-  return { product, score: Number(f1.toFixed(3)), exact: false };
+  // Đánh giá tương đồng chuỗi toàn phần bằng Levenshtein cho lỗi chính tả nhỏ (vd: "bac siu" -> "bac xiu", "tra dao cam xa" -> "tra dao cam sa", "macha" -> "matcha")
+  let fuzzyScore = 0;
+  const minLenNorm = Math.min(normalizedQuery.length, normalizedName.length);
+  const minLenExp = Math.min(expandedQuery.length, normalizedName.length);
+  if (minLenNorm >= 4) {
+    const sim = levenshteinSimilarity(normalizedQuery, normalizedName);
+    if (sim >= 0.72) {
+      fuzzyScore = Math.max(fuzzyScore, Math.min(0.94, sim));
+    }
+  }
+  if (expandedQuery !== normalizedQuery && minLenExp >= 4) {
+    const sim = levenshteinSimilarity(expandedQuery, normalizedName);
+    if (sim >= 0.72) {
+      fuzzyScore = Math.max(fuzzyScore, Math.min(0.94, sim));
+    }
+  }
+
+  const bestScore = Math.max(f1, fuzzyScore);
+  return { product, score: Number(bestScore.toFixed(3)), exact: false };
 }
 
 export function resolveProduct(
