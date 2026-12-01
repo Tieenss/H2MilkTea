@@ -156,11 +156,18 @@ export async function POST(request: NextRequest) {
       content: redactSensitiveText(msg.content, 300),
     }));
 
+    const normalizedCategory =
+      data.category === 'bug'
+        ? 'runtime_crash'
+        : data.category === 'support'
+        ? 'ux_confusion'
+        : data.category;
+
     const basePayload = {
       username,
       user_role: staffRole,
       route: redactSensitiveText(data.route, 160),
-      category: data.category,
+      category: normalizedCategory,
       severity: data.severity,
       status: 'open' as const,
       title: redactSensitiveText(data.title, 180),

@@ -122,7 +122,7 @@ export function SupportActionCard({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          category: payload.diagnostics.recentErrors.length > 0 ? 'bug' : 'support',
+          category: payload.diagnostics.recentErrors.length > 0 ? 'runtime_crash' : 'ux_confusion',
           severity: payload.diagnostics.recentErrors.length > 0 ? 'high' : 'medium',
           title: tier2Title.trim() || 'Báo lỗi từ người dùng',
           userMessage: tier2Description.trim() || payload.originalUserMessage,
