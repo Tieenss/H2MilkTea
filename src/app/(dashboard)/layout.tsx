@@ -73,6 +73,9 @@ export default function DashboardLayout({
       setIsAdminUser(user?.['Phân quyền'] === 'Admin');
       setIsAuthenticated(true);
       setIsLoading(false);
+      import('@/utils/notificationStore')
+        .then(({ ensureBusinessProfileNotification }) => ensureBusinessProfileNotification())
+        .catch(() => {});
     };
 
     const timer = setTimeout(checkAuth, 100);

@@ -21,6 +21,10 @@ import { format } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import toast from 'react-hot-toast';
 import authUtils from '@/utils/authUtils';
+import {
+    ensureBusinessProfileNotification,
+    resolveBusinessProfileNotification,
+} from '@/utils/notificationStore';
 
 interface UserData {
     username: string;
@@ -161,19 +165,25 @@ const ProfilePage: React.FC = () => {
     const [editing, setEditing] = useState<boolean>(false);
     const [changePassword, setChangePassword] = useState<boolean>(false);
     
-    // Business & Tenant Profile State
+    // Business & Tenant Profile State (Mặc định để trống để người dùng / doanh nghiệp tự điền)
     const [businessProfile, setBusinessProfile] = useState({
-        businessName: 'Hộ kinh doanh H2 MilkTea & Coffee',
-        brandName: 'H2 MilkTea',
-        taxCode: '0318992812',
-        businessAddress: '123 Đường Nguyễn Tri Phương, P.5, Q.10, TP.HCM',
-        legalRepresentative: 'Nguyễn Hoàng Hải',
-        businessHotline: '1900 8888',
-        invoiceEmail: 'billing@h2milktea.vn',
+        businessName: '',
+        brandName: '',
+        taxCode: '',
+        businessAddress: '',
+        legalRepresentative: '',
+        businessHotline: '',
+        invoiceEmail: '',
         tenantId: 'STORE-H2-VN01',
         isolationMode: 'Row-Level Security (RLS) - Phân vùng độc lập',
     });
     const [editingBusiness, setEditingBusiness] = useState(false);
+
+    const isBusinessProfileMissing =
+        !businessProfile.businessName.trim() ||
+        !businessProfile.brandName.trim() ||
+        !businessProfile.taxCode.trim() ||
+        !businessProfile.legalRepresentative.trim();
 
     useEffect(() => {
         try {
@@ -190,7 +200,20 @@ const ProfilePage: React.FC = () => {
         try {
             localStorage.setItem('h2_business_tenant_profile', JSON.stringify(businessProfile));
             setEditingBusiness(false);
-            toast.success('Đã lưu hồ sơ doanh nghiệp và cấu hình phân vùng CSDL!');
+            if (
+                businessProfile.businessName.trim() &&
+                businessProfile.brandName.trim() &&
+                businessProfile.taxCode.trim() &&
+                businessProfile.legalRepresentative.trim()
+            ) {
+                resolveBusinessProfileNotification();
+                toast.success('Đã lưu hồ sơ doanh nghiệp và cấu hình phân vùng CSDL!');
+            } else {
+                ensureBusinessProfileNotification();
+                toast('Đã lưu tạm. Vui lòng điền đầy đủ Tên Doanh nghiệp, Thương hiệu, MST và Người đại diện.', {
+                    icon: '⚠️',
+                });
+            }
         } catch (e) {
             toast.error('Lỗi khi lưu hồ sơ doanh nghiệp');
         }
@@ -1036,6 +1059,24 @@ const ProfilePage: React.FC = () => {
                                 </div>
                             </CardHeader>
                             <CardContent className="pt-6 space-y-6">
+                                {/* Cảnh báo nếu chưa điền thông tin Hồ sơ Doanh nghiệp */}
+                                {isBusinessProfileMissing && (
+                                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                                        <div className="font-medium">
+                                            ⚠️ <strong>Hồ sơ Doanh nghiệp chưa được thiết lập:</strong> Vui lòng bấm <strong>Chỉnh sửa</strong> và điền đầy đủ Tên Doanh nghiệp, Thương hiệu, Mã số thuế &amp; Người đại diện pháp luật.
+                                        </div>
+                                        {!editingBusiness && (
+                                            <Button
+                                                size="sm"
+                                                onClick={() => setEditingBusiness(true)}
+                                                className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-7 shrink-0"
+                                            >
+                                                Điền ngay
+                                            </Button>
+                                        )}
+                                    </div>
+                                )}
+
                                 {/* CSDL Phân vùng Tenant Info Box */}
                                 <div className="p-4 bg-slate-900 text-white rounded-xl shadow-inner space-y-3">
                                     <div className="flex items-center justify-between flex-wrap gap-2">

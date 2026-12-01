@@ -229,3 +229,58 @@ export function pushAppNotification(item: Omit<AppNotification, 'id' | 'createdA
   sendDesktopNotification(newItem.title, newItem.message, newItem.route);
   return next;
 }
+
+export const BUSINESS_PROFILE_STORAGE_KEY = 'h2_business_tenant_profile';
+export const BUSINESS_PROFILE_NOTIF_ID = 'notif-business-profile-required';
+
+export function isBusinessProfileComplete(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(
+      String(parsed?.businessName || '').trim() &&
+      String(parsed?.brandName || '').trim() &&
+      String(parsed?.taxCode || '').trim() &&
+      String(parsed?.legalRepresentative || '').trim()
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function ensureBusinessProfileNotification(): void {
+  if (typeof window === 'undefined') return;
+  if (isBusinessProfileComplete()) return;
+  const current = getStoredNotifications();
+  const alreadyExists = current.some((n) => n.id === BUSINESS_PROFILE_NOTIF_ID && n.unread);
+  if (alreadyExists) return;
+
+  const warningNotif: AppNotification = {
+    id: BUSINESS_PROFILE_NOTIF_ID,
+    title: 'Cảnh báo: Chưa điền Hồ sơ Doanh nghiệp',
+    message: 'Tài khoản của bạn đang để trống thông tin Hồ sơ Doanh nghiệp & Mã số thuế. Vui lòng cập nhật đầy đủ để định danh CSDL và xuất hóa đơn.',
+    time: 'Vừa xong',
+    createdAt: new Date().toISOString(),
+    type: 'warning',
+    unread: true,
+    route: '/profile',
+    actionLabel: 'Điền Hồ sơ Doanh nghiệp',
+    category: 'system',
+  };
+
+  const filtered = current.filter((n) => n.id !== BUSINESS_PROFILE_NOTIF_ID);
+  saveNotifications([warningNotif, ...filtered]);
+}
+
+export function resolveBusinessProfileNotification(): void {
+  if (typeof window === 'undefined') return;
+  const current = getStoredNotifications();
+  const hasNotif = current.some((n) => n.id === BUSINESS_PROFILE_NOTIF_ID);
+  if (!hasNotif) return;
+  const updated = current.map((n) =>
+    n.id === BUSINESS_PROFILE_NOTIF_ID ? { ...n, unread: false } : n
+  );
+  saveNotifications(updated);
+}

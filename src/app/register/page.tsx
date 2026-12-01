@@ -79,6 +79,13 @@ export default function RegisterPage() {
         return;
       }
 
+      // Tài khoản mới mặc định chưa có Hồ sơ Doanh nghiệp -> xóa cache cũ (nếu có) và gắn cảnh báo vào Thông báo
+      try {
+        localStorage.removeItem('h2_business_tenant_profile');
+        const { ensureBusinessProfileNotification } = await import('@/utils/notificationStore');
+        ensureBusinessProfileNotification();
+      } catch {}
+
       toast.success('Đăng ký thành công! Đang chuyển tới trang đăng nhập…');
       setTimeout(() => {
         router.push('/login');
