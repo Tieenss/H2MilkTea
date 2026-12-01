@@ -166,7 +166,7 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
     syncPrintConfigFromCloud().catch(() => {});
 
     // Tải danh sách tên bàn để hiển thị thông báo rõ ràng
-    fetch('/api/db?table=BAN', { cache: 'no-store' })
+    fetch('/api/db?table=DSBAN', { cache: 'no-store' })
       .then((res) => res.json())
       .then((json) => {
         const rows = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];

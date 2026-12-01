@@ -675,15 +675,12 @@ export function matchRuleBased(
       };
     }
 
-    // Mở rộng alias & sửa lỗi gõ phím / ngữ âm
-    const expanded = expandAliasesWithDict(cleanText, customAliases);
-
-    // Tìm trong catalog món
-    const resolved = resolveProduct(expanded, catalog);
-    if (resolved.status === 'resolved' && resolved.score >= 0.7) {
+    // Ưu tiên khớp trực tiếp tên món gốc trong catalog trước (tránh alias ngắn như "tra sua" làm biến đổi "tra sua khoai mon" -> "tra sua tran chau den")
+    const directResolved = resolveProduct(cleanText, catalog);
+    if (directResolved.status === 'resolved' && directResolved.score >= 0.78) {
       parsedItems.push({
-        productId: resolved.product.id,
-        productName: resolved.product.name,
+        productId: directResolved.product.id,
+        productName: directResolved.product.name,
         quantity,
         note,
         size,
@@ -692,11 +689,13 @@ export function matchRuleBased(
         toppings,
       });
     } else {
-      const fallbackResolved = resolveProduct(cleanText, catalog);
-      if (fallbackResolved.status === 'resolved' && fallbackResolved.score >= 0.7) {
+      // Mở rộng alias & sửa lỗi gõ phím / ngữ âm
+      const expanded = expandAliasesWithDict(cleanText, customAliases);
+      const resolved = resolveProduct(expanded, catalog);
+      if (resolved.status === 'resolved' && resolved.score >= 0.7) {
         parsedItems.push({
-          productId: fallbackResolved.product.id,
-          productName: fallbackResolved.product.name,
+          productId: resolved.product.id,
+          productName: resolved.product.name,
           quantity,
           note,
           size,
@@ -704,9 +703,22 @@ export function matchRuleBased(
           ice,
           toppings,
         });
-      } else if (resolved.status === 'ambiguous' || fallbackResolved.status === 'ambiguous') {
+      } else if (directResolved.status === 'resolved' && directResolved.score >= 0.7) {
+        parsedItems.push({
+          productId: directResolved.product.id,
+          productName: directResolved.product.name,
+          quantity,
+          note,
+          size,
+          sugar,
+          ice,
+          toppings,
+        });
+      } else if (resolved.status === 'ambiguous' || directResolved.status === 'ambiguous') {
         const rawCandidates =
-          resolved.status === 'ambiguous' ? resolved.candidates : fallbackResolved.candidates;
+          directResolved.status === 'ambiguous'
+            ? directResolved.candidates
+            : (resolved as Extract<typeof resolved, { status: 'ambiguous' }>).candidates;
         const topCandidates: DisambiguationItem[] = rawCandidates.slice(0, 5).map((c) => ({
           id: c.product.id,
           name: c.product.name,

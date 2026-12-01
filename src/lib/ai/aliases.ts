@@ -58,6 +58,8 @@ export const DEFAULT_ALIASES: Record<string, string> = {
   'cafe': 'cafe sua da',
   'matcha': 'tra sua matcha dau do',
   'tra sua matcha': 'tra sua matcha dau do',
+  'tskm': 'tra sua khoai mon',
+  'khoai mon': 'tra sua khoai mon',
 };
 
 /**

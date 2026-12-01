@@ -450,8 +450,8 @@ export function QABugReporter() {
 
   return (
     <>
-      {/* Trên Điện thoại (< 1024px): Thu nhỏ thành một chấm tròn nhỏ ở góc trên cùng để không che nội dung đáy màn hình */}
-      <div className="fixed top-2.5 right-12 z-[85] lg:hidden print:hidden">
+      {/* Trên Điện thoại (< 1024px): Đặt gọn ở góc dưới bên trái phía trên thanh đáy để không đè lên chuông/avatar Header */}
+      <div className="fixed bottom-20 left-3 z-[45] lg:hidden print:hidden">
         <button
           type="button"
           onClick={() => {
@@ -460,9 +460,9 @@ export function QABugReporter() {
           }}
           title="Mở Báo lỗi QA"
           aria-label="Mở Báo lỗi QA"
-          className="relative flex items-center justify-center w-7 h-7 rounded-full bg-slate-900/90 text-amber-400 shadow-md border border-slate-700 active:scale-95"
+          className="relative flex items-center justify-center w-8 h-8 rounded-full bg-slate-900/90 text-amber-400 shadow-md border border-slate-700 active:scale-95"
         >
-          <Bug className="w-3.5 h-3.5" />
+          <Bug className="w-4 h-4" />
           {totalActionableIssues > 0 && (
             <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">
               {totalActionableIssues}
@@ -471,9 +471,9 @@ export function QABugReporter() {
         </button>
       </div>
 
-      {/* Trên Máy tính (>= 1024px): Nút nổi QA Bug Reporter ở góc dưới bên trái */}
+      {/* Trên Máy tính (>= 1024px): Đặt cạnh Trợ lý AI ở góc dưới bên phải để không đè lên cuối Sidebar trái */}
       <div
-        className="hidden lg:flex fixed left-3 bottom-3 z-[85] items-center gap-1.5 print:hidden"
+        className="hidden lg:flex fixed right-20 bottom-5 z-[45] items-center gap-1.5 print:hidden"
       >
         {isMinimizedPill ? (
           <button
