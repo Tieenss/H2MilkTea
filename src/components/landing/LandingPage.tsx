@@ -126,6 +126,11 @@ export default function LandingPage() {
     } catch {
       setIsLoggedIn(false);
     }
+    // Đảm bảo không bị kẹt khóa cuộn nếu vừa chuyển trang từ modal/dashboard
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.overflowY = '';
+      document.body.style.overflow = '';
+    }
   }, []);
 
   // Auto-cycle workflow diagram steps
@@ -178,7 +183,7 @@ export default function LandingPage() {
   const currentGacha = GACHA_POOL[gachaIndex];
 
   return (
-    <div className="min-h-screen bg-[#1C1613] text-[#FAF7F2] selection:bg-[#9A3412] selection:text-white overflow-x-hidden">
+    <div className="min-h-screen bg-[#1C1613] text-[#FAF7F2] selection:bg-[#9A3412] selection:text-white overflow-x-clip">
       <style jsx global>{`
         @keyframes h2PacketFlow {
           0% { stroke-dashoffset: 48; }

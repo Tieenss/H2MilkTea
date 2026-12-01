@@ -322,167 +322,142 @@ const LoginPage = () => {
     if (!mounted) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-[#1C1613]">
-                <div className="w-10 h-10 border-3 border-amber-200/30 border-t-[#D97706] rounded-full animate-spin"></div>
+                <div className="w-10 h-10 border-4 border-amber-200/30 border-t-[#D97706] rounded-full animate-spin"></div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-[#1C1613] text-[#FAF7F2] relative selection:bg-[#9A3412] selection:text-white">
-            {/* Subtle Architectural Grid & Warm Roastery Glow (No floating AI blobs) */}
+        <div className="min-h-screen bg-[#1C1613] text-[#FAF7F2] relative flex flex-col selection:bg-[#9A3412] selection:text-white">
+            {/* Subtle Warm Roastery Radial Backdrop */}
             <div
                 className="absolute inset-0 pointer-events-none opacity-25"
                 style={{
                     backgroundImage:
-                        'radial-gradient(circle at 18% 20%, rgba(154, 52, 18, 0.42), transparent 45%), radial-gradient(circle at 82% 80%, rgba(21, 128, 61, 0.22), transparent 45%)',
+                        'radial-gradient(circle at 20% 20%, rgba(154, 52, 18, 0.45), transparent 45%), radial-gradient(circle at 80% 80%, rgba(21, 128, 61, 0.25), transparent 45%)',
                 }}
             />
 
-            <div className="container relative z-10 mx-auto px-4 pt-5 pb-8 lg:py-8">
-                {/* Top Navigation Back to Landing Page & Register */}
-                <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#342924]">
-                    <Link
-                        href="/"
-                        className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-stone-300 hover:text-white transition-colors"
-                    >
-                        <ArrowLeft className="w-4 h-4 text-amber-400" />
-                        <span>Về Trang chủ giới thiệu</span>
+            {/* Top Navigation Bar */}
+            <header className="relative z-10 border-b border-[#342924] bg-[#1C1613]/90 backdrop-blur-md">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+                    <Link href="/" className="flex items-center gap-2.5 shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-[#9A3412] border border-amber-500/30 flex items-center justify-center text-[#FAF7F2]">
+                            <Coffee className="w-5 h-5" />
+                        </span>
+                        <span className="font-extrabold text-base sm:text-lg tracking-tight text-[#FAF7F2]">
+                            H2 MilkTea <span className="text-[#D97706]">&amp; Roastery</span>
+                        </span>
                     </Link>
-                    <Link
-                        href="/register"
-                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#FAF7F2] bg-[#9A3412] hover:bg-[#7C2D12] px-4 py-2 rounded-xl transition-colors"
-                    >
-                        <span>Đăng ký tài khoản</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
+
+                    <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                        <Link
+                            href="/"
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-stone-300 hover:text-white px-3 py-2 rounded-lg transition-colors"
+                        >
+                            <ArrowLeft className="w-4 h-4 text-amber-400" />
+                            <span>Trang chủ</span>
+                        </Link>
+                        <Link
+                            href="/register"
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#FAF7F2] bg-[#9A3412] hover:bg-[#7C2D12] px-4 py-2 rounded-xl transition-colors"
+                        >
+                            <span>Đăng ký tài khoản</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
                 </div>
+            </header>
 
-                <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[calc(100vh-8rem)]">
-                    
-                    {/* Left Side — Editorial Specialty Tea & ERP Architecture Showcase (7 cols on Desktop) */}
-                    <div className="lg:col-span-7 text-[#FAF7F2] space-y-7 order-2 lg:order-1 pt-6 lg:pt-0">
-                        {/* Brand & Thesis Badge (Desktop view) */}
-                        <div className="hidden lg:block space-y-5">
-                            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#2A211D] border border-[#3E312B] text-amber-300/95 text-xs font-semibold tracking-wide uppercase">
-                                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                                Specialty Tea Roastery & Enterprise POS/ERP • v2.4
+            {/* Centered Unified Split-Card Container */}
+            <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
+                <div className="w-full max-w-4xl rounded-3xl overflow-hidden shadow-2xl border border-[#3E312B] grid lg:grid-cols-12 bg-[#241C19]">
+                    {/* Left Panel — Compact Brand & Live Status (5 cols, hidden on mobile) */}
+                    <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-8 bg-gradient-to-b from-[#2A201C] to-[#1E1714] border-r border-[#3A2E29]">
+                        <div className="space-y-6">
+                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C1613] border border-[#3E312B] text-amber-300 text-[11px] font-bold uppercase tracking-wider">
+                                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                                POS &amp; ERP v2.4
                             </div>
 
-                            <div className="flex items-center space-x-4">
-                                <div className="inline-flex items-center justify-center w-15 h-15 bg-[#9A3412] border border-amber-500/30 rounded-2xl shadow-lg">
-                                    <Coffee className="w-8 h-8 text-[#FAF7F2]" />
-                                </div>
-                                <div>
-                                    <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight text-[#FAF7F2]">
-                                        H2 MilkTea <span className="text-[#D97706] font-bold">&amp; Roastery</span>
-                                    </h1>
-                                    <p className="text-sm text-stone-300 mt-1">
-                                        Nền tảng Quản trị Chuỗi Trà Sữa, Định mức BOM &amp; Điều phối Bếp KDS Thời gian thực
-                                    </p>
-                                </div>
+                            <div className="space-y-2.5">
+                                <h1 className="text-2xl font-extrabold tracking-tight text-[#FAF7F2] leading-snug">
+                                    Chào mừng trở lại <span className="text-[#D97706]">H2 MilkTea</span>
+                                </h1>
+                                <p className="text-xs text-stone-300 leading-relaxed">
+                                    Đăng nhập vào không gian làm việc thống nhất cho Quản lý, Thu ngân POS và Trạm pha chế Bếp KDS.
+                                </p>
                             </div>
 
-                            {/* Live Architecture Metrics Strip */}
-                            <div className="grid grid-cols-4 gap-3 pt-1">
+                            <div className="space-y-3 pt-2">
                                 {[
-                                    { value: '15', label: 'Phân hệ ERP' },
-                                    { value: '53', label: 'Thực đơn Chuẩn' },
-                                    { value: '129', label: 'Định mức BOM' },
-                                    { value: '100%', label: 'ACID TiDB Sync' },
-                                ].map((stat) => (
-                                    <div
-                                        key={stat.label}
-                                        className="px-3.5 py-2.5 rounded-xl bg-[#251D1A] border border-[#3A2E29]"
-                                    >
-                                        <div className="text-lg font-extrabold text-amber-400 num-tabular">{stat.value}</div>
-                                        <div className="text-[11px] text-stone-300 font-medium">{stat.label}</div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Features Grid — Tactile 1px Border Cards without layout-shifting scale */}
-                        <div className="grid sm:grid-cols-2 gap-3.5">
-                            {features.map((feature, index) => {
-                                const IconComponent = feature.icon;
-                                return (
-                                    <div
-                                        key={index}
-                                        className="group bg-[#241C19]/90 border border-[#3A2E29] hover:border-[#9A3412] rounded-2xl p-4.5 transition-colors duration-200"
-                                    >
-                                        <div className="flex items-start space-x-3.5">
-                                            <div className="flex-shrink-0 w-10 h-10 bg-[#9A3412]/25 border border-[#9A3412]/50 rounded-xl flex items-center justify-center text-amber-400">
-                                                <IconComponent className="w-5 h-5" />
+                                    { icon: Zap, title: 'POS & Khóa OCC thời gian thực', desc: 'Đồng bộ giỏ hàng đa thiết bị, đối soát SePay VietQR.' },
+                                    { icon: BarChart3, title: 'Định mức BOM & Báo cáo COGS', desc: 'Khấu trừ tự động 129 định mức nguyên liệu pha chế.' },
+                                    { icon: Shield, title: 'Phân quyền RBAC chặt chẽ', desc: 'Bảo toàn dữ liệu & lịch sử thao tác theo ca làm việc.' },
+                                ].map((item) => {
+                                    const IconComp = item.icon;
+                                    return (
+                                        <div key={item.title} className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#1C1613]/80 border border-[#362B26]">
+                                            <div className="w-9 h-9 rounded-xl bg-[#9A3412]/25 border border-[#9A3412]/50 flex items-center justify-center text-amber-400 shrink-0">
+                                                <IconComp className="w-4 h-4" />
                                             </div>
-                                            <div className="flex-1 min-w-0">
-                                                <h3 className="font-bold text-[#FAF7F2] text-sm mb-1">
-                                                    {feature.title}
-                                                </h3>
-                                                <p className="text-xs text-stone-300 leading-relaxed">
-                                                    {feature.description}
-                                                </p>
+                                            <div className="min-w-0">
+                                                <div className="text-xs font-bold text-[#FAF7F2]">{item.title}</div>
+                                                <div className="text-[11px] text-stone-400 mt-0.5 leading-relaxed">{item.desc}</div>
                                             </div>
                                         </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
+                            </div>
                         </div>
 
-                        {/* Social Links */}
-                        <div className="flex items-center space-x-3 pt-1">
-                            <div className="flex items-center space-x-2 text-stone-300">
+                        <div className="pt-6 border-t border-[#362B26] flex items-center justify-between">
+                            <div className="flex items-center gap-2 text-xs text-stone-400">
                                 <Globe className="w-4 h-4 text-amber-400" />
-                                <span className="text-xs font-medium">Tài liệu &amp; Kênh hỗ trợ:</span>
+                                <span>Kênh hỗ trợ:</span>
                             </div>
-                            {socialLinks.map((social) => {
-                                const IconComponent = social.icon;
-                                return (
-                                    <button
-                                        key={social.name}
-                                        type="button"
-                                        onClick={() => handleSocialClick(social.url, social.name)}
-                                        aria-label={social.description}
-                                        className="w-10 h-10 bg-[#251D1A] border border-[#3A2E29] hover:border-amber-500/50 rounded-xl flex items-center justify-center transition-colors"
-                                        title={social.description}
-                                    >
-                                        <IconComponent className="w-4 h-4 text-stone-200" />
-                                    </button>
-                                );
-                            })}
+                            <div className="flex items-center gap-2">
+                                {socialLinks.map((social) => {
+                                    const IconComponent = social.icon;
+                                    return (
+                                        <button
+                                            key={social.name}
+                                            type="button"
+                                            onClick={() => handleSocialClick(social.url, social.name)}
+                                            aria-label={social.description}
+                                            className="w-9 h-9 bg-[#1C1613] border border-[#3E312B] hover:border-amber-500/50 rounded-xl flex items-center justify-center transition-colors"
+                                            title={social.description}
+                                        >
+                                            <IconComponent className="w-4 h-4 text-stone-300" />
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </div>
 
-                    {/* Right Side - Login Form (5 cols on Desktop) */}
-                    <div className="lg:col-span-5 flex flex-col items-center justify-center order-1 lg:order-2">
-                        {/* Mobile Brand Header */}
-                        <div className="lg:hidden text-center mb-6">
-                            <div className="inline-flex items-center justify-center w-14 h-14 bg-[#9A3412] border border-amber-500/30 rounded-2xl shadow-lg mb-3">
-                                <Coffee className="w-7 h-7 text-[#FAF7F2]" />
-                            </div>
-                            <h1 className="text-3xl font-extrabold text-[#FAF7F2] tracking-tight">H2 MilkTea</h1>
-                            <p className="text-xs text-stone-300 mt-1 font-medium">Hệ thống Quản trị Chuỗi F&amp;B &amp; POS thông minh</p>
-                        </div>
-
-                        <div className="w-full max-w-md">
-                            <Card className="bg-[#FAF7F2] text-[#1C1613] shadow-2xl rounded-2xl border border-[#E7E0D6] overflow-hidden">
-                                <CardContent className="p-6 sm:p-8">
+                    {/* Right Panel — Clean Steamed Milk Login Form (7 cols) */}
+                    <div className="lg:col-span-7 bg-[#FAF7F2] text-[#1C1613] p-6 sm:p-10 flex flex-col justify-center">
+                        <div className="w-full max-w-md mx-auto">
+                            <Card className="bg-transparent shadow-none border-none">
+                                <CardContent className="p-0">
                                     
                                     {!forgotMode ? (
                                         <>
                                             {/* Header text on Card */}
-                                            <div className="mb-6 text-center">
-                                                <span className="inline-block px-3 py-1 rounded-full bg-amber-900/10 text-[#9A3412] text-[11px] font-bold uppercase tracking-wider mb-2">
+                                            <div className="mb-7 text-center">
+                                                <span className="inline-block px-3 py-1 rounded-full bg-amber-900/10 text-[#9A3412] text-[11px] font-bold uppercase tracking-wider mb-2.5">
                                                     Cổng thông tin nhân sự
                                                 </span>
-                                                <h2 className="text-xl sm:text-2xl font-extrabold text-[#1C1613]">Đăng nhập hệ thống</h2>
+                                                <h2 className="text-2xl font-extrabold text-[#1C1613] tracking-tight">Đăng nhập hệ thống</h2>
                                                 <p className="text-xs sm:text-sm text-stone-600 mt-1">Sử dụng tài khoản Quản lý, Thu ngân hoặc Bếp KDS</p>
                                             </div>
 
                                             {/* Return URL Alert */}
                                             {searchParams?.get('returnUrl') && (
-                                                <div className="mb-6 p-3.5 bg-amber-50 border-l-4 border-[#9A3412] rounded-lg">
-                                                    <div className="flex items-center">
-                                                        <Shield className="w-5 h-5 mr-2.5 text-[#9A3412] flex-shrink-0" />
+                                                <div className="mb-5 p-3.5 bg-amber-50 border border-amber-200 border-l-4 border-l-[#9A3412] rounded-xl">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <Shield className="w-4 h-4 text-[#9A3412] shrink-0" />
                                                         <p className="text-xs sm:text-sm font-semibold text-stone-800">
                                                             Yêu cầu xác thực quyền truy cập phân hệ
                                                         </p>
@@ -490,34 +465,32 @@ const LoginPage = () => {
                                                 </div>
                                             )}
 
-                                            <form onSubmit={handleSubmit} className="space-y-5">
+                                            <form onSubmit={handleSubmit} className="space-y-4">
                                                 {/* Username Field */}
-                                                <div className="space-y-2">
-                                                    <Label htmlFor="login-username" className="text-sm font-bold text-stone-800 flex items-center">
-                                                        <User className="w-4 h-4 mr-2 text-[#9A3412]" />
-                                                        Tên đăng nhập
+                                                <div className="space-y-1.5">
+                                                    <Label htmlFor="login-username" className="text-sm font-bold text-stone-800 flex items-center gap-2">
+                                                        <User className="w-4 h-4 text-[#9A3412]" />
+                                                        <span>Tên đăng nhập</span>
                                                     </Label>
-                                                    <div className="relative">
-                                                        <Input
-                                                            id="login-username"
-                                                            name="username"
-                                                            type="text"
-                                                            required
-                                                            autoFocus
-                                                            autoComplete="username"
-                                                            placeholder="Nhập tên đăng nhập (VD: admin)…"
-                                                            className="pl-4 pr-4 py-3 sm:py-3.5 text-base bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-[#9A3412] focus:border-[#9A3412] transition-colors"
-                                                            value={formData.username}
-                                                            onChange={handleChange}
-                                                        />
-                                                    </div>
+                                                    <Input
+                                                        id="login-username"
+                                                        name="username"
+                                                        type="text"
+                                                        required
+                                                        autoFocus
+                                                        autoComplete="username"
+                                                        placeholder="Nhập tên đăng nhập (VD: Admin)…"
+                                                        className="h-12 px-4 text-base bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-[#9A3412] focus:border-[#9A3412] transition-colors"
+                                                        value={formData.username}
+                                                        onChange={handleChange}
+                                                    />
                                                 </div>
 
                                                 {/* Password Field */}
-                                                <div className="space-y-2">
-                                                    <Label htmlFor="login-password" className="text-sm font-bold text-stone-800 flex items-center">
-                                                        <Lock className="w-4 h-4 mr-2 text-[#9A3412]" />
-                                                        Mật khẩu
+                                                <div className="space-y-1.5">
+                                                    <Label htmlFor="login-password" className="text-sm font-bold text-stone-800 flex items-center gap-2">
+                                                        <Lock className="w-4 h-4 text-[#9A3412]" />
+                                                        <span>Mật khẩu</span>
                                                     </Label>
                                                     <div className="relative">
                                                         <Input
@@ -527,20 +500,20 @@ const LoginPage = () => {
                                                             required
                                                             autoComplete="current-password"
                                                             placeholder="Nhập mật khẩu…"
-                                                            className="pl-4 pr-12 py-3 sm:py-3.5 text-base bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-[#9A3412] focus:border-[#9A3412] transition-colors"
+                                                            className="h-12 pl-4 pr-12 text-base bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-[#9A3412] focus:border-[#9A3412] transition-colors"
                                                             value={formData.password}
                                                             onChange={handleChange}
                                                         />
                                                         <button
                                                             type="button"
                                                             aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                                                            className="absolute inset-y-0 right-0 pr-4 flex items-center"
+                                                            className="absolute inset-y-0 right-0 px-3.5 flex items-center text-stone-400 hover:text-stone-700 transition-colors"
                                                             onClick={() => setShowPassword(!showPassword)}
                                                         >
                                                             {showPassword ? (
-                                                                <EyeOff className="h-5 w-5 text-stone-400 hover:text-stone-700 transition-colors" />
+                                                                <EyeOff className="h-5 w-5" />
                                                             ) : (
-                                                                <Eye className="h-5 w-5 text-stone-400 hover:text-stone-700 transition-colors" />
+                                                                <Eye className="h-5 w-5" />
                                                             )}
                                                         </button>
                                                     </div>
@@ -572,19 +545,19 @@ const LoginPage = () => {
                                                 <Button
                                                     type="submit"
                                                     disabled={loading}
-                                                    className="w-full bg-[#9A3412] hover:bg-[#7C2D12] text-white rounded-xl py-3.5 sm:py-4 text-base font-bold transition-colors duration-200 shadow-md"
+                                                    className="w-full h-12 bg-[#9A3412] hover:bg-[#7C2D12] text-white rounded-xl text-base font-bold transition-colors duration-200 shadow-md mt-2"
                                                 >
                                                     {loading ? (
-                                                        <div className="flex items-center justify-center">
-                                                            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin mr-3"></div>
+                                                        <span className="flex items-center justify-center gap-2">
+                                                            <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                                                             Đang xác thực…
-                                                        </div>
+                                                        </span>
                                                     ) : (
-                                                        <div className="flex items-center justify-center">
-                                                            <Shield className="w-5 h-5 mr-2" />
-                                                            Đăng nhập hệ thống
-                                                            <ArrowRight className="ml-2 w-5 h-5" />
-                                                        </div>
+                                                        <span className="flex items-center justify-center gap-2">
+                                                            <Shield className="w-4 h-4" />
+                                                            <span>Đăng nhập hệ thống</span>
+                                                            <ArrowRight className="w-4 h-4" />
+                                                        </span>
                                                     )}
                                                 </Button>
                                             </form>
@@ -862,7 +835,7 @@ const LoginPage = () => {
                         </div>
                     </div>
                 </div>
-            </div>
+            </main>
         </div>
     );
 };

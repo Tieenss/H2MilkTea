@@ -849,9 +849,9 @@ body {
   -moz-text-size-adjust: 100%;
   text-size-adjust: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: auto;
   touch-action: pan-x pan-y;
-  overscroll-behavior-y: contain;
 }
 
 /* Chặn thao tác chạm đúp (double-tap) để phóng to trên các phần tử tương tác */
