@@ -925,22 +925,13 @@ textarea,
 }
 
 /* ==========================================================================
-   H2MILKTEA 60-144 FPS HIGH-REFRESH SCROLL ENGINE & GPU CONTAINMENT
-   Giải phóng Main Thread khi cuộn danh sách dài & tối ưu Composite Layer
+   H2MILKTEA SMOOTH SCROLL ENGINE
    ========================================================================== */
 [data-pos-card="true"],
-.h2-perf-card {
-  content-visibility: auto;
-  contain-intrinsic-size: 180px;
-  contain: layout style paint;
+.h2-perf-card,
+.h2-perf-list-row {
   backface-visibility: hidden;
   transform: translateZ(0);
-}
-
-.h2-perf-list-row {
-  content-visibility: auto;
-  contain-intrinsic-size: 64px;
-  contain: layout style paint;
 }
 
 [data-scroll-container],

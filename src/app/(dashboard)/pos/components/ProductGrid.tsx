@@ -211,8 +211,6 @@ const ProductCard: React.FC<ProductCardProps> = memo(({
             alt={product['Tên sản phẩm']}
             width={240}
             height={160}
-            loading="lazy"
-            decoding="async"
             onError={handleImageError}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
           />

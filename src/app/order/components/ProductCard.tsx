@@ -21,21 +21,12 @@ export const ProductCard = memo(function ProductCard({
   selectedQty = 0,
 }: ProductCardProps) {
   const [imgError, setImgError] = useState(false);
-  const [imgLoaded, setImgLoaded] = useState(false);
-  const imgRef = useRef<HTMLImageElement | null>(null);
   const price = parseInt(product['Đơn giá']) || 0;
   const safeImageUrl = getSafeImageUrl(product['Hình ảnh']);
   const hasValidImage = Boolean(safeImageUrl) && !imgError;
 
   useEffect(() => {
     setImgError(false);
-    setImgLoaded(false);
-  }, [safeImageUrl]);
-
-  useEffect(() => {
-    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
-      setImgLoaded(true);
-    }
   }, [safeImageUrl]);
 
   const handleCardKeyDown = (e: React.KeyboardEvent) => {
@@ -66,8 +57,6 @@ export const ProductCard = memo(function ProductCard({
               height={160}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
               onError={() => setImgError(true)}
-              loading="lazy"
-              decoding="async"
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-2xl sm:text-3xl">🧋</div>
@@ -133,23 +122,14 @@ export const ProductCard = memo(function ProductCard({
         {/* Image */}
         <div className="relative aspect-square bg-slate-100 overflow-hidden">
           {hasValidImage ? (
-            <>
-              {!imgLoaded && (
-                <div className="absolute inset-0 animate-pulse bg-slate-200" />
-              )}
-              <img
-                ref={imgRef}
-                src={safeImageUrl}
-                alt={product['Tên sản phẩm']}
-                width={320}
-                height={320}
-                className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-200 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
-                onLoad={() => setImgLoaded(true)}
-                onError={() => setImgError(true)}
-                loading="lazy"
-                decoding="async"
-              />
-            </>
+            <img
+              src={safeImageUrl}
+              alt={product['Tên sản phẩm']}
+              width={320}
+              height={320}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+              onError={() => setImgError(true)}
+            />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
               <span className="text-4xl">🧋</span>

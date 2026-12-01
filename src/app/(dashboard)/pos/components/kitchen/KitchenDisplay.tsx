@@ -1488,7 +1488,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
             </div>
 
             {batchItems.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center max-w-md mx-auto my-6 shadow-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center max-w-xl w-full mx-auto my-6 shadow-xs">
                 <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-slate-800">Không có món nào cần pha chế</h3>
                 <p className="text-slate-500 text-xs sm:text-sm mt-1">
@@ -1624,21 +1624,21 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
           /* VIEW 2: ORDER CARDS VIEW (DEFAULT - 1-tap touch cards) */
           <>
             {filteredOrders.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center max-w-md mx-auto my-6 shadow-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center max-w-xl w-full mx-auto my-6 shadow-xs">
                 <div className="w-14 h-14 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-3">
                   <ChefHat className="w-8 h-8" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-800">Hiện không có đơn nào</h3>
-                <p className="text-slate-500 text-xs sm:text-sm mt-1 leading-relaxed">
+                <p className="text-slate-500 text-xs sm:text-sm mt-1.5 leading-relaxed max-w-md mx-auto">
                   Đơn từ quầy POS hoặc mã QR tại bàn sẽ tự động đồng bộ tức thì lên màn hình.
                 </p>
                 {isAdmin && (
-                  <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2">
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     <Button
                       onClick={handleGenerateSampleOrder}
                       className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white font-bold cursor-pointer"
                     >
-                      <PlusCircle className="w-4 h-4 mr-1.5" />
+                      <PlusCircle className="w-4 h-4 mr-1.5 shrink-0" />
                       Tạo 1 đơn mẫu (Admin)
                     </Button>
                     <Button
