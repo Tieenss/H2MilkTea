@@ -40,7 +40,9 @@ export function middleware(request: NextRequest) {
   
   // Các route công khai (không cần đăng nhập)
   const publicRoutes = [
-    '/',           // Trang login
+    '/',           // Landing Page giới thiệu dự án
+    '/login',      // Trang đăng nhập
+    '/register',   // Trang đăng ký tài khoản
     '/not-found',  // Trang 404
     '/order',      // Trang order cho khách hàng (QR)
   ];
@@ -49,6 +51,8 @@ export function middleware(request: NextRequest) {
   const validRoutes = [
     // Trang chủ và auth
     '/',
+    '/login',
+    '/register',
     '/dashboard',
     '/not-found',
     '/profile',
@@ -125,13 +129,13 @@ export function middleware(request: NextRequest) {
     request.nextUrl.searchParams.has('logout') ||
     request.nextUrl.searchParams.has('expired');
 
-  if (pathname === '/' && authToken && !hasClientRedirectParam) {
+  if ((pathname === '/login' || pathname === '/register') && authToken && !hasClientRedirectParam) {
     const redirectRes = NextResponse.redirect(new URL('/dashboard', request.url));
     redirectRes.headers.set('x-correlation-id', correlationId);
     return redirectRes;
   }
 
-  if (pathname === '/' && hasClientRedirectParam && authToken) {
+  if ((pathname === '/login' || pathname === '/') && hasClientRedirectParam && authToken) {
     const cleanLoginRes = NextResponse.next({
       request: {
         headers: requestHeaders,
@@ -147,7 +151,7 @@ export function middleware(request: NextRequest) {
   const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/order');
   
   if (!isStaticFile && !isPublicRoute && !authToken) {
-    const loginUrl = new URL('/', request.url);
+    const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('returnUrl', pathname);
     const loginRes = NextResponse.redirect(loginUrl);
     loginRes.headers.set('x-correlation-id', correlationId);

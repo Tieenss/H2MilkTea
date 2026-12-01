@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import authUtils from '@/utils/authUtils';
 import config from '@/config/config';
@@ -337,8 +338,26 @@ const LoginPage = () => {
                 }}
             />
 
-            <div className="container relative z-10 mx-auto px-4 py-8 lg:py-12">
-                <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[calc(100vh-4rem)]">
+            <div className="container relative z-10 mx-auto px-4 pt-5 pb-8 lg:py-8">
+                {/* Top Navigation Back to Landing Page & Register */}
+                <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#342924]">
+                    <Link
+                        href="/"
+                        className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-stone-300 hover:text-white transition-colors"
+                    >
+                        <ArrowLeft className="w-4 h-4 text-amber-400" />
+                        <span>Về Trang chủ giới thiệu</span>
+                    </Link>
+                    <Link
+                        href="/register"
+                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#FAF7F2] bg-[#9A3412] hover:bg-[#7C2D12] px-4 py-2 rounded-xl transition-colors"
+                    >
+                        <span>Đăng ký tài khoản</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                </div>
+
+                <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[calc(100vh-8rem)]">
                     
                     {/* Left Side — Editorial Specialty Tea & ERP Architecture Showcase (7 cols on Desktop) */}
                     <div className="lg:col-span-7 text-[#FAF7F2] space-y-7 order-2 lg:order-1 pt-6 lg:pt-0">
@@ -824,12 +843,18 @@ const LoginPage = () => {
                                     )}
 
                                     {/* Footer */}
-                                    <div className="mt-6 sm:mt-8 text-center space-y-2">
-                                        <p className="text-xs sm:text-sm text-gray-600">
+                                    <div className="mt-6 sm:mt-8 pt-4 border-t border-stone-200 text-center space-y-2.5">
+                                        <p className="text-xs sm:text-sm text-stone-700">
+                                            Chưa có tài khoản?{' '}
+                                            <Link href="/register" className="text-[#9A3412] font-bold hover:text-[#7C2D12] underline underline-offset-2">
+                                                Đăng ký tài khoản ngay
+                                            </Link>
+                                        </p>
+                                        <p className="text-xs text-stone-500">
                                             Cần hỗ trợ?{' '}
-                                            <button className="text-blue-600 font-bold hover:text-blue-800 transition-colors">
-                                                Liên hệ 0985561909 - Trần Văn Hà
-                                            </button>
+                                            <span className="font-semibold text-stone-700">
+                                                0985561909 - Trần Văn Hà
+                                            </span>
                                         </p>
                                     </div>
                                 </CardContent>

@@ -64,7 +64,7 @@ export default function DashboardLayout({
   useEffect(() => {
     const checkAuth = () => {
       if (!authUtils.isAuthenticated(pathname ?? undefined)) {
-        const loginUrl = new URL('/', window.location.origin);
+        const loginUrl = new URL('/login', window.location.origin);
         loginUrl.searchParams.set('returnUrl', pathname ?? '');
         router.push(loginUrl.toString());
         return;
