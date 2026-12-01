@@ -81,8 +81,9 @@ export async function POST(request: NextRequest) {
         contents: [{ role: 'user', parts: [{ text: userPayload }] }],
         generationConfig: {
           temperature: 0.1,
-          maxOutputTokens: 220,
+          maxOutputTokens: 256,
           responseMimeType: 'application/json',
+          thinkingConfig: { thinkingBudget: 0 },
         },
       }),
       signal: controller.signal,
