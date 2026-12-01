@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const staff = await getAuthenticatedStaff(request);
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
     if (!staff) {
       return NextResponse.json({ success: false, error: 'Vui lòng đăng nhập để xuất bản sao lưu.' }, { status: 401 });
     }

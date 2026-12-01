@@ -78,7 +78,7 @@ async function callGeminiWithFallback(apiKey: string, parts: any[]): Promise<any
 
 export async function POST(request: NextRequest) {
   try {
-    const staff = await getAuthenticatedStaff(request);
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
     if (!staff) {
       return NextResponse.json(
         { success: false, error: 'Vui lòng đăng nhập để sử dụng Trợ lý AI Kho.' },

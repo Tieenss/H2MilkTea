@@ -56,10 +56,17 @@ async function findDsnvStaff(
   );
 }
 
-export async function getAuthenticatedStaff(cookieHeader = '') {
+export async function getAuthenticatedStaff(
+  cookieHeaderOrRequest: string | { headers?: { get?: (name: string) => string | null } } = ''
+) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;
+
+  const cookieHeader =
+    typeof cookieHeaderOrRequest === 'string'
+      ? cookieHeaderOrRequest
+      : cookieHeaderOrRequest?.headers?.get?.('cookie') || '';
 
   const cookiePairs = cookieHeader.split(';').map((entry) => entry.trim()).filter(Boolean).flatMap((entry) => {
     const separator = entry.indexOf('=');
