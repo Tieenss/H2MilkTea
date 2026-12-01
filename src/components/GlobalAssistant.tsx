@@ -1286,31 +1286,41 @@ export function GlobalAssistant() {
     }
 
     // Lệnh 7: Điều hướng siêu tốc sang các màn hình chức năng khác
-    const navPatterns: Array<{ regex: RegExp; route: string; name: string }> = [
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(máy\s*)?(bán\s*hàng|pos)/i, route: '/pos', name: 'Máy Bán Hàng POS' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(màn\s*hình\s*)?(bếp|kds|nhà\s*bếp|pha\s*chế)/i, route: '/kitchen', name: 'Màn hình Nhà Bếp KDS' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(quản\s*lý\s*)?(kho|tồn\s*kho|nguyên\s*liệu)/i, route: '/inventory', name: 'Quản Lý Kho Hàng' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(báo\s*cáo|thống\s*kê|doanh\s*thu)/i, route: '/reports/dashboard', name: 'Báo Cáo Doanh Thu' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(quản\s*lý\s*)?(đơn\s*hàng|hóa\s*đơn|lịch\s*sử)/i, route: '/orders', name: 'Quản Lý Đơn Hàng' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(cài\s*đặt|cấu\s*hình\s*mẫu\s*in|mẫu\s*in|vat|ngân\s*hàng)/i, route: '/receipt-settings', name: 'Cài Đặt Mẫu In & Ngân Hàng' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(thực\s*đơn|danh\s*sách\s*món|menu|sản\s*phẩm)/i, route: '/menu/products', name: 'Danh Mục Thực Đơn' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(khách\s*hàng|hội\s*viên|crm)/i, route: '/khachhang', name: 'Khách Hàng & Hội Viên' },
-      { regex: /(mở|vào|đến|chuyển\s*sang|đi\s*tới)?\s*(quản\s*lý\s*)?(bàn|sơ\s*đồ\s*bàn|khu\s*vực\s*bàn|phòng\s*bàn)/i, route: '/tables', name: 'Quản Lý Sơ Đồ Bàn' },
-    ];
+    // Bảo vệ (Fix BUG-96672): KHÔNG bao giờ kích hoạt điều hướng nếu câu lệnh mang ý định đặt/gọi/thêm/bớt món hoặc chỉ định số bàn cụ thể (vd: "đặt 3 trà sữa khoai môn vào bàn 3")
+    const looksLikeOrderOrTableAction =
+      /\b(đặt|gọi|thêm|lấy|cho|bớt|xóa|hủy|order|lên\s*đơn|tính\s*tiền|thanh\s*toán)\b/i.test(text) ||
+      /\d+\s*(ly|cốc|món|phần|cái|trà|cà\s*phê|cafe|sữa|bánh|matcha|ô\s*long)/i.test(text) ||
+      /\bbàn\s*\d+\b/i.test(text);
 
-    for (const item of navPatterns) {
-      if (item.regex.test(text) && (text.includes('mở') || text.includes('vào') || text.includes('đến') || text.includes('chuyển') || text.includes('đi') || text.length < 25)) {
-        if (pathname !== item.route) {
-          router.push(item.route);
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: 'assistant',
-              content: `🚀 **Đang chuyển bạn đến ${item.name}!**\nVui lòng chờ trong giây lát...`,
-              source: 'rule',
-            },
-          ]);
-          return true;
+    if (!looksLikeOrderOrTableAction) {
+      const explicitNavPrefix = /^(?:hãy\s*)?(?:mở|vào|đến|chuyển\s*sang|đi\s*tới)\s+(?:trang\s+|màn\s*hình\s+|phân\s*hệ\s*)?/i;
+      const navPatterns: Array<{ regex: RegExp; route: string; name: string }> = [
+        { regex: /(?:máy\s*)?(?:bán\s*hàng|pos)\b/i, route: '/pos', name: 'Máy Bán Hàng POS' },
+        { regex: /(?:màn\s*hình\s*)?(?:bếp|kds|nhà\s*bếp|pha\s*chế)\b/i, route: '/kitchen', name: 'Màn hình Nhà Bếp KDS' },
+        { regex: /(?:quản\s*lý\s*)?(?:kho|tồn\s*kho|nguyên\s*liệu)\b/i, route: '/inventory', name: 'Quản Lý Kho Hàng' },
+        { regex: /(?:báo\s*cáo|thống\s*kê|doanh\s*thu)\b/i, route: '/reports/dashboard', name: 'Báo Cáo Doanh Thu' },
+        { regex: /(?:quản\s*lý\s*)?(?:đơn\s*hàng|hóa\s*đơn|lịch\s*sử)\b/i, route: '/orders', name: 'Quản Lý Đơn Hàng' },
+        { regex: /(?:cài\s*đặt|cấu\s*hình\s*mẫu\s*in|mẫu\s*in|vat|ngân\s*hàng)\b/i, route: '/receipt-settings', name: 'Cài Đặt Mẫu In & Ngân Hàng' },
+        { regex: /(?:thực\s*đơn|danh\s*sách\s*món|menu|sản\s*phẩm)\b/i, route: '/menu/products', name: 'Danh Mục Thực Đơn' },
+        { regex: /(?:khách\s*hàng|hội\s*viên|crm)\b/i, route: '/khachhang', name: 'Khách Hàng & Hội Viên' },
+        { regex: /(?:quản\s*lý\s*bàn|sơ\s*đồ\s*bàn|khu\s*vực\s*bàn|phòng\s*bàn)\b/i, route: '/tables', name: 'Quản Lý Sơ Đồ Bàn' },
+      ];
+
+      const hasExplicitNavVerb = explicitNavPrefix.test(text);
+      for (const item of navPatterns) {
+        if (item.regex.test(text) && (hasExplicitNavVerb || text.length < 22)) {
+          if (pathname !== item.route) {
+            router.push(item.route);
+            setMessages((prev) => [
+              ...prev,
+              {
+                role: 'assistant',
+                content: `🚀 **Đang chuyển bạn đến ${item.name}!**\nVui lòng chờ trong giây lát...`,
+                source: 'rule',
+              },
+            ]);
+            return true;
+          }
         }
       }
     }

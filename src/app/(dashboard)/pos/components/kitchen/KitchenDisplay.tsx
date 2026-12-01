@@ -923,12 +923,13 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
     }
   };
 
-  // Filtered orders based on station and status
+  // Filtered orders based on station and status (preserve _origIndex so itemKey never shifts across station filters)
   const filteredOrders = useMemo(() => {
     return orders
       .map((order) => {
-        if (stationFilter === 'all') return order;
-        const stationItems = order.items.filter(
+        const indexedItems = order.items.map((item, idx) => ({ ...item, _origIndex: idx }));
+        if (stationFilter === 'all') return { ...order, items: indexedItems };
+        const stationItems = indexedItems.filter(
           (item) => (item.station || detectStation(item.name, item.category)) === stationFilter
         );
         return { ...order, items: stationItems };
@@ -973,7 +974,8 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
 
     filteredOrders.forEach((order) => {
       order.items.forEach((item, index) => {
-        const itemKey = `${item.id}-${index}`;
+        const stableIndex = (item as KitchenOrderItem & { _origIndex?: number })._origIndex ?? index;
+        const itemKey = `${item.id}-${stableIndex}`;
         const isDone = !!completedItemsMap[`${order.id}__${itemKey}`];
         const station = item.station || detectStation(item.name, item.category);
         const groupKey = `${item.name.trim().toLowerCase()}__${station}`;
@@ -1009,13 +1011,15 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       });
     });
 
+    // Fix BUG-75749: Giữ cố định vị trí các nhóm đang làm dở (chỉ chuyển nhóm xuống cuối sau khi đã tick xong 100%)
     return Array.from(map.values()).sort((a, b) => {
-      const aRemaining = a.totalQuantity - a.completedQuantity;
-      const bRemaining = b.totalQuantity - b.completedQuantity;
-      if (aRemaining !== bRemaining) return bRemaining - aRemaining;
-      return b.totalQuantity - a.totalQuantity;
+      const aDone = a.completedQuantity >= a.totalQuantity ? 1 : 0;
+      const bDone = b.completedQuantity >= b.totalQuantity ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      if (b.totalQuantity !== a.totalQuantity) return b.totalQuantity - a.totalQuantity;
+      return a.name.localeCompare(b.name, 'vi');
     });
-  }, [filteredOrders, completedItemsMap, currentTime]);
+  }, [filteredOrders, completedItemsMap]);
 
   const totalUnfinishedBatchItems = useMemo(() => {
     return batchItems.reduce((acc, curr) => acc + Math.max(0, curr.totalQuantity - curr.completedQuantity), 0);
@@ -1268,7 +1272,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
 
             {/* Menu công cụ thử nghiệm (Demo - Chỉ hiển thị cho Admin) */}
             {isAdmin && (
-              <div className="relative">
+              <div className="relative z-50">
                 <Button
                   onClick={() => setShowDemoMenu(!showDemoMenu)}
                   variant="outline"
@@ -1531,8 +1535,8 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                                 📖 Xem công thức
                               </button>
                               {isAllDone && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                  ✓ Đã xong hết
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white shadow-2xs">
+                                  ✓ Đã pha chế xong
                                 </span>
                               )}
                             </div>

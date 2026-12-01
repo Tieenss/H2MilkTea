@@ -554,7 +554,7 @@ export function matchRuleBased(
   if (tableRes && tableRes.matchedText) {
     const normMatched = normalizeSearchText(tableRes.matchedText);
     const tablePattern = new RegExp(
-      `(?:cho|vao|o|sang|mo)?\\s*(?:${tableRes.matchedText}|${normMatched})`,
+      `(?:cho|vao|va|o|sang|mo)?\\s*(?:${tableRes.matchedText}|${normMatched})`,
       'gi'
     );
     workingText = workingText.replace(tablePattern, ' ');
@@ -564,7 +564,7 @@ export function matchRuleBased(
   workingText = workingText
     .trim()
     .replace(
-      /^(?:mo|cho\s+them|them\s+cho|cho|them|lay|goi|order|len don|bot|xoa|huy|giam|chon|chuyen sang|chuyen|vao)(\s+(?:cho|gium|ho)?\s*(?:toi|tao|minh|em|anh|chi|khach|ban))?\s+/i,
+      /^(?:mo|cho\s+them|them\s+cho|cho|them|lay|dat|goi|order|len don|bot|xoa|huy|giam|chon|chuyen sang|chuyen|vao)(\s+(?:cho|gium|ho)?\s*(?:toi|tao|minh|em|anh|chi|khach|ban))?\s+/i,
       ' '
     )
     .replace(/\b(?:cho|gium|ho)\s+(?:toi|tao|minh|em|anh|chi|khach)\b/gi, ' ')

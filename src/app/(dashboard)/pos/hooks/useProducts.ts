@@ -468,7 +468,6 @@ export const useProducts = () => {
     setCategoryFilter,
     setPriceFilter,
     fetchProducts,
-    filterProducts,
     resetFilters
   };
 };

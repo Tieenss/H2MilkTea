@@ -274,7 +274,6 @@ export const usePOS = () => {
     setCategoryFilter,
     setPriceFilter,
     fetchProducts,
-    filterProducts,
     resetFilters
   } = useProducts();
 

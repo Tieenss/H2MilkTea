@@ -498,16 +498,16 @@ export default function POSPage() {
             <Button
               type="button"
               onClick={() => setIsSearchExpanded(!isSearchExpanded)}
-              variant={isSearchExpanded || searchTerm || categoryFilter !== 'all' || priceFilter !== 'all' ? 'default' : 'outline'}
+              variant={isSearchExpanded || priceFilter !== 'all' ? 'default' : 'outline'}
               size="sm"
               className={`h-9 px-2.5 text-xs whitespace-nowrap shrink-0 flex items-center gap-1 ${
-                isSearchExpanded || searchTerm || categoryFilter !== 'all' || priceFilter !== 'all'
+                isSearchExpanded || priceFilter !== 'all'
                   ? 'bg-indigo-600 text-white hover:bg-indigo-700'
                   : 'border-gray-200 text-gray-700'
               }`}
             >
-              <Search className="w-3.5 h-3.5 shrink-0" />
-              <span>Tìm & Lọc</span>
+              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <span>Lọc giá</span>
             </Button>
 
             <div className="shrink-0">
@@ -527,12 +527,35 @@ export default function POSPage() {
             </Button>
           </div>
 
-          {/* Hàng 2: Thanh chọn nhanh Danh mục cuộn ngang mượt trên Điện thoại & Tablet */}
+          {/* Hàng 2: Thanh tìm kiếm món luôn hiển thị, kích thước lớn chuẩn cảm ứng 44px trên Điện thoại (Fix BUG-08944) */}
+          <div className="relative w-full">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+            <Input
+              type="text"
+              aria-label="Tìm tên món hoặc viết tắt trên điện thoại"
+              placeholder="Tìm tên món, viết tắt (vd: tstcdd)…"
+              className="w-full pl-10 pr-11 h-11 text-base bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl focus:bg-white"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Hàng 3: Thanh chọn nhanh Danh mục cuộn ngang mượt trên Điện thoại & Tablet */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap pt-0.5">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
-              className={`h-7 px-2.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 categoryFilter === 'all'
                   ? 'bg-indigo-600 text-white shadow-2xs'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
@@ -545,7 +568,7 @@ export default function POSPage() {
                 key={cat.name}
                 type="button"
                 onClick={() => setCategoryFilter(cat.name)}
-                className={`h-7 px-2.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   categoryFilter === cat.name
                     ? 'bg-indigo-600 text-white shadow-2xs'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
@@ -556,54 +579,32 @@ export default function POSPage() {
             ))}
           </div>
 
-          {/* Expandable Search & Price Filter */}
+          {/* Expandable Price Filter */}
           {isSearchExpanded && (
-            <div className="flex flex-col sm:flex-row gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800 animate-slide-in">
-              <div className="relative flex-1 min-w-0">
-                <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 text-muted-foreground w-3.5 h-3.5" />
-                <Input
-                  type="text"
-                  placeholder="Tìm tên món, viết tắt (vd: tstcdd)..."
-                  className="pl-8 pr-7 h-9 text-xs sm:text-sm"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 animate-slide-in">
+              <Select value={priceFilter} onValueChange={setPriceFilter}>
+                <SelectTrigger className="flex-1 h-10 text-sm">
+                  <SelectValue placeholder="Mức giá" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả giá</SelectItem>
+                  <SelectItem value="0-20000">0đ - 20k</SelectItem>
+                  <SelectItem value="20000-50000">20k - 50k</SelectItem>
+                  <SelectItem value="50000+">Trên 50k</SelectItem>
+                </SelectContent>
+              </Select>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Select value={priceFilter} onValueChange={setPriceFilter}>
-                  <SelectTrigger className="w-32 h-9 text-xs">
-                    <SelectValue placeholder="Mức giá" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Tất cả giá</SelectItem>
-                    <SelectItem value="0-20000">0đ - 20k</SelectItem>
-                    <SelectItem value="20000-50000">20k - 50k</SelectItem>
-                    <SelectItem value="50000+">Trên 50k</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Button
-                  type="button"
-                  onClick={resetFilters}
-                  variant="outline"
-                  size="sm"
-                  className="border-red-200 text-red-700 h-9 px-2.5 text-xs whitespace-nowrap shrink-0"
-                  title="Xóa bộ lọc tìm kiếm"
-                >
-                  <X className="w-3.5 h-3.5 mr-1" />
-                  <span>Xóa lọc</span>
-                </Button>
-              </div>
+              <Button
+                type="button"
+                onClick={resetFilters}
+                variant="outline"
+                size="sm"
+                className="border-red-200 text-red-700 h-10 px-3 text-xs whitespace-nowrap shrink-0"
+                title="Xóa bộ lọc tìm kiếm"
+              >
+                <X className="w-3.5 h-3.5 mr-1" />
+                <span>Xóa lọc</span>
+              </Button>
             </div>
           )}
         </Card>

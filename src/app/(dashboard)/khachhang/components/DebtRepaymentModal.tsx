@@ -90,9 +90,9 @@ export const DebtRepaymentModal: React.FC<DebtRepaymentModalProps> = ({
               <span className="text-gray-600">Số điện thoại:</span>
               <span className="text-gray-800">{customer['Số điện thoại'] || 'Không có'}</span>
             </div>
-            <div className="flex justify-between text-sm pt-1 border-t border-amber-200">
-              <span className="text-amber-900 font-medium">Tổng nợ hiện tại:</span>
-              <span className="text-base font-bold text-rose-600">{formatCurrency(currentDebt)}</span>
+            <div className="flex justify-between gap-2 text-sm pt-1 border-t border-amber-200">
+              <span className="text-amber-900 font-medium shrink-0">Tổng nợ hiện tại:</span>
+              <span className="text-base font-bold text-rose-600 truncate num-tabular" title={formatCurrency(currentDebt)}>{formatCurrency(currentDebt)}</span>
             </div>
           </div>
 
@@ -109,19 +109,20 @@ export const DebtRepaymentModal: React.FC<DebtRepaymentModalProps> = ({
               step={1000}
               value={amount || ''}
               onChange={(e) => setAmount(Number(e.target.value) || 0)}
-              className="font-semibold text-lg text-blue-700"
+              className="font-semibold text-lg text-blue-700 num-tabular"
               required
             />
             {/* Quick buttons */}
-            <div className="flex gap-2 pt-1">
+            <div className="flex gap-2 pt-1 min-w-0">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setAmount(currentDebt)}
-                className="text-xs flex-1 bg-amber-50 text-amber-900 border-amber-300"
+                className="text-xs flex-1 min-w-0 truncate bg-amber-50 text-amber-900 border-amber-300 num-tabular"
+                title={`Trả hết (${formatCurrency(currentDebt)})`}
               >
-                Trả hết ({formatCurrency(currentDebt)})
+                <span className="truncate">Trả hết ({formatCurrency(currentDebt)})</span>
               </Button>
               {currentDebt > 20000 && (
                 <Button
