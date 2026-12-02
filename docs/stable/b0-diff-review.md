@@ -9,7 +9,8 @@
 
 | File | Loại | Lý do thay đổi | Rủi ro hồi quy | Cách rollback |
 |---|---|---|---|---|
-| `src/lib/security/apiGuards.ts` | Thêm mới | Tập trung helper RBAC (`isAdminRole`, `isManagerOrAdminRole`, `isInventoryAllowedRole`), `createInMemoryRateLimiter`, `resetRateLimiter`, `extractClientIp`. | Rất thấp (module mới, thuần logic kiểm tra quyền/rate-limit). | Xóa file hoặc `git revert` commit B0 tương ứng. |
+| `src/lib/security/rolePermissions.ts` | Thêm mới | Bảng quyền duy nhất (`ROLE_PERMISSION_MATRIX`) dùng chung cho cả `apiGuards.ts` (server) và `clientRoleUtils.ts` (UI), chốt `kitchen:clear_stale` chỉ cho `admin`/`manager`. | Rất thấp (pure module, được test phủ 100% ma trận hành động × vai trò). | Xóa file & revert commit `30ce1d3`. |
+| `src/lib/security/apiGuards.ts` | Thêm mới / Refactor | Tập trung helper RBAC ủy quyền về `rolePermissions.ts` (`isAdminRole`, `isManagerOrAdminRole`, `isInventoryAllowedRole`, `canRolePerform`), `createInMemoryRateLimiter`, `resetRateLimiter`, `extractClientIp`. | Rất thấp. | Xóa file hoặc `git revert` commit B0 tương ứng. |
 | `src/app/api/auth/create-user/route.ts` | Sửa | Bắt buộc session hợp lệ + chỉ `Admin` được tạo tài khoản (`401`/`403`). | `Quản lý` từng tạo nhân viên qua API này sẽ nhận `403` (đã ẩn nút trên UI cho đúng nghiệp vụ). | Revert file về `master` (`c2655ce`). |
 | `src/app/api/db/route.ts` | Sửa | Bắt buộc đăng nhập cho cả `GET`/`POST`, phân quyền ghi theo từng bảng (`DSNV`, `DMHH`, `CAUHINH`, `NGUYENLIEU`/`NHAPXUATKHO`/`KIEMKEKHO`/`NHACUNGCAP`), chặn vai trò thấp hủy hóa đơn (`'Trạng thái': 'Đã hủy'`), giới hạn `GET DSNV` cho vai trò thấp (chỉ dòng của mình) và bổ sung `?fields=minimal` chỉ trả `{ id, 'Họ và Tên', 'Chức vụ' }`. | Thấp-Trung bình: màn hình nào đọc `DSNV` mà chưa gọi `fields=minimal` với vai trò thấp chỉ thấy 1 dòng của bản thân; caller chưa có cookie sẽ nhận `401`. | Revert file hoặc bỏ chặn/fields=minimal ở `GET`/`POST /api/db`. |
 | `src/app/api/print/dispatch/route.ts` | Sửa | Bắt buộc đăng nhập cho `GET`/`PUT`/`POST`; chỉ `Quản lý`/`Admin` được `PUT` cấu hình máy in Cloud. | Thiết bị chưa đăng nhập (trạm in chạy độc lập không cookie) không claim được lệnh in; vai trò thấp không đồng bộ cấu hình lên Cloud (`403`). | Revert file về `master`. |
@@ -30,7 +31,7 @@
 | `src/utils/authUtils.ts` | Sửa | Thêm `getStaffDirectory()` gọi `/api/db?table=DSNV&fields=minimal` (chỉ `{ id, 'Họ và Tên', 'Chức vụ' }`). | Rất thấp: chỉ bổ sung hàm mới, không đổi các hàm cũ. | Revert hunk trong `authUtils.ts`. |
 | `src/app/(dashboard)/reports/staff/page.tsx` | Sửa | Dùng `AuthUtils.getStaffDirectory()` thay `getAllNhanVien()` để vai trò thấp vẫn xem báo cáo tên nhân viên mà không cần `DSNV` đầy đủ. | Thấp: báo cáo nhân sự vẫn gom theo `Họ và Tên`. | Revert file. |
 | `src/app/(dashboard)/reports/comprehensive/page.tsx` | Sửa | Dùng `AuthUtils.getStaffDirectory()` khi tải `employees` cho tab Nhân Sự. | Thấp: nếu hóa đơn lưu `username` khác `Họ và Tên`, `empMap` không có `username` để ánh xạ; hầu hết hóa đơn POS hiện lưu `Họ và Tên`. | Revert file. |
-| `src/app/(dashboard)/nhanvien/page.tsx` | Sửa | Ẩn nút `"Thêm nhân viên"` với non-Admin; hiện banner tiếng Việt cho vai trò thấp chỉ xem hồ sơ cá nhân. | `Quản lý` không còn tạo mới nhân viên được (đúng theo B0 `/api/auth/create-user` chỉ Admin). | Revert file. |
+| `src/app/(dashboard)/nhanvien/page.tsx` & `components/DataTableToolbar.tsx` | Sửa | Ẩn nút `"Thêm nhân viên"` (header + toolbar desktop/mobile) với non-Admin (`QL-04`); hiện banner tiếng Việt cho vai trò thấp chỉ xem hồ sơ cá nhân. | `Quản lý` không còn tạo mới nhân viên được (đúng theo B0 `/api/auth/create-user` chỉ Admin). | Revert 2 file. |
 | `src/app/(dashboard)/kitchen/components/KitchenDisplay.tsx` | Sửa | Ẩn nút `"Làm sạch bếp"` với vai trò không thuộc Bếp/Quản lý/Admin; không xóa `localStorage` nếu `clear-stale` trả `403`. | Rất thấp: cải thiện an toàn khi `403`. | Revert file. |
 | `src/app/(dashboard)/pos/components/kitchen/KitchenDisplay.tsx` | Sửa | Tương tự cho màn hình KDS gắn trong POS. | Rất thấp. | Revert file. |
 | `src/app/(dashboard)/settings/features/page.tsx` | Sửa | Kiểm tra `401`/`403` khi gọi `/api/kitchen/clear-stale` và báo toast tiếng Việt. | Rất thấp. | Revert file. |
@@ -66,6 +67,7 @@
 | `scripts/run-e2e-test.mjs` | Sửa | Chặn cứng nếu trỏ vào production (`h2milktea.vercel.app`), bắt buộc `check-env.mjs`, đọc `E2E_BASE_URL` & tự dò Chrome/Edge. | Không chạy nhầm production nữa. | Revert file. |
 | `tests/e2e/h2milktea-e2e.spec.ts` | Sửa | Ghi chú rõ file chỉ là metadata `PLAYWRIGHT_E2E_SPECS`, chưa cài `@playwright/test`. | Không (chỉ sửa comment). | Revert file. |
 | `scripts/staging-e2e-smoke.mjs` | Thêm mới | Smoke test `playwright-core` headless chạy thật trên STAGING (QR ẩn danh, `401` guards, login & forgot-password). | Không (script chạy tay/CI STAGING). | Xóa file. |
+| `scripts/run-manual-role-checklist.mjs` | Thêm mới | Script kiểm thử trình duyệt thật 29 ca phân quyền 6 vai trò + 4 luồng nghiệp vụ thật trên STAGING (sinh mật khẩu test ngẫu nhiên hoặc qua `STAGING_TEST_PASSWORD`). | Không (script chạy tay trên STAGING, tự chặn production và dọn dữ liệu test). | Xóa file. |
 
 ---
 
@@ -78,4 +80,5 @@
 | `docs/stable/hotfix-merge-and-rollback.md` | Thêm mới | Quy trình merge `--no-ff`, tag `hotfix-r06`, smoke check theo vai trò, lệnh `git revert -m 1`. | Không. | Xóa file. |
 | `docs/stable/postgres-rate-limit-design.md` | Thêm mới | Thiết kế chi tiết Rate Limit Postgres (schema, hàm PL/pgSQL, cleanup, fail-closed/fail-open) — **chưa triển khai**. | Không. | Xóa file. |
 | `docs/stable/b0-diff-review.md` | Thêm mới | Tài liệu này (rải file, lý do, rủi ro, rollback toàn nhánh hotfix). | Không. | Xóa file. |
-| `docs/stable/manual-role-test-checklist.md` | Thêm mới | Hướng dẫn tạo 5 tài khoản STAGING & bảng check tay từng vai trò. | Không. | Xóa file. |
+| `docs/stable/manual-role-test-checklist.md` | Thêm mới | Hướng dẫn tạo 5 tài khoản STAGING & kết quả kiểm thử thật 6 vai trò + 4 luồng nghiệp vụ. | Không. | Xóa file. |
+| `docs/stable/pr-hotfix-r06.md` | Thêm mới | Nội dung Pull Request chính thức `hotfix/r06-security` → `master`, checklist deploy & rollback. | Không. | Xóa file. |

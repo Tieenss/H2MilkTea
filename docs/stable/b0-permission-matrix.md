@@ -15,6 +15,11 @@
 
 **Chú thích:** `✅` = Cho phép | `👤` = Chỉ xem dòng của chính mình | `❌ 401` = Chưa đăng nhập | `🚫 403` = Không đủ quyền | `⚠️` = Chỉ trừ `update 'Trạng thái': 'Đã hủy'` bị chặn `🚫 403`
 
+### 2.0. Bảng quyền dùng chung duy nhất (`rolePermissions.ts`)
+- Từ commit sửa `PC-02`, toàn bộ quy tắc hành động nhạy cảm được gom về một nguồn duy nhất tại `src/lib/security/rolePermissions.ts` (`ROLE_PERMISSION_MATRIX` × `CanonicalRole`).
+- Cả `src/lib/security/apiGuards.ts` (API server) lẫn `src/lib/security/clientRoleUtils.ts` (UI client) đều dùng chung `canRolePerform(action, roleInfo)` — đảm bảo không lệch quyền giữa nút trên giao diện và API route.
+- Ngoài ra `GET /api/db?table=DSNV&fields=minimal` cho phép các vai trò thấp đọc danh bạ hiển thị tối thiểu chỉ 3 trường (`id`, `Họ và Tên`, `Chức vụ`) cho báo cáo nhân sự mà không lộ `username`, `Phân quyền`, hay PII.
+
 ### 2.1. Bảng dữ liệu qua `/api/db` (`GET` & `POST`)
 
 | Bảng / Màn hình UI sử dụng | Thao tác | Ẩn danh | Admin | Quản lý | Thủ kho | Thu ngân | Pha chế / Bếp |
@@ -107,7 +112,7 @@ Hiện cả 5 điểm rate limit (`customer-chat`, `change-password`, `product-c
 ## 5. Kế hoạch Merge & Rebase (`hotfix/r06-security` → `master` → rebase `feature/b1-pos-rpc`)
 
 ### 5.1. Kiểm tra xung đột thực tế
-- **Giao cắt file giữa `hotfix/r06-security` (16 file + `b0-permission-matrix.md` + `b0-permission-matrix.test.ts`) và `feature/b1-pos-rpc` (14 file):** **`0` file trùng nhau.**
+- **Giao cắt file giữa `hotfix/r06-security` (bộ bảo mật B0 + UI role guards + docs) và `feature/b1-pos-rpc` (14 file):** **`0` file trùng nhau.**
 - **Kết luận:** Quá trình merge `hotfix/r06-security` vào `master` và rebase `feature/b1-pos-rpc` lên `master` dự kiến **không có xung đột Git (clean fast-forward / clean rebase)**.
 - *Lưu ý xung đột ngữ nghĩa cần kiểm tra lại sau khi gộp:*
   - Đảm bảo `feature/b1-pos-rpc` sau rebase giữ nguyên toàn bộ kiểm tra `401`/`403`/rate limit của B0, đặc biệt `POST /api/orders` (luồng QR) không bị ảnh hưởng khi đi chung với thay đổi `PATCH /api/orders` của B1.

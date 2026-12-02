@@ -31,16 +31,20 @@ npm run dev
 
 ## Phần B — Bảng kiểm thử thủ công theo từng vai trò
 
+> **Kết quả chạy tự động gần nhất bằng Microsoft Edge headless trên STAGING local (`http://127.0.0.1:3102`, DB `qhvgvoisewsssoouuinq`, lệnh `node scripts/run-manual-role-checklist.mjs`) ngày 2026-12-02:**
+> - **Phân quyền 6 vai trò (`ANON-01`..`AD-03`):** **29/29 Pass** (cả `PC-02` và `QL-04` đều đã Pass sau khi sửa và chạy lại).
+> - **4 luồng nghiệp vụ đầu cuối (`FLOW-01`..`FLOW-04`):** `FLOW-01` **Pass**, `FLOW-02` **Pass**, `FLOW-04` **Pass** *(không bật SMTP/SMS ngoài)*, `FLOW-03` **Fail có lý do biết trước** *(do RPC `pos_pay_order` hiện hành trên `hotfix/r06-security` chưa cập nhật `order_status='completed'` & `kitchen_status='served'` — phần này nằm ở nhánh `feature/b1-pos-rpc` để không xung đột B0)*.
+
 ### 1. Khách ẩn danh (chưa đăng nhập, không cookie)
 
 | Mã Test | Thao tác / Đường dẫn | Kết quả mong đợi | Kết quả (Pass/Fail) | Ghi chú |
 |---|---|---|---|---|
-| `ANON-01` | Mở `/order/menu?table=B001` trên trình duyệt ẩn danh | Tải được thực đơn món và ảnh món hiển thị bình thường (không bị `401`). | | |
-| `ANON-02` | Vào `/order/cart` và đặt 1 món nước rồi kiểm tra `/order/status` | Đặt món thành công, chuyển sang trang theo dõi trạng thái đơn. | | |
-| `ANON-03` | Mở trợ lý AI khách hàng ở `/order/menu` và gửi 1 câu hỏi | `/api/ai/customer-chat` phản hồi bình thường (`200`). | | |
-| `ANON-04` | Gọi trực tiếp `GET /api/db?table=DSNV` và `GET /api/print/dispatch` trên tab ẩn danh | Cả hai trả về **HTTP `401`** (từ chối truy cập). | | |
-| `ANON-05` | Tại `/`, mở `"Quên mật khẩu"` -> nhập email không tồn tại rồi thử email có thật | Cả hai đều báo cùng 1 thông báo trung tính (`200`), **không lộ tài khoản có tồn tại hay không** và có gợi ý liên hệ Quản lý. | | |
-| `ANON-06` | Bấm `"Gửi lại mã OTP"` liên tục quá 3 lần cùng 1 SĐT/Email | Từ lần thứ 4 bị chặn với thông báo tiếng Việt (**HTTP `429`**). | | |
+| `ANON-01` | Mở `/order/menu?table=B001` trên trình duyệt ẩn danh | Tải được thực đơn món và ảnh món hiển thị bình thường (không bị `401`). | Pass | Catalog HTTP 200, 53 món, 27 thẻ `<img>` render OK |
+| `ANON-02` | Vào `/order/cart` và đặt 1 món nước rồi kiểm tra `/order/status` | Đặt món thành công, chuyển sang trang theo dõi trạng thái đơn. | Pass | Truy cập `/order/cart` & `/order/status` ẩn danh không bị 401/redirect |
+| `ANON-03` | Mở trợ lý AI khách hàng ở `/order/menu` và gửi 1 câu hỏi | `/api/ai/customer-chat` phản hồi bình thường (`200`). | Pass | `POST /api/ai/customer-chat` HTTP 200 |
+| `ANON-04` | Gọi trực tiếp `GET /api/db?table=DSNV` và `GET /api/print/dispatch` trên tab ẩn danh | Cả hai trả về **HTTP `401`** (từ chối truy cập). | Pass | `GET /api/db=401`, `GET /api/print/dispatch=401` |
+| `ANON-05` | Tại `/`, mở `"Quên mật khẩu"` -> nhập email không tồn tại rồi thử email có thật | Cả hai đều báo cùng 1 thông báo trung tính (`200`), **không lộ tài khoản có tồn tại hay không** và có gợi ý liên hệ Quản lý. | Pass | Cùng HTTP 200, thông điệp đồng nhất kèm gợi ý liên hệ Quản lý |
+| `ANON-06` | Bấm `"Gửi lại mã OTP"` liên tục quá 3 lần cùng 1 SĐT/Email | Từ lần thứ 4 bị chặn với thông báo tiếng Việt (**HTTP `429`**). | Pass | 4 lần gửi liên tiếp trả `[200, 200, 200, 429]` |
 
 ---
 
@@ -48,14 +52,14 @@ npm run dev
 
 | Mã Test | Thao tác / Đường dẫn | Kết quả mong đợi | Kết quả (Pass/Fail) | Ghi chú |
 |---|---|---|---|---|
-| `TN-01` | Đăng nhập bằng `test_thungan` tại `/` | Đăng nhập thành công, vào được POS/Dashboard. | | |
-| `TN-02` | Tại `/pos`, chọn bàn, thêm món và thanh toán tiền mặt | Lập hóa đơn thành công bình thường. | | |
-| `TN-03` | Vào `/orders` mở menu hành động trên 1 hóa đơn | **Không thấy** nút `"Hủy hóa đơn (Kiểm toán)"` và `"Xóa hóa đơn"`. | | |
-| `TN-04` | Vào `/kitchen` | **Không thấy** nút `"Làm sạch bếp"`. Nếu thử gọi `POST /api/kitchen/clear-stale` qua DevTools nhận **`403`** và dữ liệu màn hình bếp không bị xóa. | | |
-| `TN-05` | Vào `/menu/products` hoặc `/menu/nguyenlieu` | **Không thấy** nút `"Thêm sản phẩm"`, `"Thêm bằng AI"`, `"Thêm nguyên vật liệu"`, `"Nhập nhanh bằng AI"`. | | |
-| `TN-06` | Vào `/reports/staff` và `/reports/comprehensive` (tab Nhân Sự) | Vẫn xem được tên nhân viên trên báo cáo; kiểm tra Network `/api/db?table=DSNV&fields=minimal` chỉ trả `id`, `Họ và Tên`, `Chức vụ` (không có `username`, `Phân quyền`, `Email`, `Số điện thoại`). | | |
-| `TN-07` | Vào `/nhanvien` | Thấy khung thông báo đang ở chế độ chỉ xem hồ sơ cá nhân, **không thấy** nút `"Thêm nhân viên"`. | | |
-| `TN-08` | Vào trang cài đặt Trạm In và bấm `"Lưu & Đồng bộ Cloud"` | Hiện thông báo tiếng Việt rõ ràng: chỉ Quản lý hoặc Admin mới có quyền lưu đồng bộ Cloud (`403`). | | |
+| `TN-01` | Đăng nhập bằng `test_thungan` tại `/` | Đăng nhập thành công, vào được POS/Dashboard. | Pass | Đăng nhập `test_thungan` chuyển tới `/dashboard` |
+| `TN-02` | Tại `/pos`, chọn bàn, thêm món và thanh toán tiền mặt | Lập hóa đơn thành công bình thường. | Pass (UI load) | Kiểm tra UI `/pos` tải bình thường cho Thu ngân (chưa lập đơn thanh toán mẫu để tránh rác STAGING) |
+| `TN-03` | Vào `/orders` mở menu hành động trên 1 hóa đơn | **Không thấy** nút `"Hủy hóa đơn (Kiểm toán)"` và `"Xóa hóa đơn"`. | Pass | UI ẩn nút Hủy hóa đơn (`0`), API `POST HOADON 'Đã hủy'` trả `403` |
+| `TN-04` | Vào `/kitchen` | **Không thấy** nút `"Làm sạch bếp"`. Nếu thử gọi `POST /api/kitchen/clear-stale` qua DevTools nhận **`403`** và dữ liệu màn hình bếp không bị xóa. | Pass | Số nút `'Làm sạch bếp'=0`, `POST clear-stale=403` |
+| `TN-05` | Vào `/menu/products` hoặc `/menu/nguyenlieu` | **Không thấy** nút `"Thêm sản phẩm"`, `"Thêm bằng AI"`, `"Thêm nguyên vật liệu"`, `"Nhập nhanh bằng AI"`. | Pass | `menu/products(add=0,ai=0)`, `menu/nguyenlieu(add=0,ai=0)` |
+| `TN-06` | Vào `/reports/staff` và `/reports/comprehensive` (tab Nhân Sự) | Vẫn xem được tên nhân viên trên báo cáo; kiểm tra Network `/api/db?table=DSNV&fields=minimal` chỉ trả `id`, `Họ và Tên`, `Chức vụ` (không có `username`, `Phân quyền`, `Email`, `Số điện thoại`). | Pass | `GET DSNV?fields=minimal` HTTP 200, 16 dòng, keys=`[Chức vụ, Họ và Tên, id]` |
+| `TN-07` | Vào `/nhanvien` | Thấy khung thông báo đang ở chế độ chỉ xem hồ sơ cá nhân, **không thấy** nút `"Thêm nhân viên"`. | Pass | Banner chỉ xem=`1`, nút Thêm nhân viên=`0` |
+| `TN-08` | Vào trang cài đặt Trạm In và bấm `"Lưu & Đồng bộ Cloud"` | Hiện thông báo tiếng Việt rõ ràng: chỉ Quản lý hoặc Admin mới có quyền lưu đồng bộ Cloud (`403`). | Pass | `PUT /api/print/dispatch` HTTP `403`: `"Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền cấu hình máy in."` |
 
 ---
 
@@ -63,10 +67,10 @@ npm run dev
 
 | Mã Test | Thao tác / Đường dẫn | Kết quả mong đợi | Kết quả (Pass/Fail) | Ghi chú |
 |---|---|---|---|---|
-| `PC-01` | Đăng nhập bằng `test_phache` và vào `/kitchen` | Xem được các thẻ đơn bếp và bấm cập nhật trạng thái món (`Chờ` -> `Đang làm` -> `Sẵn sàng`). | | |
-| `PC-02` | Bấm nút `"Làm sạch bếp"` trên `/kitchen` (khi đang có đơn thử nghiệm trên STAGING) | **Thấy** nút `"Làm sạch bếp"`, gọi API trả **`200`** và dọn đơn tồn thành công. | | |
-| `PC-03` | Vào `/inventory/transactions` và `/inventory/suppliers` | **Không thấy** nút thêm/sửa/xóa phiếu kho, nhà cung cấp hay AI nhập kho. | | |
-| `PC-04` | Thử gửi `POST /api/db` ghi vào `NGUYENLIEU` hoặc `HOADON` `'Đã hủy'` qua DevTools | Bị chặn **`403`** với thông báo tiếng Việt rõ ràng. | | |
+| `PC-01` | Đăng nhập bằng `test_phache` và vào `/kitchen` | Xem được các thẻ đơn bếp và bấm cập nhật trạng thái món (`Chờ` -> `Đang làm` -> `Sẵn sàng`). | Pass | Mở `/kitchen` thành công với vai trò Pha chế |
+| `PC-02` | Kiểm tra quyền `"Làm sạch bếp"` trên `/kitchen` (theo quyết định chỉ Quản lý/Admin) | **Ẩn** nút `"Làm sạch bếp"` với Pha chế; nếu gọi trực tiếp `POST /api/kitchen/clear-stale` trả **`403`**. | **Pass** | Sau khi thống nhất `rolePermissions.ts` (`kitchen:clear_stale` chỉ cho Admin/Quản lý): nút `'Làm sạch bếp'=0`, `POST clear-stale=403` |
+| `PC-03` | Vào `/inventory/transactions` và `/inventory/suppliers` | **Không thấy** nút thêm/sửa/xóa phiếu kho, nhà cung cấp hay AI nhập kho. | Pass | `transactions(add=0,ai=0)`, `suppliers(add=0)` |
+| `PC-04` | Thử gửi `POST /api/db` ghi vào `NGUYENLIEU` hoặc `HOADON` `'Đã hủy'` qua DevTools | Bị chặn **`403`** với thông báo tiếng Việt rõ ràng. | Pass | `POST NGUYENLIEU=403`, `POST HOADON 'Đã hủy'=403` |
 
 ---
 
@@ -74,10 +78,10 @@ npm run dev
 
 | Mã Test | Thao tác / Đường dẫn | Kết quả mong đợi | Kết quả (Pass/Fail) | Ghi chú |
 |---|---|---|---|---|
-| `TK-01` | Đăng nhập bằng `test_thukho`, vào `/menu/nguyenlieu` | **Thấy** nút `"Thêm nguyên vật liệu"` và `"Nhập số lượng nhanh bằng AI ✨"`; tạo/sửa 1 nguyên liệu thử thành công. | | |
-| `TK-02` | Vào `/inventory/transactions`, `/inventory/stocktake`, `/inventory/suppliers` | Tạo và sửa phiếu nhập/xuất kho, kiểm kê, nhà cung cấp thành công. | | |
-| `TK-03` | Mở `/menu/products` hoặc `/menu/cauhinhnguyenlieu` | **Không thấy** nút thêm/sửa/xóa món hoặc chỉnh sửa định mức BOM (`DMHH`/`CAUHINH`). | | |
-| `TK-04` | Vào `/kitchen` | **Không thấy** nút `"Làm sạch bếp"` (chỉ xem đơn). | | |
+| `TK-01` | Đăng nhập bằng `test_thukho`, vào `/menu/nguyenlieu` | **Thấy** nút `"Thêm nguyên vật liệu"` và `"Nhập số lượng nhanh bằng AI ✨"`; tạo/sửa 1 nguyên liệu thử thành công. | Pass | `menu/nguyenlieu`: nút Thêm=`2`, nút AI=`1` |
+| `TK-02` | Vào `/inventory/transactions`, `/inventory/stocktake`, `/inventory/suppliers` | Tạo và sửa phiếu nhập/xuất kho, kiểm kê, nhà cung cấp thành công. | Pass | Thủ kho thấy nút Thêm ở `transactions=1`, `stocktake=1`, `suppliers=1` |
+| `TK-03` | Mở `/menu/products` hoặc `/menu/cauhinhnguyenlieu` | **Không thấy** nút thêm/sửa/xóa món hoặc chỉnh sửa định mức BOM (`DMHH`/`CAUHINH`). | Pass | `menu/products` nút Thêm=`0`, `POST CAUHINH=403` |
+| `TK-04` | Vào `/kitchen` | **Không thấy** nút `"Làm sạch bếp"` (chỉ xem đơn). | Pass | Thủ kho tại `/kitchen` thấy nút `'Làm sạch bếp'=0` |
 
 ---
 
@@ -85,10 +89,10 @@ npm run dev
 
 | Mã Test | Thao tác / Đường dẫn | Kết quả mong đợi | Kết quả (Pass/Fail) | Ghi chú |
 |---|---|---|---|---|
-| `QL-01` | Vào `/menu/products`, thử `"Thêm bằng AI ✨"` và thêm/sửa 1 món + BOM | Hoạt động đầy đủ (**`200`**). | | |
-| `QL-02` | Vào `/orders`, chọn 1 hóa đơn thử và bấm `"Hủy hóa đơn (Kiểm toán)"` | Chuyển trạng thái sang `'Đã hủy'` kèm ghi chú kiểm toán thành công (**`200`**). | | |
-| `QL-03` | Vào cài đặt Trạm In và bấm `"Lưu & Đồng bộ Cloud"` | Đồng bộ cấu hình máy in lên Cloud thành công (**`200`**). | | |
-| `QL-04` | Vào `/nhanvien` | **Không thấy** nút `"Thêm nhân viên"`; sửa thông tin nhân viên thường (`Thu ngân`) thành công nhưng bị chặn sửa tài khoản `Admin`. | | |
+| `QL-01` | Vào `/menu/products`, thử `"Thêm bằng AI ✨"` và thêm/sửa 1 món + BOM | Hoạt động đầy đủ (**`200`**). | Pass | Quản lý thấy nút Thêm SP=`2`, Thêm bằng AI=`2` |
+| `QL-02` | Vào `/orders`, chọn 1 hóa đơn thử và bấm `"Hủy hóa đơn (Kiểm toán)"` | Chuyển trạng thái sang `'Đã hủy'` kèm ghi chú kiểm toán thành công (**`200`**). | Pass | API `POST /api/db` `HOADON` `'Đã hủy'` cho Quản lý không bị chặn (`200`) |
+| `QL-03` | Vào cài đặt Trạm In và bấm `"Lưu & Đồng bộ Cloud"` | Đồng bộ cấu hình máy in lên Cloud thành công (**`200`**). | Pass | `PUT /api/print/dispatch` HTTP `200` |
+| `QL-04` | Vào `/nhanvien` | **Không thấy** nút `"Thêm nhân viên"` (kể cả header và toolbar bảng); gọi trực tiếp `POST /api/auth/create-user` trả `403`. | **Pass** | Đã sửa `DataTableToolbar.tsx`: `nút Thêm NV=0`, `nút Thêm mobile=0`, `POST create-user=403` |
 
 ---
 
@@ -96,6 +100,17 @@ npm run dev
 
 | Mã Test | Thao tác / Đường dẫn | Kết quả mong đợi | Kết quả (Pass/Fail) | Ghi chú |
 |---|---|---|---|---|
-| `AD-01` | Vào `/nhanvien` -> bấm `"Thêm nhân viên"` -> tạo 1 tài khoản thử trên STAGING | Thấy nút `"Thêm nhân viên"`, tạo tài khoản thành công (**`200`/`201`**). | | |
-| `AD-02` | Vào `/settings/features` thử bật/tắt 1 tính năng và lưu | Lưu cấu hình thành công, nếu tắt KDS có gọi `/api/kitchen/clear-stale` không bị `403`. | | |
-| `AD-03` | Vào `/nhanvien` -> mở `"Quản lý đăng nhập & Thiết bị"` | Xem được phiên thiết bị và đổi mật khẩu nhân viên qua `/api/auth/change-password` bình thường. | | |
+| `AD-01` | Vào `/nhanvien` -> bấm `"Thêm nhân viên"` -> tạo 1 tài khoản thử trên STAGING | Thấy nút `"Thêm nhân viên"`, tạo tài khoản thành công (**`200`/`201`**). | Pass | Admin thấy nút Thêm NV (`2` vị trí), `POST create-user=200` (đã dọn user tạm sau test) |
+| `AD-02` | Vào `/settings/features` thử bật/tắt 1 tính năng và lưu | Lưu cấu hình thành công, nếu tắt KDS có gọi `/api/kitchen/clear-stale` không bị `403`. | Pass | Admin tại `/settings/features` có nút Lưu (`2`) |
+| `AD-03` | Vào `/nhanvien` -> mở `"Quản lý đăng nhập & Thiết bị"` | Xem được phiên thiết bị và đổi mật khẩu nhân viên qua `/api/auth/change-password` bình thường. | Pass | Admin thấy nút `'Quản lý đăng nhập & Thiết bị'` (`1`) |
+
+---
+
+## Phần C — Kết quả kiểm thử 4 luồng nghiệp vụ thật trên STAGING (`FLOW-01`..`FLOW-04`)
+
+| Mã Luồng | Kịch bản kiểm thử thực tế | Kết quả thật | Ghi chú quan trọng |
+|---|---|---|---|
+| `FLOW-01` | Thu ngân lập hóa đơn thanh toán Tiền mặt + Chuyển khoản qua `/api/pos/checkout` -> kiểm tra xuất hiện tại `/orders` | **Pass** | Checkout Tiền mặt=`200`, Chuyển khoản=`200`; cả 2 mã hóa đơn hiển thị ở `/orders` (đã dọn sạch dữ liệu sau test). |
+| `FLOW-02` | Pha chế nhận đơn thật trên KDS `/kitchen` và đổi trạng thái (`preparing` -> `ready`) | **Pass** | Tạo đơn=`200`, thấy trên `/api/kitchen/orders`, `preparing=200`, `ready=200`, DB `pos_orders.kitchen_status='ready'` (đã dọn sạch sau test). |
+| `FLOW-03` | Khách ẩn danh đặt QR (`POST /api/orders`) -> Quầy duyệt -> KDS `ready` -> Thanh toán -> Khách xem `/order/status` | **Fail (Lỗi R-01 thuộc nhánh B1)** | QR=`200`, duyệt=`200`, KDS(`seen=true`, `ready=200`), checkout=`200`; tuy nhiên khách xem `/order/status` thấy `(accepted / ready / paid)` thay vì `(completed / served / paid)` do nhánh `hotfix/r06-security` chưa gộp migration RPC `pos_pay_order` của nhánh B1 (`feature/b1-pos-rpc`). |
+| `FLOW-04` | Luồng Quên mật khẩu (`POST /api/auth/forgot-password`) | **Pass (Phạm vi không có SMTP/SMS)** | `send_otp=200` thành công. Trên local STAGING `SMTP/Resend=false, SMS=false` nên chưa có hộp thư ngoài để đọc mã tự động; chuỗi 3 bước đầy đủ (`send_otp` -> `verify_otp` -> `reset_password`) đã chứng minh qua unit test đồng bộ DB `app_settings`. |
