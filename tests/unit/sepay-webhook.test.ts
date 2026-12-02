@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import sepayWebhookHandler, { extractPaymentKeywords } from '@/pages/api/payment/sepay-webhook';
+import sepayWebhookHandler, {
+  extractPaymentKeywords,
+  resetProcessedSePayTransactions,
+} from '@/pages/api/payment/sepay-webhook';
 
 const { createAdminSupabaseClient } = vi.hoisted(() => ({
   createAdminSupabaseClient: vi.fn(),
@@ -46,7 +49,22 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
   describe('sepayWebhookHandler', () => {
     beforeEach(() => {
       vi.clearAllMocks();
+      resetProcessedSePayTransactions();
       delete process.env.SEPAY_API_KEY;
+    });
+
+    it('fails closed with 503 when SEPAY_API_KEY is not configured', async () => {
+      const req: any = { method: 'POST', headers: {}, body: { id: 10001 } };
+      let statusCode = 0;
+      const res: any = {
+        status: vi.fn((code: number) => {
+          statusCode = code;
+          return { json: vi.fn() };
+        }),
+      };
+
+      await sepayWebhookHandler(req, res);
+      expect(statusCode).toBe(503);
     });
 
     it('rejects non-POST requests with 405', async () => {
@@ -84,6 +102,7 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
     });
 
     it('processes valid incoming transfer and broadcasts to POS', async () => {
+      process.env.SEPAY_API_KEY = 'test_secret_key_123';
       const broadcastMock = vi.fn(async () => ({}));
       const chain = {
         select: vi.fn(() => chain),
@@ -104,7 +123,7 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
 
       const req: any = {
         method: 'POST',
-        headers: {},
+        headers: { authorization: 'Apikey test_secret_key_123' },
         body: {
           id: 99999,
           gateway: 'MBBank',
@@ -138,6 +157,7 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
     });
 
     it('enforces idempotency: ignores duplicate webhook replay for already processed transaction', async () => {
+      process.env.SEPAY_API_KEY = 'test_secret_key_123';
       const broadcastMock = vi.fn(async () => ({}));
       const chain = {
         select: vi.fn(() => chain),
@@ -156,7 +176,7 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
 
       const req: any = {
         method: 'POST',
-        headers: {},
+        headers: { authorization: 'Apikey test_secret_key_123' },
         body: {
           id: 88888,
           gateway: 'Vietcombank',
@@ -197,6 +217,7 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
     });
 
     it('enforces idempotency: returns 200 without overwriting if invoice is already Đã thanh toán in DB', async () => {
+      process.env.SEPAY_API_KEY = 'test_secret_key_123';
       const updateMock = vi.fn();
       const chain = {
         select: vi.fn(() => chain),
@@ -218,7 +239,7 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
 
       const req: any = {
         method: 'POST',
-        headers: {},
+        headers: { authorization: 'Apikey test_secret_key_123' },
         body: {
           id: 77777,
           gateway: 'Techcombank',

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 
@@ -45,23 +46,37 @@ function markTransactionProcessed(id: string | number) {
   processedTransactionIds.add(id);
 }
 
+export function resetProcessedSePayTransactions() {
+  processedTransactionIds.clear();
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', ['POST']);
     return res.status(405).json({ success: false, error: `Method ${req.method} Not Allowed` });
   }
 
-  // 1. Xác thực API Key từ SePay (nếu cấu hình SEPAY_API_KEY trong biến môi trường)
-  const expectedApiKey = process.env.SEPAY_API_KEY;
-  if (expectedApiKey) {
-    const authHeader = req.headers.authorization || '';
-    const match = authHeader.match(/^(?:Apikey|Bearer)\s+(.+)$/i);
-    const providedKey = match ? match[1].trim() : authHeader.trim();
+  // 1. Xác thực API Key từ SePay theo cơ chế fail-closed (bắt buộc cấu hình SEPAY_API_KEY)
+  const expectedApiKey = (process.env.SEPAY_API_KEY || '').trim();
+  if (!expectedApiKey) {
+    return res.status(503).json({
+      success: false,
+      error: 'SePay Webhook chưa được cấu hình SEPAY_API_KEY trên máy chủ.',
+    });
+  }
 
-    if (providedKey !== expectedApiKey) {
-      console.warn('[SePay Webhook] Unauthorized request received with header:', authHeader);
-      return res.status(401).json({ success: false, error: 'Unauthorized: Invalid SePay API Key' });
-    }
+  const authHeader = String(req.headers.authorization || '');
+  const match = authHeader.match(/^(?:Apikey|Bearer)\s+(.+)$/i);
+  const providedKey = (match ? match[1] : authHeader).trim();
+
+  const expectedBuf = Buffer.from(expectedApiKey, 'utf8');
+  const providedBuf = Buffer.from(providedKey, 'utf8');
+  const isValidKey =
+    providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+  if (!isValidKey) {
+    console.warn('[SePay Webhook] Unauthorized request received');
+    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid SePay API Key' });
   }
 
   const payload: SePayWebhookBody = req.body || {};
@@ -149,7 +164,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .delete()
           .eq('table_id', resolvedTableId);
 
-        // Hoàn tất và dọn dẹp các đơn bếp của bàn đó
+        // Hoàn tất và dọn dẹp các đơn bếp chưa thanh toán của bàn đó
         await supabase
           .from('pos_orders')
           .update({
@@ -159,7 +174,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             payment_method: 'Chuyển khoản SePay',
             updated_at: new Date().toISOString(),
           })
-          .eq('table_id', resolvedTableId);
+          .eq('table_id', resolvedTableId)
+          .eq('payment_status', 'unpaid');
       }
 
       // 5. Gửi Realtime Broadcast tới toàn bộ màn hình POS đang mở

@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { POST as forgotPasswordPOST } from '@/app/api/auth/forgot-password/route';
 import { POST as changePasswordPOST } from '@/app/api/auth/change-password/route';
 import { memoryOtpStore } from '@/lib/supabase/passwordSync';
+import { resetRateLimiter } from '@/lib/security/apiGuards';
 
 const mockUpdateUserById = vi.fn().mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
 const mockCreateUser = vi.fn().mockResolvedValue({ data: { user: { id: 'u2' } }, error: null });
@@ -26,7 +27,14 @@ const mockStaffList = [
   },
 ];
 
+const { mockGetAuthenticatedStaff, mockGetStaffRole } = vi.hoisted(() => ({
+  mockGetAuthenticatedStaff: vi.fn(),
+  mockGetStaffRole: vi.fn(),
+}));
+
 vi.mock('@/lib/supabase/server', () => ({
+  getAuthenticatedStaff: mockGetAuthenticatedStaff,
+  getStaffRole: mockGetStaffRole,
   createAdminSupabaseClient: () => ({
     auth: {
       admin: {
@@ -73,6 +81,13 @@ describe('Luồng Quên mật khẩu (OTP Email/SĐT) & Đổi mật khẩu khi 
   beforeEach(() => {
     mockStaffList[0].password = 'OldPassword123!';
     vi.clearAllMocks();
+    resetRateLimiter('change-password');
+    mockGetAuthenticatedStaff.mockResolvedValue({
+      id: 'u1',
+      email: 'thungan@gmail.com',
+      user_metadata: { username: 'thungan', role: 'Nhân viên' },
+    });
+    mockGetStaffRole.mockResolvedValue({ role: 'Nhân viên', isAdmin: false });
   });
 
   it('Quên mật khẩu: Gửi OTP qua Số điện thoại -> Xác thực OTP -> Nhập 2 lần mật khẩu mới và đổi thành công', async () => {

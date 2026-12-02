@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
+import { isAdminRole } from '@/lib/security/apiGuards';
 
 const DSNV_COLUMNS = [
   '_RowNumber',
@@ -37,11 +38,27 @@ function sanitizeDsnvRecord(raw: Record<string, any>, cleanUsername: string, cle
 }
 
 export async function POST(request: NextRequest) {
+  const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+  if (!staff) {
+    return NextResponse.json(
+      { success: false, error: 'Bạn cần đăng nhập để thực hiện thao tác này.' },
+      { status: 401 }
+    );
+  }
+
   const supabaseAdmin = createAdminSupabaseClient();
   if (!supabaseAdmin) {
     return NextResponse.json(
       { success: false, error: 'Chưa cấu hình SUPABASE_SERVICE_ROLE_KEY trên máy chủ.' },
       { status: 503 }
+    );
+  }
+
+  const roleInfo = await getStaffRole(supabaseAdmin, staff);
+  if (!isAdminRole(roleInfo)) {
+    return NextResponse.json(
+      { success: false, error: 'Chỉ Quản trị viên (Admin) mới có quyền tạo tài khoản nhân viên.' },
+      { status: 403 }
     );
   }
 

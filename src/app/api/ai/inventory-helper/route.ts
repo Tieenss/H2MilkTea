@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedStaff } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
+import { createInMemoryRateLimiter, isInventoryAllowedRole } from '@/lib/security/apiGuards';
+
+const inventoryHelperLimiter = createInMemoryRateLimiter({
+  name: 'ai-inventory-helper',
+  windowMs: 60 * 1000,
+  maxRequests: 10,
+});
 
 function parseJsonSafely(rawText: string): any {
   const trimmed = rawText.trim();
@@ -83,6 +90,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Vui lòng đăng nhập để sử dụng Trợ lý AI Kho.' },
         { status: 401 }
+      );
+    }
+
+    const roleInfo = await getStaffRole(createAdminSupabaseClient(), staff);
+    if (!isInventoryAllowedRole(roleInfo)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý, Admin hoặc Thủ kho mới có quyền dùng Trợ lý AI Kho.' },
+        { status: 403 }
+      );
+    }
+
+    const rl = inventoryHelperLimiter.check(staff.id || staff.email || 'staff');
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Quá nhiều yêu cầu AI Kho. Vui lòng thử lại sau ít phút.' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
       );
     }
     const body = await request.json();

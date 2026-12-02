@@ -1,13 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const { getAuthenticatedStaff, createAdminSupabaseClient } = vi.hoisted(() => ({
+const { getAuthenticatedStaff, getStaffRole, createAdminSupabaseClient } = vi.hoisted(() => ({
   getAuthenticatedStaff: vi.fn(),
+  getStaffRole: vi.fn(),
   createAdminSupabaseClient: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
   getAuthenticatedStaff,
+  getStaffRole,
   createAdminSupabaseClient,
 }));
 
@@ -27,6 +29,7 @@ describe('Kitchen Cleanup & Checkout Logic Flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAuthenticatedStaff.mockResolvedValue({ id: 'staff-1', username: 'admin', fullName: 'Quản trị viên' });
+    getStaffRole.mockResolvedValue({ role: 'Admin', isAdmin: true });
   });
 
   it('1. Đảm bảo checkout không chèn idempotency_key vào HOADON và cập nhật kitchen_status: served', async () => {

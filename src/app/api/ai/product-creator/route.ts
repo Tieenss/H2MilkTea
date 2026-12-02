@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedStaff } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
+import { createInMemoryRateLimiter, isManagerOrAdminRole } from '@/lib/security/apiGuards';
+
+const productCreatorLimiter = createInMemoryRateLimiter({
+  name: 'ai-product-creator',
+  windowMs: 60 * 1000,
+  maxRequests: 10,
+});
 
 // Kho ảnh minh họa đồ uống/món ăn chất lượng cao theo danh mục
 const DRINK_IMAGE_PRESETS: Record<string, string[]> = {
@@ -139,10 +146,28 @@ export async function POST(request: NextRequest) {
   try {
     const cookieHeader = request.headers.get('cookie') || '';
     const staff = await getAuthenticatedStaff(cookieHeader);
-    const hasClientToken = cookieHeader.includes('authToken=') || cookieHeader.includes('staffUser=');
 
-    if (!staff && !hasClientToken) {
-      // Vẫn cho phép thực thi trên môi trường quản trị nội bộ nhưng ghi nhận ngữ cảnh
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Vui lòng đăng nhập để sử dụng Trợ lý AI tạo món.' },
+        { status: 401 }
+      );
+    }
+
+    const roleInfo = await getStaffRole(createAdminSupabaseClient(), staff);
+    if (!isManagerOrAdminRole(roleInfo)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền dùng AI tạo món.' },
+        { status: 403 }
+      );
+    }
+
+    const rl = productCreatorLimiter.check(staff.id || staff.email || 'staff');
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Quá nhiều yêu cầu tạo món bằng AI. Vui lòng thử lại sau ít phút.' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+      );
     }
 
     const body = await request.json();
