@@ -293,36 +293,44 @@ export default function ProductPage() {
             )}
           </Button>
 
-          <Button
-            onClick={() => {
-              if (!isAdmin && !isManager) {
-                toast.error('Bạn không có quyền thực hiện chức năng này!');
-                return;
-              }
-              setIsAIModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white shadow-sm font-semibold"
-          >
-            <Sparkles className="h-4 w-4 text-yellow-300 animate-pulse" />
-            Thêm bằng AI ✨
-          </Button>
+          {(isAdmin || isManager) && (
+            <Button
+              onClick={() => {
+                if (!isAdmin && !isManager) {
+                  toast.error('Bạn không có quyền thực hiện chức năng này!');
+                  return;
+                }
+                setIsAIModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white shadow-sm font-semibold"
+            >
+              <Sparkles className="h-4 w-4 text-yellow-300 animate-pulse" />
+              Thêm bằng AI ✨
+            </Button>
+          )}
 
           <Dialog
             open={isDialogOpen}
             onOpenChange={(isOpen) => {
+              if (isOpen && !isAdmin && !isManager) {
+                toast.error('Chỉ Quản lý hoặc Admin mới có quyền chỉnh sửa thực đơn!');
+                return;
+              }
               if (!isOpen) resetForm();
               setIsDialogOpen(isOpen);
             }}
           >
-            <DialogTrigger asChild>
-              <Button
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
-                onClick={handleAddNew}
-              >
-                <Plus className="h-4 w-4" />
-                Thêm sản phẩm
-              </Button>
-            </DialogTrigger>
+            {(isAdmin || isManager) && (
+              <DialogTrigger asChild>
+                <Button
+                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
+                  onClick={handleAddNew}
+                >
+                  <Plus className="h-4 w-4" />
+                  Thêm sản phẩm
+                </Button>
+              </DialogTrigger>
+            )}
             <DialogContent className="w-screen h-screen max-w-none max-h-none m-0 p-0 rounded-none border-0 flex flex-col">
               <DialogHeader className="flex-shrink-0 px-4 sm:px-6 py-4 border-b border-gray-200 bg-white shadow-sm">
                 <div className="flex items-center justify-between">

@@ -234,7 +234,12 @@ export default function SystemFeaturesSettingsPage() {
 
     if (wasKitchenEnabled && isKitchenNowDisabled) {
       try {
-        await fetch('/api/kitchen/clear-stale', { method: 'POST' });
+        const clearRes = await fetch('/api/kitchen/clear-stale', { method: 'POST' });
+        if (clearRes.status === 403 || clearRes.status === 401) {
+          const clearJson = await clearRes.json().catch(() => ({}));
+          toast.error(clearJson?.error || 'Bạn không có quyền dọn đơn bếp trên hệ thống.', { id: toastId });
+          return;
+        }
       } catch {
         // Bỏ qua nếu không có đơn treo
       }

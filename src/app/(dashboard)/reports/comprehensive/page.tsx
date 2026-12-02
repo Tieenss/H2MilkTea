@@ -95,7 +95,9 @@ const ComprehensiveReport = () => {
         AuthUtils.getAllNguyenLieu(),
         AuthUtils.getAllNhapXuatKho(),
         AuthUtils.getAllKiemKeKho(),
-        AuthUtils.getAllNhanVien(),
+        typeof (AuthUtils as any).getStaffDirectory === 'function'
+          ? (AuthUtils as any).getStaffDirectory()
+          : AuthUtils.getAllNhanVien(),
         AuthUtils.getAllHoaDon(),
         AuthUtils.getAllKhachHang(),
       ]);

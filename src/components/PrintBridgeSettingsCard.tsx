@@ -154,7 +154,7 @@ export function PrintBridgeSettingsCard() {
       setConfig(nextConfig);
       savePrintDeviceConfig(nextConfig);
 
-      await fetch('/api/print/dispatch', {
+      const syncRes = await fetch('/api/print/dispatch', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -165,9 +165,17 @@ export function PrintBridgeSettingsCard() {
         }),
       }).catch(() => null);
 
-      toast.success(
-        `Đã tự động gán Máy in Hóa đơn (${nextConfig.receiptPrinterName}) & Tem ly (${nextConfig.labelPrinterName}) và lưu đồng bộ!`
-      );
+      if (syncRes && (syncRes.status === 403 || syncRes.status === 401)) {
+        const errJson = await syncRes.json().catch(() => ({}));
+        toast(
+          `Đã nhận diện máy in trên máy này. ${errJson?.error || 'Chỉ Quản lý hoặc Admin mới có quyền đồng bộ cấu hình máy in lên Cloud.'}`,
+          { icon: 'ℹ️' }
+        );
+      } else {
+        toast.success(
+          `Đã tự động gán Máy in Hóa đơn (${nextConfig.receiptPrinterName}) & Tem ly (${nextConfig.labelPrinterName}) và lưu đồng bộ!`
+        );
+      }
     } finally {
       setScanning(false);
     }
@@ -207,8 +215,16 @@ export function PrintBridgeSettingsCard() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.success) {
         toast.success('Đã lưu cấu hình máy in và đồng bộ lên Cloud cho các thiết bị khác!');
+      } else if (res.status === 403 || res.status === 401) {
+        toast.error(
+          data?.error ||
+            'Đã lưu cấu hình trên thiết bị này. Chỉ Quản lý hoặc Admin mới có quyền lưu cấu hình đồng bộ Cloud.'
+        );
       } else {
-        toast.success('Đã lưu cấu hình máy in trên thiết bị này (Cloud sync chưa khả dụng).');
+        toast(
+          data?.error || 'Đã lưu cấu hình máy in trên thiết bị này (Cloud sync chưa khả dụng).',
+          { icon: 'ℹ️' }
+        );
       }
     } catch {
       toast.success('Đã lưu cấu hình máy in trên thiết bị này.');

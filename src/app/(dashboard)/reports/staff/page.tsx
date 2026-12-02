@@ -100,7 +100,9 @@ const StaffReport = () => {
       
       const [hoaDonRes, nhanVienRes] = await Promise.all([
         AuthUtils.getAllHoaDon(),
-        AuthUtils.getAllNhanVien()
+        typeof (AuthUtils as any).getStaffDirectory === 'function'
+          ? (AuthUtils as any).getStaffDirectory()
+          : AuthUtils.getAllNhanVien()
       ]);
 
       const hoaDonData = Array.isArray(hoaDonRes) ? hoaDonRes : (hoaDonRes?.data || []);

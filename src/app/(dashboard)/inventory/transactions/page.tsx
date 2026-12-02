@@ -36,6 +36,7 @@ export default function InventoryTransactionsPage() {
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isManager, setIsManager] = useState(false);
+  const [canManageInventory, setCanManageInventory] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -88,10 +89,13 @@ export default function InventoryTransactionsPage() {
       return;
     }
 
-    const isAdminUser = userData['Phân quyền'] === 'Admin';
-    const isManagerUser = userData['Phân quyền'] === 'Quản lý';
+    const roleText = String(userData['Phân quyền'] || userData.role || '').trim().toLowerCase();
+    const isAdminUser = roleText === 'admin' || roleText === 'quản trị viên';
+    const isManagerUser = roleText === 'quản lý' || roleText === 'giám đốc' || roleText === 'manager';
+    const isInventoryUser = isAdminUser || isManagerUser || roleText === 'thủ kho' || roleText === 'kho';
     setIsAdmin(isAdminUser);
     setIsManager(isManagerUser);
+    setCanManageInventory(isInventoryUser);
   }, [router]);
 
   const handleViewDetails = (transaction: InventoryTransaction) => {
@@ -100,29 +104,37 @@ export default function InventoryTransactionsPage() {
   };
 
   const handleEditTransaction = (transaction: InventoryTransaction) => {
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền sửa giao dịch kho!');
+      return;
+    }
     setSelectedTransaction(transaction);
     setIsEditing(true);
     setShowFormModal(true);
   };
 
   const handleAddTransaction = () => {
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền thêm giao dịch kho!');
+      return;
+    }
     setSelectedTransaction(null);
     setIsEditing(false);
     setShowFormModal(true);
   };
 
   const handleDeleteTransaction = async (transactionId: string) => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền xóa giao dịch kho!');
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền xóa giao dịch kho!');
       return;
     }
 
     try {
       await deleteTransaction(transactionId);
       toast.success('Xóa giao dịch thành công!');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error deleting transaction:', error);
-      toast.error('Có lỗi xảy ra khi xóa giao dịch');
+      toast.error(error?.message || 'Có lỗi xảy ra khi xóa giao dịch');
     }
   };
 
@@ -136,9 +148,9 @@ export default function InventoryTransactionsPage() {
         toast.success('Thêm giao dịch thành công!');
       }
       fetchTransactions();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error submitting transaction form:', error);
-      toast.error('Có lỗi xảy ra khi lưu giao dịch');
+      toast.error(error?.message || 'Có lỗi xảy ra khi lưu giao dịch');
       throw error;
     }
   };
@@ -212,19 +224,23 @@ export default function InventoryTransactionsPage() {
             Làm mới
           </Button>
 
-          <Button
-            type="button"
-            onClick={() => setIsAIQuickModalOpen(true)}
-            className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white font-semibold"
-          >
-            <Sparkles className="w-4 h-4 mr-1.5 text-yellow-300 animate-pulse" />
-            Nhập/Xuất nhanh bằng AI ✨
-          </Button>
+          {canManageInventory && (
+            <>
+              <Button
+                type="button"
+                onClick={() => setIsAIQuickModalOpen(true)}
+                className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white font-semibold"
+              >
+                <Sparkles className="w-4 h-4 mr-1.5 text-yellow-300 animate-pulse" />
+                Nhập/Xuất nhanh bằng AI ✨
+              </Button>
 
-          <Button onClick={handleAddTransaction} className="bg-green-600 hover:bg-green-700">
-            <Plus className="w-4 h-4 mr-2" />
-            Thêm giao dịch
-          </Button>
+              <Button onClick={handleAddTransaction} className="bg-green-600 hover:bg-green-700">
+                <Plus className="w-4 h-4 mr-2" />
+                Thêm giao dịch
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -309,7 +325,7 @@ export default function InventoryTransactionsPage() {
             onEditTransaction={handleEditTransaction}
             onDeleteTransaction={handleDeleteTransaction}
             isAdmin={isAdmin}
-            isManager={isManager}
+            isManager={canManageInventory}
           />
         </CardContent>
       </Card>

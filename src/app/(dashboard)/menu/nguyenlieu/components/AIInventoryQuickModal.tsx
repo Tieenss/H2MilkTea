@@ -278,6 +278,9 @@ export function AIInventoryQuickModal({
             'Đơn vị cơ sở': item.baseUnit || 'Gram',
             'Hệ số quy đổi': String(item.conversionFactor || 1000),
           });
+          if (createRes && !Array.isArray(createRes) && createRes.success === false) {
+            throw new Error(createRes.message || 'Bạn không có quyền thêm nguyên vật liệu');
+          }
           if (createRes && !Array.isArray(createRes) && createRes.data) {
             materialId = createRes.data.IDNguyenLieu;
             createdMaterialsCount++;
@@ -300,7 +303,7 @@ export function AIInventoryQuickModal({
       // Tạo phiếu Nhập kho / Xuất kho trong NHAPXUATKHO nếu có số lượng > 0
       if (transactionDetails.length > 0) {
         const totalAmount = transactionDetails.reduce((sum, d) => sum + (Number(d.ThanhTien) || 0), 0);
-        await authUtils.addNhapXuatKho({
+        const txRes = await authUtils.addNhapXuatKho({
           LoaiGiaoDich: transactionType,
           NgayGiaoDich: authUtils.formatVNDateTime(new Date()),
           NhaCungCap: transactionType === 'Nhập kho' ? supplier : '',
@@ -310,6 +313,9 @@ export function AIInventoryQuickModal({
           TrangThai: 'Hoàn thành',
           ChiTiet: transactionDetails,
         });
+        if (txRes && !Array.isArray(txRes) && txRes.success === false) {
+          throw new Error(txRes.message || 'Bạn không có quyền tạo phiếu nhập/xuất kho');
+        }
       }
 
       toast.success(

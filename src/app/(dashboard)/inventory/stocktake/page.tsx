@@ -38,6 +38,7 @@ export default function StocktakePage() {
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isManager, setIsManager] = useState(false);
+  const [canManageInventory, setCanManageInventory] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -79,10 +80,13 @@ export default function StocktakePage() {
       return;
     }
 
-    const isAdminUser = userData['Phân quyền'] === 'Admin';
-    const isManagerUser = userData['Phân quyền'] === 'Quản lý';
+    const roleText = String(userData['Phân quyền'] || userData.role || '').trim().toLowerCase();
+    const isAdminUser = roleText === 'admin' || roleText === 'quản trị viên';
+    const isManagerUser = roleText === 'quản lý' || roleText === 'giám đốc' || roleText === 'manager';
+    const isInventoryUser = isAdminUser || isManagerUser || roleText === 'thủ kho' || roleText === 'kho';
     setIsAdmin(isAdminUser);
     setIsManager(isManagerUser);
+    setCanManageInventory(isInventoryUser);
   }, [router]);
 
   const handleViewDetails = (stocktake: Stocktake) => {
@@ -91,29 +95,37 @@ export default function StocktakePage() {
   };
 
   const handleEditStocktake = (stocktake: Stocktake) => {
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền sửa phiếu kiểm kê!');
+      return;
+    }
     setSelectedStocktake(stocktake);
     setIsEditing(true);
     setShowFormModal(true);
   };
 
   const handleAddStocktake = () => {
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền tạo phiếu kiểm kê!');
+      return;
+    }
     setSelectedStocktake(null);
     setIsEditing(false);
     setShowFormModal(true);
   };
 
   const handleDeleteStocktake = async (stocktakeId: string) => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền xóa kiểm kê!');
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền xóa kiểm kê!');
       return;
     }
 
     try {
       await deleteStocktake(stocktakeId);
       toast.success('Xóa kiểm kê thành công!');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error deleting stocktake:', error);
-      toast.error('Có lỗi xảy ra khi xóa kiểm kê');
+      toast.error(error?.message || 'Có lỗi xảy ra khi xóa kiểm kê');
     }
   };
 
@@ -127,9 +139,9 @@ export default function StocktakePage() {
         toast.success('Thêm kiểm kê thành công!');
       }
       fetchStocktakes();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error submitting stocktake form:', error);
-      toast.error('Có lỗi xảy ra khi lưu kiểm kê');
+      toast.error(error?.message || 'Có lỗi xảy ra khi lưu kiểm kê');
       throw error;
     }
   };
@@ -208,10 +220,12 @@ export default function StocktakePage() {
             <Filter className="w-4 h-4 mr-2" />
             Làm mới
           </Button>
-          <Button onClick={handleAddStocktake} className="bg-orange-600 hover:bg-orange-700">
-            <Plus className="w-4 h-4 mr-2" />
-            Thêm kiểm kê
-          </Button>
+          {canManageInventory && (
+            <Button onClick={handleAddStocktake} className="bg-orange-600 hover:bg-orange-700">
+              <Plus className="w-4 h-4 mr-2" />
+              Thêm kiểm kê
+            </Button>
+          )}
         </div>
       </div>
 
@@ -292,7 +306,7 @@ export default function StocktakePage() {
             onEditStocktake={handleEditStocktake}
             onDeleteStocktake={handleDeleteStocktake}
             isAdmin={isAdmin}
-            isManager={isManager}
+            isManager={canManageInventory}
           />
         </CardContent>
       </Card>
@@ -309,7 +323,7 @@ export default function StocktakePage() {
           setIsEditing(true);
           setShowFormModal(true);
         }}
-        canEdit={isAdmin || isManager}
+        canEdit={canManageInventory}
       />
 
       <StocktakeFormModal
