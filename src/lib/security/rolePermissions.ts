@@ -41,7 +41,16 @@ const MANAGER_ALIASES = new Set([
   'chu quan',
 ]);
 const WAREHOUSE_ALIASES = new Set(['thủ kho', 'thu kho', 'kho', 'inventory']);
-const KITCHEN_ALIASES = new Set(['pha chế', 'pha che', 'bếp', 'bep', 'barista', 'kitchen']);
+const KITCHEN_ALIASES = new Set([
+  'pha chế',
+  'pha che',
+  'pha chế / bếp',
+  'pha che / bep',
+  'bếp',
+  'bep',
+  'barista',
+  'kitchen',
+]);
 const CASHIER_ALIASES = new Set(['thu ngân', 'thu ngan', 'cashier', 'bán hàng', 'ban hang']);
 const STAFF_LOW_ALIASES = new Set(['', 'nhân viên', 'nhan vien', 'staff', 'khách', 'khach', 'guest']);
 const warnedUnknownRoles = new Set<string>();
