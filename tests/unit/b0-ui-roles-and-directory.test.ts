@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'fs';
+import path from 'path';
 import { NextRequest } from 'next/server';
 import { GET as dbGET } from '@/app/api/db/route';
 import { getClientRoleFlags } from '@/lib/security/clientRoleUtils';
@@ -142,6 +144,21 @@ describe('B0 UI Role Flags & DSNV Minimal Directory Guard', () => {
         expect(uiAllow, `Mismatch cho role=${role}, action=${action}`).toBe(expectedServerAllow);
       }
     }
+  });
+
+  it('Trang /nhanvien (page & DataTableToolbar) chỉ cho phép Admin thấy nút Thêm nhân viên (QL-04)', () => {
+    const pageSrc = fs.readFileSync(
+      path.resolve('src/app/(dashboard)/nhanvien/page.tsx'),
+      'utf8'
+    );
+    const toolbarSrc = fs.readFileSync(
+      path.resolve('src/app/(dashboard)/nhanvien/components/DataTableToolbar.tsx'),
+      'utf8'
+    );
+
+    expect(pageSrc).toContain('{isAdmin && (');
+    expect(toolbarSrc).toContain('{isAdmin && (');
+    expect(toolbarSrc).not.toMatch(/\{\(isAdmin\s*\|\|\s*isManager\)\s*&&\s*\([\s\S]*Thêm nhân viên/);
   });
 
   it.each(['Thu ngân', 'Pha chế', 'Thủ kho'])(
