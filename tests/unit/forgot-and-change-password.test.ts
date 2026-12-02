@@ -27,10 +27,19 @@ const mockStaffList = [
   },
 ];
 
-const { mockGetAuthenticatedStaff, mockGetStaffRole, mockAppSettingsRef } = vi.hoisted(() => ({
+const { mockGetAuthenticatedStaff, mockGetStaffRole, mockAppSettingsRef, mockSignInWithOtp } = vi.hoisted(() => ({
   mockGetAuthenticatedStaff: vi.fn(),
   mockGetStaffRole: vi.fn(),
   mockAppSettingsRef: { current: null as Record<string, any> | null },
+  mockSignInWithOtp: vi.fn().mockResolvedValue({ data: {}, error: { message: 'Signups not allowed for otp' } }),
+}));
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    auth: {
+      signInWithOtp: mockSignInWithOtp,
+    },
+  }),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -370,6 +379,41 @@ describe('Luồng Quên mật khẩu (OTP Email/SĐT) & Đổi mật khẩu khi 
     const staleRes = await forgotPasswordPOST(staleReq);
     expect(staleRes.status).toBe(400);
     expect(memoryOtpStore.get('thungan')).toBeUndefined();
+  });
+
+  it('Quên mật khẩu (send_otp) tuyệt đối KHÔNG tạo tài khoản Auth mới kể cả ở nhánh fallback Supabase Auth', async () => {
+    const prevVitest = process.env.VITEST;
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    delete process.env.VITEST;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://staging.example.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key-mock';
+
+    try {
+      const req = new NextRequest('http://localhost:3000/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '203.0.113.55' },
+        body: JSON.stringify({
+          action: 'send_otp',
+          method: 'email',
+          contact: 'thungan@gmail.com',
+        }),
+      });
+      const res = await forgotPasswordPOST(req);
+      expect(res.status).toBe(200);
+      expect(mockCreateUser).not.toHaveBeenCalled();
+      expect(mockSignInWithOtp).toHaveBeenCalledWith({
+        email: 'thungan@gmail.com',
+        options: { shouldCreateUser: false },
+      });
+    } finally {
+      if (prevVitest !== undefined) process.env.VITEST = prevVitest;
+      else delete process.env.VITEST;
+      if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      else delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (prevAnon !== undefined) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevAnon;
+      else delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    }
   });
 
   it('Sửa tài khoản / Đổi mật khẩu: Bắt buộc đúng mật khẩu hiện tại và khớp 2 lần mật khẩu mới', async () => {

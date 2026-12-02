@@ -311,27 +311,11 @@ async function sendRealEmailOtp(
     }
   }
 
-  // 3. Sử dụng Supabase Auth Email OTP có sẵn của project Supabase
+  // 3. Sử dụng Supabase Auth Email OTP có sẵn (tuyệt đối KHÔNG tạo tài khoản Auth mới từ luồng ẩn danh)
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (supabaseUrl && anonKey && !process.env.VITEST) {
     try {
-      // Đảm bảo email này đã có user trên Supabase Auth để Supabase gửi được OTP
-      if (admin) {
-        const { data: listData } = await admin.auth.admin.listUsers({ perPage: 1000 });
-        const exists = listData?.users?.some(
-          (u: any) => String(u.email || '').trim().toLowerCase() === targetEmail.toLowerCase()
-        );
-        if (!exists) {
-          await admin.auth.admin.createUser({
-            email: targetEmail,
-            password: 'TempPassword123!',
-            email_confirm: true,
-            user_metadata: { username, full_name: fullName },
-          });
-        }
-      }
-
       const publicClient = createSupabaseClient(supabaseUrl, anonKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
@@ -339,7 +323,7 @@ async function sendRealEmailOtp(
       const { error: otpError } = await publicClient.auth.signInWithOtp({
         email: targetEmail,
         options: {
-          shouldCreateUser: true,
+          shouldCreateUser: false,
         },
       });
 
