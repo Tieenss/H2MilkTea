@@ -1,7 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { broadcastWithTimeout } from '@/lib/supabase/broadcast';
 import dmhhData from '@/data/DMHH.json';
 import { parseFlexibleDecimal, validateDiscountInput } from '@/utils/numberValidation';
+
+function isRpcUnavailableError(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '');
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('not found') ||
+    msg.includes('could not find the function') ||
+    msg.includes('rpc disabled')
+  );
+}
 
 interface CheckoutBody {
   tableId?: string;
@@ -392,15 +406,91 @@ export async function POST(request: NextRequest) {
       });
 
       if (!rpcError && rpcData && rpcData.success) {
+        const settledInvoiceId = rpcData.invoice_id || invoiceId;
+        console.info('[pos/checkout] executionPath=rpc', {
+          invoiceId: settledInvoiceId,
+          tableId: resolvedTableId,
+          idempotent: Boolean(rpcData.idempotent),
+        });
+
+        const settledTokens: string[] = Array.isArray(rpcData.settled_tracking_tokens)
+          ? rpcData.settled_tracking_tokens.filter((t: unknown): t is string => typeof t === 'string' && t.length > 0)
+          : [];
+        if (settledTokens.length > 0) {
+          const settledAt = new Date().toISOString();
+          await Promise.all(
+            settledTokens.map((token) =>
+              broadcastWithTimeout(supabase, `qr-order:${token}`, 'order-status', {
+                order_status: 'completed',
+                kitchen_status: 'served',
+                payment_status: 'paid',
+                updated_at: settledAt,
+              })
+            )
+          );
+        }
+
         return NextResponse.json({
           success: true,
-          invoiceId: rpcData.invoice_id || invoiceId,
+          invoiceId: settledInvoiceId,
           idempotent: !!rpcData.idempotent,
+          executionPath: 'rpc',
           ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
         });
       }
-    } catch (rpcCallErr) {
-      console.warn('RPC pos_pay_order không khả dụng, thực thi server-side transaction fallback:', rpcCallErr);
+
+      if (!rpcError && rpcData && rpcData.success === false) {
+        console.error('[pos/checkout] RPC pos_pay_order trả lỗi nghiệp vụ (không fallback âm thầm):', rpcData);
+        if (rpcData.code === 'ALREADY_SETTLED') {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'ALREADY_SETTLED',
+              error: rpcData.error || 'Bàn này đã được thanh toán trên thiết bị khác.',
+              invoiceId: rpcData.invoice_id || null,
+              executionPath: 'rpc',
+            },
+            { status: 409 }
+          );
+        }
+        return NextResponse.json(
+          {
+            success: false,
+            error: rpcData.error || 'Lỗi xử lý thanh toán RPC.',
+            executionPath: 'rpc',
+          },
+          { status: 500 }
+        );
+      }
+
+      if (rpcError && !isRpcUnavailableError(rpcError)) {
+        console.error('[pos/checkout] RPC pos_pay_order lỗi nghiêm trọng (không fallback âm thầm):', rpcError);
+        return NextResponse.json(
+          {
+            success: false,
+            error: rpcError.message || 'Lỗi xử lý thanh toán RPC.',
+            executionPath: 'rpc',
+          },
+          { status: 500 }
+        );
+      }
+
+      if (rpcError) {
+        console.warn('[pos/checkout] executionPath=fallback (RPC chưa sẵn sàng):', rpcError.message);
+      }
+    } catch (rpcCallErr: any) {
+      if (!isRpcUnavailableError(rpcCallErr)) {
+        console.error('[pos/checkout] Lỗi ngoại lệ khi gọi RPC pos_pay_order:', rpcCallErr);
+        return NextResponse.json(
+          {
+            success: false,
+            error: rpcCallErr?.message || 'Lỗi kết nối RPC thanh toán.',
+            executionPath: 'rpc',
+          },
+          { status: 500 }
+        );
+      }
+      console.warn('[pos/checkout] executionPath=fallback (RPC unavailable):', rpcCallErr?.message);
     }
 
     // 2. Server-Side Fallback an toàn (sử dụng service_role)
@@ -523,6 +613,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       invoiceId,
+      executionPath: 'fallback',
       ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
     });
   } catch (err: any) {

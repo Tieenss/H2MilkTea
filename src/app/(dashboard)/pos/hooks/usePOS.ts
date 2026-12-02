@@ -332,6 +332,8 @@ export const usePOS = () => {
     cancelPendingAutosave,
     primeTableDraft,
     syncTableVersion,
+    draftVersion,
+    draftUpdatedAt,
   } = useSharedCartDraft({
     tableId: selectedTableId,
     cart,
@@ -1312,6 +1314,15 @@ export const usePOS = () => {
         'Ghi chú': item.note || ''
       }));
 
+      const anchoredOrderKey =
+        activePOSOrderIds.length > 0 ? [...activePOSOrderIds].sort().join(',') : '';
+      const idempotencyKey =
+        selectedTableId &&
+        selectedTableId !== 'Khách mua về' &&
+        (draftVersion > 0 || anchoredOrderKey)
+          ? `pos:${selectedTableId}:v${draftVersion || 0}:${draftUpdatedAt || anchoredOrderKey || invoiceId}`
+          : invoiceId;
+
       const checkoutPayload = {
         invoiceId,
         tableId: selectedTableId,
@@ -1324,7 +1335,7 @@ export const usePOS = () => {
         orderIds: activePOSOrderIds,
         totalAmount: resolvedSubtotal,
         employee: activeCashier,
-        idempotencyKey: invoiceId,
+        idempotencyKey,
         paymentForm: {
           customer: selectedCustomer ? selectedCustomer['Tên khách hàng'] : 'Khách lẻ',
           discount: totalDiscount,

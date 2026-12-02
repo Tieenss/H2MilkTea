@@ -51,8 +51,9 @@ async function run() {
   const mergedEnv = { ...envBase, ...envLocal, ...process.env };
 
   const dbUrl = mergedEnv.DATABASE_URL;
-  if (!dbUrl) {
-    console.error('❌ Thiếu DATABASE_URL trong .env.local.');
+  if (!dbUrl || !dbUrl.startsWith('postgres')) {
+    console.error('❌ DATABASE_URL trong .env.local chưa phải chuỗi kết nối Postgres (postgresql://...).');
+    console.error('👉 Vui lòng cập nhật DATABASE_URL đúng chuẩn hoặc chạy file SQL trực tiếp trên Supabase Dashboard -> SQL Editor.');
     process.exit(1);
   }
 
@@ -70,7 +71,8 @@ async function run() {
   ], {
     cwd: rootDir,
     encoding: 'utf8',
-    stdio: 'pipe'
+    stdio: 'pipe',
+    shell: process.platform === 'win32',
   });
 
   if (result.status !== 0 || result.error) {

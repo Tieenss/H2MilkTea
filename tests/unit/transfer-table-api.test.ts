@@ -1,14 +1,21 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const { getAuthenticatedStaff, createAdminSupabaseClient } = vi.hoisted(() => ({
+const { getAuthenticatedStaff, createAdminSupabaseClient, getSafeStaffUuid } = vi.hoisted(() => ({
   getAuthenticatedStaff: vi.fn(),
   createAdminSupabaseClient: vi.fn(),
+  getSafeStaffUuid: vi.fn((raw?: string | null) => {
+    const val = String(raw || '').trim();
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val)
+      ? val
+      : null;
+  }),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
   getAuthenticatedStaff,
   createAdminSupabaseClient,
+  getSafeStaffUuid,
 }));
 
 import { POST } from '@/app/api/pos/transfer-table/route';
@@ -57,7 +64,7 @@ describe('POS Transfer Table API', () => {
     expect(mockSupabase.rpc).toHaveBeenCalledWith('pos_transfer_table_cart', {
       p_source_table_id: 'B1',
       p_target_table_id: 'B2',
-      p_staff_id: 'staff-1',
+      p_staff_id: null,
     });
   });
 

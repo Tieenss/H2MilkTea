@@ -12,6 +12,7 @@ export interface CartDraft {
   selected_customer?: Customer | null;
   version: number;
   device_id?: string;
+  updated_at?: string;
 }
 
 export type SharedCartStatus =
@@ -91,8 +92,20 @@ export function useSharedCartDraft({
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>('CLOSED');
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [conflictData, setConflictData] = useState<ConflictData | null>(null);
+  const [draftMeta, setDraftMeta] = useState<{ version: number; updatedAt: string | null }>({
+    version: 0,
+    updatedAt: null,
+  });
 
   const versionRef = useRef(0);
+  const draftUpdatedAtRef = useRef<string | null>(null);
+  const updateDraftMeta = useCallback((version: number, updatedAt?: string | null) => {
+    const safeVersion = Number.isFinite(version) ? version : 0;
+    const nextUpdatedAt = updatedAt !== undefined ? updatedAt : draftUpdatedAtRef.current;
+    versionRef.current = safeVersion;
+    draftUpdatedAtRef.current = nextUpdatedAt;
+    setDraftMeta({ version: safeVersion, updatedAt: nextUpdatedAt });
+  }, []);
   const initializedTableRef = useRef<string | null>(null);
   const pendingRemoteCartRef = useRef<string | null>(null);
   const cartRef = useRef(cart);
@@ -150,19 +163,19 @@ export function useSharedCartDraft({
       customer !== undefined ? customer : (customerRef.current ?? null)
     );
     cartRef.current = cartItems;
-    versionRef.current = version ?? (isSameTable && versionRef.current > 0 ? versionRef.current : 1);
+    updateDraftMeta(version ?? (isSameTable && versionRef.current > 0 ? versionRef.current : 1), null);
     lastLocalMutationAtRef.current = Date.now();
     fetchRequestIdRef.current += 1;
     setConflictData(null);
     setStatus('connected');
     setLastSyncAt(new Date());
-  }, [cancelPendingAutosave]);
+  }, [cancelPendingAutosave, updateDraftMeta]);
 
   const syncTableVersion = useCallback((targetTableId: string, version: number) => {
     if (initializedTableRef.current === targetTableId && Number.isFinite(version) && version > versionRef.current) {
-      versionRef.current = version;
+      updateDraftMeta(version);
     }
-  }, []);
+  }, [updateDraftMeta]);
 
   const saveMergedDraft = useCallback(async (mergedCart: CartItem[], mergedCustomer: Customer | null, targetVersion: number) => {
     if (!tableId) return;
@@ -179,7 +192,7 @@ export function useSharedCartDraft({
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        versionRef.current = result.draft.version;
+        updateDraftMeta(result.draft.version, result.draft.updated_at ?? null);
         lastSyncedKeyRef.current = buildSyncKey(tableId, result.draft.cart, result.draft.selected_customer ?? null);
         setLastSyncAt(new Date());
         try {
@@ -218,7 +231,7 @@ export function useSharedCartDraft({
 
     // Lần đầu mở bàn (force)
     if (force) {
-      versionRef.current = remoteVersion;
+      updateDraftMeta(remoteVersion, draft?.updated_at ?? null);
       // Nếu local có món và server có món -> tự động gộp (diffCartItems)
       if (cartRef.current.length > 0 && remoteCart.length > 0) {
         const diff = diffCartItems(cartRef.current, remoteCart);
@@ -272,7 +285,7 @@ export function useSharedCartDraft({
 
     // 1. Nếu bản draft dội về do chính thiết bị này vừa gửi lên -> Tuyệt đối không coi là xung đột
     if (isSelfDevice) {
-      versionRef.current = Math.max(versionRef.current, remoteVersion);
+      updateDraftMeta(Math.max(versionRef.current, remoteVersion), draft?.updated_at ?? draftUpdatedAtRef.current);
       setConflictData(null);
       setStatus('connected');
       return;
@@ -307,7 +320,7 @@ export function useSharedCartDraft({
 
     if (diff.canAutoMerge) {
       // Tự động gộp hai bên an toàn (không ghi đè âm thầm)
-      versionRef.current = Math.max(versionRef.current, remoteVersion);
+      updateDraftMeta(Math.max(versionRef.current, remoteVersion), draft?.updated_at ?? draftUpdatedAtRef.current);
       pendingRemoteCartRef.current = serializeCart(diff.mergedCart);
       lastSyncedKeyRef.current = buildSyncKey(tableId, diff.mergedCart, remoteCustomer);
       setCart(diff.mergedCart);
@@ -602,7 +615,7 @@ export function useSharedCartDraft({
             });
             const retryResult = await retryRes.json();
             if (retryRes.ok && retryResult.success) {
-              versionRef.current = retryResult.draft.version;
+              updateDraftMeta(retryResult.draft.version, retryResult.draft.updated_at ?? null);
               lastSyncedKeyRef.current = buildSyncKey(targetTableId, retryResult.draft.cart, retryResult.draft.selected_customer ?? null);
               setLastSyncAt(new Date());
               setStatus('connected');
@@ -638,7 +651,7 @@ export function useSharedCartDraft({
       }
 
       if (!response.ok || !result.success) throw new Error(result.error || 'Không lưu được giỏ hàng.');
-      versionRef.current = result.draft.version;
+      updateDraftMeta(result.draft.version, result.draft.updated_at ?? null);
       lastSyncedKeyRef.current = buildSyncKey(targetTableId, result.draft.cart, result.draft.selected_customer ?? null);
       setLastSyncAt(new Date());
       setStatus('connected');
@@ -751,7 +764,7 @@ export function useSharedCartDraft({
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        versionRef.current = result.draft.version;
+        updateDraftMeta(result.draft.version, result.draft.updated_at ?? null);
         lastSyncedKeyRef.current = buildSyncKey(tableId, result.draft.cart, result.draft.selected_customer ?? null);
         setLastSyncAt(new Date());
         setStatus('connected');
@@ -838,5 +851,7 @@ export function useSharedCartDraft({
     cancelPendingAutosave,
     primeTableDraft,
     syncTableVersion,
+    draftVersion: draftMeta.version,
+    draftUpdatedAt: draftMeta.updatedAt,
   };
 }

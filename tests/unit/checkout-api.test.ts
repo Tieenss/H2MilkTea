@@ -196,7 +196,7 @@ describe('POS Checkout API', () => {
     const response = await POST(makeRequest(usePosPayload));
     expect(response.status).toBe(200);
     const data = await response.json();
-    expect(data).toEqual({ success: true, invoiceId: 'HD20261101001' });
+    expect(data).toMatchObject({ success: true, invoiceId: 'HD20261101001', executionPath: 'fallback' });
 
     expect(insertedInvoices).toHaveLength(1);
     const savedInvoice = insertedInvoices[0];
