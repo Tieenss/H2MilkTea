@@ -13,6 +13,7 @@
 import { spawn, execSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
@@ -35,11 +36,11 @@ const BROWSER_CANDIDATES = [
 ].filter(Boolean);
 
 const TEST_ACCOUNTS = [
-  { username: 'test_admin', fullName: 'Test Admin', role: 'Admin', position: 'Quản trị viên' },
-  { username: 'test_quanly', fullName: 'Test Quản Lý', role: 'Quản lý', position: 'Quản lý cửa hàng' },
-  { username: 'test_thungan', fullName: 'Test Thu Ngân', role: 'Thu ngân', position: 'Thu ngân' },
-  { username: 'test_phache', fullName: 'Test Pha Chế', role: 'Pha chế', position: 'Pha chế / Bếp' },
-  { username: 'test_thukho', fullName: 'Test Thủ Kho', role: 'Thủ kho', position: 'Thủ kho' },
+  { username: 'test_admin', fullName: 'Test Admin', role: 'Admin', position: 'Quản trị viên', phone: '0987654301' },
+  { username: 'test_quanly', fullName: 'Test Quản Lý', role: 'Quản lý', position: 'Quản lý cửa hàng', phone: '0987654302' },
+  { username: 'test_thungan', fullName: 'Test Thu Ngân', role: 'Thu ngân', position: 'Thu ngân', phone: '0987654321' },
+  { username: 'test_phache', fullName: 'Test Pha Chế', role: 'Pha chế', position: 'Pha chế / Bếp', phone: '0987654304' },
+  { username: 'test_thukho', fullName: 'Test Thủ Kho', role: 'Thủ kho', position: 'Thủ kho', phone: '0987654305' },
 ];
 
 const results = [];
@@ -95,6 +96,13 @@ async function ensureStagingAccounts(admin) {
     ? dsnvRows.reduce((m, r) => Math.max(m, parseInt(r?._RowNumber) || 0), 1) + 1
     : 100;
 
+  // Dọn các tài khoản Auth @staging.local dư thừa (nếu từng bị tạo trước bản vá aa56f6d)
+  for (const stale of authUsers) {
+    if (String(stale.email || '').toLowerCase().endsWith('@staging.local')) {
+      await admin.auth.admin.deleteUser(stale.id);
+    }
+  }
+
   for (const acc of TEST_ACCOUNTS) {
     const email = `${acc.username}@h2.com`;
     const matched = authUsers.find(
@@ -137,6 +145,7 @@ async function ensureStagingAccounts(admin) {
       'Phòng': 'Kiểm thử STAGING',
       'Phân quyền': acc.role,
       Email: `${acc.username}@staging.local`,
+      'Số điện thoại': acc.phone,
       'Quyền View': 'all',
     };
 
@@ -203,6 +212,18 @@ async function run() {
     'Đơn vị tính': 'Ly',
   };
 
+  let smsMockServer = null;
+  let smsWebhookUrl = process.env.SMS_WEBHOOK_URL || '';
+  if (!EXPLICIT_BASE_URL) {
+    smsMockServer = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise((resolve) => smsMockServer.listen(0, '127.0.0.1', resolve));
+    const addr = smsMockServer.address();
+    smsWebhookUrl = `http://127.0.0.1:${addr.port}/sms`;
+  }
+
   let server = null;
   if (!EXPLICIT_BASE_URL) {
     if (!fs.existsSync(path.resolve('.next'))) {
@@ -210,6 +231,7 @@ async function run() {
     }
     server = spawn('npx', ['next', 'start', '-p', String(DEFAULT_PORT)], {
       shell: true,
+      env: { ...process.env, SMS_WEBHOOK_URL: smsWebhookUrl },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   }
@@ -298,7 +320,15 @@ async function run() {
         !anon5.a.body.username &&
         !anon5.b.body.username &&
         String(anon5.a.body.message).includes('Quản lý');
-      record('ANON-05', sameMsg, 'send_otp tồn tại & không tồn tại cùng HTTP 200, message đồng nhất kèm gợi ý Quản lý');
+      const { data: postAnonAuthList } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      const createdAnonStagingEmail = (postAnonAuthList?.users || []).some((u) =>
+        String(u.email || '').toLowerCase().endsWith('@staging.local')
+      );
+      record(
+        'ANON-05',
+        sameMsg && !createdAnonStagingEmail,
+        `send_otp tồn tại & không tồn tại cùng HTTP 200, message đồng nhất kèm gợi ý Quản lý; tạo Auth @staging.local=${createdAnonStagingEmail}`
+      );
 
       const anon6 = await page.evaluate(async () => {
         const statuses = [];
@@ -841,21 +871,15 @@ async function run() {
       await guestCtx.close();
     }
 
-    // FLOW-04: Quên mật khẩu chuỗi đầy đủ nếu SMTP/SMS được cấu hình (hoặc kiểm tra trung thực trạng thái OTP STAGING)
+    // FLOW-04: Quên mật khẩu đủ chuỗi thật trên STAGING (send_otp -> đọc OTP từ app_settings -> verify_otp -> reset_password -> đăng nhập mật khẩu mới)
     {
-      const hasExternalEmail = Boolean(
-        (process.env.SMTP_EMAIL || process.env.GMAIL_USER || process.env.SMTP_USER) &&
-          (process.env.SMTP_APP_PASSWORD || process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS)
-      ) || Boolean(process.env.RESEND_API_KEY);
-      const hasExternalSms = Boolean(process.env.SPEEDSMS_ACCESS_TOKEN || process.env.TWILIO_ACCOUNT_SID);
-
       const sendR = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-forwarded-for': '198.51.100.77',
         },
-        body: JSON.stringify({ action: 'send_otp', method: 'email', contact: 'test_thungan@staging.local' }),
+        body: JSON.stringify({ action: 'send_otp', method: 'phone', contact: '0987654321' }),
       });
       const sendRes = { status: sendR.status, body: await sendR.json().catch(() => ({})) };
 
@@ -866,16 +890,17 @@ async function run() {
         .maybeSingle();
 
       const savedOtp = otpRow?.value?.test_thungan;
-      if (savedOtp?.otp && !savedOtp?.usedSupabaseOtp) {
+      if (savedOtp?.otp) {
         const verifyR = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'x-forwarded-for': '198.51.100.77',
           },
-          body: JSON.stringify({ action: 'verify_otp', method: 'email', contact: 'test_thungan@staging.local', otp: savedOtp.otp }),
+          body: JSON.stringify({ action: 'verify_otp', method: 'phone', contact: '0987654321', otp: savedOtp.otp }),
         });
         const verifyRes = { status: verifyR.status, body: await verifyR.json().catch(() => ({})) };
+        const newResetPass = `Rst_${crypto.randomBytes(10).toString('base64url')}!2b`;
         const resetR = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
           method: 'POST',
           headers: {
@@ -884,24 +909,43 @@ async function run() {
           },
           body: JSON.stringify({
             action: 'reset_password',
-            method: 'email',
-            contact: 'test_thungan@staging.local',
+            method: 'phone',
+            contact: '0987654321',
             otp: savedOtp.otp,
-            newPassword: STAGING_TEST_PASSWORD,
-            confirmPassword: STAGING_TEST_PASSWORD,
+            newPassword: newResetPass,
+            confirmPassword: newResetPass,
           }),
         });
+
+        let loginWithNewPassOk = false;
+        if (resetR.status === 200) {
+          try {
+            const resetSession = await loginAs(browser, 'test_thungan', newResetPass);
+            loginWithNewPassOk = !resetSession.page.url().endsWith('/login') && resetSession.page.url() !== `${BASE_URL}/`;
+            await resetSession.context.close();
+          } catch {
+            loginWithNewPassOk = false;
+          }
+        }
+
+        // Khôi phục lại mật khẩu test ban đầu trên STAGING
+        const { data: l } = await admin.auth.admin.listUsers({ perPage: 1000 });
+        const targetAuth = (l?.users || []).find((u) => String(u.email || '').toLowerCase() === 'test_thungan@h2.com');
+        if (targetAuth) {
+          await admin.auth.admin.updateUserById(targetAuth.id, { password: STAGING_TEST_PASSWORD });
+        }
+        await admin.from('DSNV').update({ password: STAGING_TEST_PASSWORD }).eq('username', 'test_thungan');
+
         record(
           'FLOW-04',
-          sendRes.status === 200 && verifyRes.status === 200 && resetR.status === 200,
-          `Chuỗi đầy đủ send(${sendRes.status})->verify(${verifyRes.status})->reset(${resetR.status}); SMTP/Resend=${hasExternalEmail}, SMS=${hasExternalSms}`
+          sendRes.status === 200 && verifyRes.status === 200 && resetR.status === 200 && loginWithNewPassOk,
+          `Chuỗi đầy đủ STAGING (mock SMS webhook trong script): send=${sendRes.status} -> đọc OTP app_settings -> verify=${verifyRes.status} -> reset=${resetR.status} -> đăng nhập mật khẩu mới=${loginWithNewPassOk}`
         );
       } else {
-        // Khi chưa cấu hình SMTP/Resend/SMS bên ngoài: ghi nhận trung thực tình trạng send_otp=200 & chưa thể đọc hộp thư ngoài
         record(
           'FLOW-04',
-          sendRes.status === 200 && Boolean(sendRes.body?.success),
-          `send_otp=${sendRes.status} (SMTP/Resend=${hasExternalEmail}, SMS=${hasExternalSms}); không đọc hộp thư ngoài tự động khi chưa cấu hình SMTP/SMS`
+          false,
+          `Không tìm thấy OTP của test_thungan trong app_settings sau send_otp=${sendRes.status}`
         );
       }
     }
@@ -928,6 +972,9 @@ async function run() {
       const { data: l } = await admin.auth.admin.listUsers({ perPage: 1000 });
       const found = l?.users?.find((x) => x.email === `${u}@h2.com` || x.user_metadata?.username === u);
       if (found) await admin.auth.admin.deleteUser(found.id);
+    }
+    if (smsMockServer) {
+      smsMockServer.close();
     }
     if (browser) await browser.close().catch(() => {});
     if (server?.pid) {
