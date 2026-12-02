@@ -1,6 +1,12 @@
 /**
- * Playwright E2E Specification Suite for H2MilkTea ERP & POS
- * Phối hợp cùng `node scripts/run-e2e-test.mjs` để kiểm thử tự động trên trình duyệt thật (Chromium / Chrome CDP)
+ * Playwright E2E Specification Metadata Registry for H2MilkTea ERP & POS
+ *
+ * LƯU Ý QUAN TRỌNG:
+ * - File này CHỈ CHỨA metadata mô tả kịch bản (`PLAYWRIGHT_E2E_SPECS`), KHÔNG phải file test chạy bởi `@playwright/test`
+ *   (dự án chưa cài gói `@playwright/test`, chỉ cài `playwright-core`).
+ * - Để chạy smoke test trình duyệt thật trên môi trường STAGING (không đụng production), chạy:
+ *     npm run build
+ *     node scripts/staging-e2e-smoke.mjs
  */
 import { chromium } from 'playwright-core';
 
