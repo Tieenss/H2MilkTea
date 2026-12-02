@@ -32,8 +32,8 @@ npm run dev
 ## Phần B — Bảng kiểm thử thủ công theo từng vai trò
 
 > **Kết quả chạy tự động gần nhất bằng Microsoft Edge headless trên STAGING local (`http://127.0.0.1:3102`, DB `qhvgvoisewsssoouuinq`, lệnh `node scripts/run-manual-role-checklist.mjs`) ngày 2026-12-02:**
-> - **Phân quyền 6 vai trò (`ANON-01`..`AD-03`):** **29/29 Pass** (cả `PC-02` và `QL-04` đều đã Pass sau khi sửa và chạy lại).
-> - **4 luồng nghiệp vụ đầu cuối (`FLOW-01`..`FLOW-04`):** `FLOW-01` **Pass**, `FLOW-02` **Pass**, `FLOW-04` **Pass** *(không bật SMTP/SMS ngoài)*, `FLOW-03` **Fail có lý do biết trước** *(do RPC `pos_pay_order` hiện hành trên `hotfix/r06-security` chưa cập nhật `order_status='completed'` & `kitchen_status='served'` — phần này nằm ở nhánh `feature/b1-pos-rpc` để không xung đột B0)*.
+> - **Phân quyền 6 vai trò (`ANON-01`..`AD-03`):** **29/29 Pass** (`PC-02`, `QL-04`, và `ANON-05` xác nhận không tạo Auth `@staging.local` đều Pass).
+> - **4 luồng nghiệp vụ đầu cuối (`FLOW-01`..`FLOW-04`):** `FLOW-01` **Pass**, `FLOW-02` **Pass**, `FLOW-04` **Pass đủ chuỗi 4 bước thật** *(gồm `send_otp` -> đọc OTP từ `app_settings` trong script test -> `verify_otp` -> `reset_password` -> đăng nhập mật khẩu mới; lượt trước chỉ mới thử `send_otp=200` nên chưa kiểm chứng đủ)*, `FLOW-03` **Fail có lý do biết trước** *(do RPC `pos_pay_order` hiện hành trên `hotfix/r06-security` chưa cập nhật `order_status='completed'` & `kitchen_status='served'` — phần này nằm ở nhánh `feature/b1-pos-rpc` để không xung đột B0)*.
 
 ### 1. Khách ẩn danh (chưa đăng nhập, không cookie)
 
@@ -43,7 +43,7 @@ npm run dev
 | `ANON-02` | Vào `/order/cart` và đặt 1 món nước rồi kiểm tra `/order/status` | Đặt món thành công, chuyển sang trang theo dõi trạng thái đơn. | Pass | Truy cập `/order/cart` & `/order/status` ẩn danh không bị 401/redirect |
 | `ANON-03` | Mở trợ lý AI khách hàng ở `/order/menu` và gửi 1 câu hỏi | `/api/ai/customer-chat` phản hồi bình thường (`200`). | Pass | `POST /api/ai/customer-chat` HTTP 200 |
 | `ANON-04` | Gọi trực tiếp `GET /api/db?table=DSNV` và `GET /api/print/dispatch` trên tab ẩn danh | Cả hai trả về **HTTP `401`** (từ chối truy cập). | Pass | `GET /api/db=401`, `GET /api/print/dispatch=401` |
-| `ANON-05` | Tại `/`, mở `"Quên mật khẩu"` -> nhập email không tồn tại rồi thử email có thật | Cả hai đều báo cùng 1 thông báo trung tính (`200`), **không lộ tài khoản có tồn tại hay không** và có gợi ý liên hệ Quản lý. | Pass | Cùng HTTP 200, thông điệp đồng nhất kèm gợi ý liên hệ Quản lý |
+| `ANON-05` | Tại `/`, mở `"Quên mật khẩu"` -> nhập email `@staging.local` tồn tại trong `DSNV` rồi thử email không tồn tại | Cả hai đều báo cùng 1 thông báo trung tính (`200`), **không lộ tài khoản có tồn tại hay không**, **không tự tạo user Auth mới** và có gợi ý liên hệ Quản lý. | Pass | Cùng HTTP `200`, thông điệp đồng nhất kèm gợi ý Quản lý; `tạo Auth @staging.local=false` (sau bản vá `aa56f6d`) |
 | `ANON-06` | Bấm `"Gửi lại mã OTP"` liên tục quá 3 lần cùng 1 SĐT/Email | Từ lần thứ 4 bị chặn với thông báo tiếng Việt (**HTTP `429`**). | Pass | 4 lần gửi liên tiếp trả `[200, 200, 200, 429]` |
 
 ---
@@ -113,4 +113,4 @@ npm run dev
 | `FLOW-01` | Thu ngân lập hóa đơn thanh toán Tiền mặt + Chuyển khoản qua `/api/pos/checkout` -> kiểm tra xuất hiện tại `/orders` | **Pass** | Checkout Tiền mặt=`200`, Chuyển khoản=`200`; cả 2 mã hóa đơn hiển thị ở `/orders` (đã dọn sạch dữ liệu sau test). |
 | `FLOW-02` | Pha chế nhận đơn thật trên KDS `/kitchen` và đổi trạng thái (`preparing` -> `ready`) | **Pass** | Tạo đơn=`200`, thấy trên `/api/kitchen/orders`, `preparing=200`, `ready=200`, DB `pos_orders.kitchen_status='ready'` (đã dọn sạch sau test). |
 | `FLOW-03` | Khách ẩn danh đặt QR (`POST /api/orders`) -> Quầy duyệt -> KDS `ready` -> Thanh toán -> Khách xem `/order/status` | **Fail (Lỗi R-01 thuộc nhánh B1)** | QR=`200`, duyệt=`200`, KDS(`seen=true`, `ready=200`), checkout=`200`; tuy nhiên khách xem `/order/status` thấy `(accepted / ready / paid)` thay vì `(completed / served / paid)` do nhánh `hotfix/r06-security` chưa gộp migration RPC `pos_pay_order` của nhánh B1 (`feature/b1-pos-rpc`). |
-| `FLOW-04` | Luồng Quên mật khẩu (`POST /api/auth/forgot-password`) | **Pass (Phạm vi không có SMTP/SMS)** | `send_otp=200` thành công. Trên local STAGING `SMTP/Resend=false, SMS=false` nên chưa có hộp thư ngoài để đọc mã tự động; chuỗi 3 bước đầy đủ (`send_otp` -> `verify_otp` -> `reset_password`) đã chứng minh qua unit test đồng bộ DB `app_settings`. |
+| `FLOW-04` | Luồng Quên mật khẩu (`POST /api/auth/forgot-password`): `send_otp` -> `verify_otp` -> `reset_password` -> đăng nhập mật khẩu mới | **Pass (Đã kiểm chứng đủ chuỗi)** | *(Lượt trước mới thử `send_otp=200` do thiếu SMS/SMTP nên chưa kiểm chứng đủ).* Nay `scripts/run-manual-role-checklist.mjs` dựng mock HTTP SMS webhook nội bộ (`SMS_WEBHOOK_URL` trong RAM, không sửa mã sản phẩm), chạy thật trên STAGING: `send=200` -> đọc OTP từ `app_settings` (`auth_password_reset_otps`) -> `verify=200` -> `reset=200` -> đăng nhập trình duyệt bằng mật khẩu mới=`true` -> khôi phục mật khẩu test. |

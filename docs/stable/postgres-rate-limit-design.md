@@ -43,14 +43,17 @@ ALTER TABLE public.api_rate_limits ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.api_rate_limits FROM PUBLIC, anon, authenticated;
 ```
 
-**Quy ước đặt `bucket_key`:**
-- `forgot:send:ip:<ip>` (ví dụ `5` req / `900s`)
-- `forgot:send:contact:<method>:<sha256_prefix>` (ví dụ `3` req / `900s`, băm nhẹ bằng SHA-256 16 ký tự để không lưu thô SĐT/email)
-- `forgot:verify:ip:<ip>` (`10` req / `900s`)
-- `chgpw:user:<user_id>` (`5` req / `900s`)
-- `ai:chat:ip:<ip>` (`20` req / `60s`)
-- `ai:creator:user:<user_id>` (`10` req / `300s`)
-- `qr:order:ip_table:<ip>:<table_id>` (`12` req / `60s`)
+**Quy ước đặt `bucket_key` & Ngưỡng đề xuất:**
+
+| Luồng API | Mẫu `bucket_key` | Ngưỡng đề xuất | Chính sách khi DB lỗi | Ghi chú Wi-Fi dùng chung tại quán |
+|---|---|---|---|---|
+| `POST /api/auth/forgot-password` (`send_otp`) | `forgot:send:ip:<ip>`<br>`forgot:send:contact:<method>:<sha256_16>` | `10 req / 900s` (IP)<br>`3 req / 900s` (liên hệ) | **Fail-closed (`503`)** | IP nới lên `10/15p` cho Wi-Fi quán, khóa chặt theo từng `contact` (`3/15p`). |
+| `POST /api/auth/forgot-password` (`verify_otp`) | `forgot:verify:ip:<ip>`<br>`forgot:verify:contact:<method>:<sha256_16>` | `15 req / 900s` (IP)<br>`5 lần sai / OTP` | **Fail-closed (`503`)** | Kết hợp `failedAttempts` lưu cùng OTP record trong DB. |
+| `POST /api/auth/change-password` | `chgpw:user:<user_id>` | `5 req / 900s` | **Fail-closed (`503`)** | Khóa theo `user_id` đã xác thực, không phụ thuộc IP Wi-Fi quán. |
+| `POST /api/ai/product-creator` | `ai:creator:user:<user_id>` | `10 req / 300s` | **Fail-closed / Fallback RAM** | Khóa theo `user_id` (Admin/Quản lý). |
+| `POST /api/ai/inventory-helper` | `ai:inv:user:<user_id>` | `10 req / 300s` | **Fail-closed / Fallback RAM** | Khóa theo `user_id` (Thủ kho/Quản lý/Admin). |
+| Đặt món QR (`POST /api/orders`, `/api/customer-order/*`) | `qr:order:ip_table:<ip>:<table_id>` *(hoặc `<ip>:<table_id>:<session_id>` nếu có `x-qr-session` / tracking cookie)* | **`6 req / 60s`** hoặc **`20 req / 900s`** mỗi `(IP + bàn/phiên)` | **Fail-open** | **Bắt buộc gắn `table_id`/`session_id`:** nhiều bàn khác nhau và nhân viên dùng chung 1 IP Wi-Fi quán nên không được khóa theo IP đơn lẻ. |
+| `POST /api/ai/customer-chat` | `ai:chat:ip_session:<ip>:<table_or_session_id>` *(fallback `anonymous` nếu không truyền bàn/phiên)* | **`10 req / 60s`** và **`40 req / 900s`** mỗi `(IP + bàn/phiên)` | **Fail-open** | Tránh việc 1 khách spam chat làm các bàn khác hoặc nhân viên cùng Wi-Fi bị `429`. |
 
 ---
 
