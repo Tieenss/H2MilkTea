@@ -9,6 +9,7 @@ export interface OtpRecord {
   otp: string;
   usedSupabaseOtp?: boolean;
   verified: boolean;
+  failedAttempts?: number;
   expiresAt: number;
   createdAt: number;
 }
