@@ -98,11 +98,11 @@ async function ensureStagingAccounts(admin) {
   for (const acc of TEST_ACCOUNTS) {
     const email = `${acc.username}@h2.com`;
     const matched = authUsers.find(
-      (u) => String(u.email || '').toLowerCase() === email || u.user_metadata?.username === acc.username
+      (u) => String(u.email || '').toLowerCase() === email
     );
 
     if (matched) {
-      await admin.auth.admin.updateUserById(matched.id, {
+      const { error: updateErr } = await admin.auth.admin.updateUserById(matched.id, {
         password: STAGING_TEST_PASSWORD,
         email_confirm: true,
         user_metadata: {
@@ -112,6 +112,7 @@ async function ensureStagingAccounts(admin) {
           role: acc.role,
         },
       });
+      if (updateErr) throw updateErr;
     } else {
       const { error: createErr } = await admin.auth.admin.createUser({
         email,
@@ -151,11 +152,20 @@ async function ensureStagingAccounts(admin) {
 async function loginAs(browser, username, password = STAGING_TEST_PASSWORD) {
   const context = await browser.newContext();
   const page = await context.newPage();
+  const consoleErrors = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
   await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle', timeout: 30000 });
   await page.locator('input[name="username"]').fill(username);
   await page.locator('input[name="password"]').fill(password);
   await page.locator('button[type="submit"]').first().click();
-  await page.waitForURL((url) => !url.pathname.endsWith('/login') && url.pathname !== '/', { timeout: 20000 });
+  try {
+    await page.waitForURL((url) => !url.pathname.endsWith('/login') && url.pathname !== '/', { timeout: 20000 });
+  } catch (err) {
+    const bodySnippet = await page.evaluate(() => document.body.innerText.slice(0, 300)).catch(() => '');
+    throw new Error(`Login timeout cho ${username} (url=${page.url()}). UI text: ${bodySnippet} | consoleErrors=${consoleErrors.join('; ')}`);
+  }
   await page.waitForTimeout(700);
   return { context, page };
 }
@@ -506,14 +516,14 @@ async function run() {
       await page.waitForTimeout(600);
       const ql4AddBtn = await page.locator('button:has-text("Thêm nhân viên")').count();
       const ql4AddMobileBtn = await page.locator('button:text-is("Thêm")').count();
-      const ql4CreateApi = await page.evaluate(async () => {
+      const ql4CreateApi = await page.evaluate(async (p) => {
         const r = await fetch('/api/auth/create-user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: 'should_block_mgr', password: 'TempBlockedPass123!' }),
+          body: JSON.stringify({ username: 'should_block_mgr', password: p }),
         });
         return r.status;
-      });
+      }, STAGING_TEST_PASSWORD);
       record(
         'QL-04',
         ql4AddBtn === 0 && ql4AddMobileBtn === 0 && ql4CreateApi === 403,
@@ -635,13 +645,15 @@ async function run() {
       const cashierSession = await loginAs(browser, 'test_thungan');
       const posOrderCreate = await cashierSession.page.evaluate(
         async ({ prod, tbl }) => {
+          const idem = `e2e_flow02_${Date.now()}`;
           const r = await fetch('/api/orders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               source: 'POS_COUNTER',
               tableId: tbl.IDBAN,
-              notes: '[E2E FLOW-02 KDS]',
+              idempotencyKey: idem,
+              note: '[E2E FLOW-02 KDS]',
               items: [{ productId: prod.IDSP, quantity: 1 }],
             }),
           });
@@ -649,39 +661,45 @@ async function run() {
         },
         { prod: sampleProduct, tbl: activeTable }
       );
-      if (posOrderCreate.body?.order?.id) createdOrderIds.push(posOrderCreate.body.order.id);
+      const flow2OrderId = posOrderCreate.body?.orderId;
+      if (flow2OrderId) createdOrderIds.push(flow2OrderId);
       await cashierSession.context.close();
 
       const baristaSession = await loginAs(browser, 'test_phache');
       await baristaSession.page.goto(`${BASE_URL}/kitchen`, { waitUntil: 'networkidle', timeout: 30000 });
       await baristaSession.page.waitForTimeout(1000);
-      const kdsUpdate = await baristaSession.page.evaluate(
-        async ({ orderId }) => {
-          const listRes = await fetch('/api/kitchen/orders', { cache: 'no-store' });
-          const listJson = await listRes.json().catch(() => ({}));
-          const foundInKds = Array.isArray(listJson.orders) && listJson.orders.some((o) => o.id === orderId);
-          const rPrep = await fetch('/api/kitchen/update-order', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ orderId, status: 'preparing' }),
-          });
-          const rReady = await fetch('/api/kitchen/update-order', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ orderId, status: 'ready' }),
-          });
-          return { foundInKds, prep: rPrep.status, ready: rReady.status };
-        },
-        { orderId: posOrderCreate.body?.order?.id }
-      );
-      const { data: kdsDbRow } = await admin
-        .from('pos_orders')
-        .select('kitchen_status')
-        .eq('id', posOrderCreate.body?.order?.id)
-        .single();
+      const kdsUpdate = flow2OrderId
+        ? await baristaSession.page.evaluate(
+            async ({ orderId }) => {
+              const listRes = await fetch('/api/kitchen/orders', { cache: 'no-store' });
+              const listJson = await listRes.json().catch(() => ({}));
+              const foundInKds = Array.isArray(listJson.orders) && listJson.orders.some((o) => o.id === orderId);
+              const rPrep = await fetch('/api/kitchen/update-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId, status: 'preparing' }),
+              });
+              const rReady = await fetch('/api/kitchen/update-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId, status: 'ready' }),
+              });
+              return { foundInKds, prep: rPrep.status, ready: rReady.status };
+            },
+            { orderId: flow2OrderId }
+          )
+        : { foundInKds: false, prep: 0, ready: 0 };
+      const { data: kdsDbRow } = flow2OrderId
+        ? await admin.from('pos_orders').select('kitchen_status').eq('id', flow2OrderId).single()
+        : { data: null };
       record(
         'FLOW-02',
-        posOrderCreate.status === 201 && kdsUpdate.foundInKds && kdsUpdate.prep === 200 && kdsUpdate.ready === 200 && kdsDbRow?.kitchen_status === 'ready',
+        posOrderCreate.status === 200 &&
+          Boolean(flow2OrderId) &&
+          kdsUpdate.foundInKds &&
+          kdsUpdate.prep === 200 &&
+          kdsUpdate.ready === 200 &&
+          kdsDbRow?.kitchen_status === 'ready',
         `Tạo đơn=${posOrderCreate.status}, thấy ở KDS=${kdsUpdate.foundInKds}, preparing=${kdsUpdate.prep}, ready=${kdsUpdate.ready}, DB=${kdsDbRow?.kitchen_status}`
       );
       await baristaSession.context.close();
@@ -698,13 +716,15 @@ async function run() {
 
       const qrRes = await guestPage.evaluate(
         async ({ prod, tbl }) => {
+          const idem = `e2e_flow03_qr_${Date.now()}`;
           const r = await fetch('/api/orders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               source: 'QR_TABLE',
               tableId: tbl.IDBAN,
-              notes: '[E2E FLOW-03 QR]',
+              idempotencyKey: idem,
+              note: '[E2E FLOW-03 QR]',
               items: [{ productId: prod.IDSP, quantity: 1, size: 'M' }],
             }),
           });
@@ -712,68 +732,74 @@ async function run() {
         },
         { prod: sampleProduct, tbl: activeTable }
       );
-      const qrOrderId = qrRes.body?.order?.id;
-      const trackingToken = qrRes.body?.order?.tracking_token;
+      const qrOrderId = qrRes.body?.orderId;
+      const trackingToken = qrRes.body?.trackingToken;
       if (qrOrderId) createdOrderIds.push(qrOrderId);
 
       // Thu ngân duyệt đơn & thanh toán
       const cashierSession = await loginAs(browser, 'test_thungan');
-      const acceptRes = await cashierSession.page.evaluate(async (id) => {
-        const r = await fetch('/api/pos/orders/decision', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, decision: 'accept' }),
-        });
-        return r.status;
-      }, qrOrderId);
+      const acceptRes = qrOrderId
+        ? await cashierSession.page.evaluate(async (id) => {
+            const r = await fetch('/api/pos/orders/decision', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id, decision: 'accept' }),
+            });
+            return r.status;
+          }, qrOrderId)
+        : 0;
 
       // Pha chế kiểm tra đơn xuất hiện trên KDS & chuyển ready
       const baristaSession = await loginAs(browser, 'test_phache');
-      const kdsFlow3 = await baristaSession.page.evaluate(async (id) => {
-        const lr = await fetch('/api/kitchen/orders', { cache: 'no-store' });
-        const lj = await lr.json().catch(() => ({}));
-        const seen = Array.isArray(lj.orders) && lj.orders.some((o) => o.id === id);
-        const ur = await fetch('/api/kitchen/update-order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orderId: id, status: 'ready' }),
-        });
-        return { seen, readyStatus: ur.status };
-      }, qrOrderId);
+      const kdsFlow3 = qrOrderId
+        ? await baristaSession.page.evaluate(async (id) => {
+            const lr = await fetch('/api/kitchen/orders', { cache: 'no-store' });
+            const lj = await lr.json().catch(() => ({}));
+            const seen = Array.isArray(lj.orders) && lj.orders.some((o) => o.id === id);
+            const ur = await fetch('/api/kitchen/update-order', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ orderId: id, status: 'ready' }),
+            });
+            return { seen, readyStatus: ur.status };
+          }, qrOrderId)
+        : { seen: false, readyStatus: 0 };
       await baristaSession.context.close();
 
       // Thu ngân thanh toán đơn QR
       const qrInvId = `HD_E2E_QR_${Date.now()}`;
       createdInvoiceIds.push(qrInvId);
       const qrPrice = Number(sampleProduct['Đơn giá']) || 25000;
-      const checkoutQrRes = await cashierSession.page.evaluate(
-        async ({ tbl, invId, prod, price, orderId }) => {
-          const r = await fetch('/api/pos/checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              tableId: tbl.IDBAN,
-              tableName: tbl['Tên bàn'] || tbl.IDBAN,
-              invoiceId: invId,
-              employee: 'Test Thu Ngân',
-              totalAmount: price,
-              linkedOrderIds: [orderId],
-              idempotencyKey: `idem_${invId}`,
-              paymentForm: {
-                customer: 'Khách QR E2E',
-                discount: 0,
-                paidAmount: price,
-                paymentType: 'Tiền mặt',
-                totalAmount: price,
-                note: '[E2E FLOW-03]',
-              },
-              cart: [{ id: prod.IDSP, name: prod['Tên sản phẩm'], price, quantity: 1, unit: prod['Đơn vị tính'] || 'Ly' }],
-            }),
-          });
-          return r.status;
-        },
-        { tbl: activeTable, invId: qrInvId, prod: sampleProduct, price: qrPrice, orderId: qrOrderId }
-      );
+      const checkoutQrRes = qrOrderId
+        ? await cashierSession.page.evaluate(
+            async ({ tbl, invId, prod, price, orderId }) => {
+              const r = await fetch('/api/pos/checkout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  tableId: tbl.IDBAN,
+                  tableName: tbl['Tên bàn'] || tbl.IDBAN,
+                  invoiceId: invId,
+                  employee: 'Test Thu Ngân',
+                  totalAmount: price,
+                  linkedOrderIds: [orderId],
+                  idempotencyKey: `idem_${invId}`,
+                  paymentForm: {
+                    customer: 'Khách QR E2E',
+                    discount: 0,
+                    paidAmount: price,
+                    paymentType: 'Tiền mặt',
+                    totalAmount: price,
+                    note: '[E2E FLOW-03]',
+                  },
+                  cart: [{ id: prod.IDSP, name: prod['Tên sản phẩm'], price, quantity: 1, unit: prod['Đơn vị tính'] || 'Ly' }],
+                }),
+              });
+              return r.status;
+            },
+            { tbl: activeTable, invId: qrInvId, prod: sampleProduct, price: qrPrice, orderId: qrOrderId }
+          )
+        : 0;
       await cashierSession.context.close();
 
       // Khách ẩn danh mở /order/status?token=... kiểm tra trạng thái cuối
@@ -782,20 +808,23 @@ async function run() {
         timeout: 30000,
       });
       await guestPage.waitForTimeout(800);
-      const guestStatusApi = await guestPage.evaluate(async (tok) => {
-        const r = await fetch(`/api/orders?token=${encodeURIComponent(tok)}`, { cache: 'no-store' });
-        const j = await r.json().catch(() => ({}));
-        return {
-          status: r.status,
-          order_status: j?.order?.order_status,
-          kitchen_status: j?.order?.kitchen_status,
-          payment_status: j?.order?.payment_status,
-          bodyText: document.body.innerText,
-        };
-      }, trackingToken || '');
+      const guestStatusApi = trackingToken
+        ? await guestPage.evaluate(async (tok) => {
+            const r = await fetch(`/api/orders?token=${encodeURIComponent(tok)}`, { cache: 'no-store' });
+            const j = await r.json().catch(() => ({}));
+            return {
+              status: r.status,
+              order_status: j?.order?.order_status,
+              kitchen_status: j?.order?.kitchen_status,
+              payment_status: j?.order?.payment_status,
+              bodyText: document.body.innerText,
+            };
+          }, trackingToken)
+        : { status: 0, order_status: undefined, kitchen_status: undefined, payment_status: undefined, bodyText: '' };
 
       const flow3Pass =
-        qrRes.status === 201 &&
+        qrRes.status === 200 &&
+        Boolean(qrOrderId) &&
         acceptRes === 200 &&
         kdsFlow3.seen &&
         kdsFlow3.readyStatus === 200 &&
@@ -820,17 +849,15 @@ async function run() {
       ) || Boolean(process.env.RESEND_API_KEY);
       const hasExternalSms = Boolean(process.env.SPEEDSMS_ACCESS_TOKEN || process.env.TWILIO_ACCOUNT_SID);
 
-      const ctx = await browser.newContext();
-      const page = await ctx.newPage();
-      await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle', timeout: 30000 });
-      const sendRes = await page.evaluate(async () => {
-        const r = await fetch('/api/auth/forgot-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'send_otp', method: 'email', contact: 'test_thungan@staging.local' }),
-        });
-        return { status: r.status, body: await r.json().catch(() => ({})) };
+      const sendR = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': '198.51.100.77',
+        },
+        body: JSON.stringify({ action: 'send_otp', method: 'email', contact: 'test_thungan@staging.local' }),
       });
+      const sendRes = { status: sendR.status, body: await sendR.json().catch(() => ({})) };
 
       const { data: otpRow } = await admin
         .from('app_settings')
@@ -840,50 +867,43 @@ async function run() {
 
       const savedOtp = otpRow?.value?.test_thungan;
       if (savedOtp?.otp && !savedOtp?.usedSupabaseOtp) {
-        // Nếu app_settings lưu 6 số OTP nội bộ (do SMTP/Resend hoặc webhook bật) -> chạy tiếp verify_otp & reset_password + đăng nhập lại
-        const verifyRes = await page.evaluate(
-          async ({ otp }) => {
-            const v = await fetch('/api/auth/forgot-password', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'verify_otp', method: 'email', contact: 'test_thungan@staging.local', otp }),
-            });
-            return { status: v.status, body: await v.json().catch(() => ({})) };
+        const verifyR = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '198.51.100.77',
           },
-          { otp: savedOtp.otp }
-        );
-        const resetRes = await page.evaluate(
-          async ({ otp, newPassword }) => {
-            const r = await fetch('/api/auth/forgot-password', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'reset_password',
-                method: 'email',
-                contact: 'test_thungan@staging.local',
-                otp,
-                newPassword,
-                confirmPassword: newPassword,
-              }),
-            });
-            return r.status;
+          body: JSON.stringify({ action: 'verify_otp', method: 'email', contact: 'test_thungan@staging.local', otp: savedOtp.otp }),
+        });
+        const verifyRes = { status: verifyR.status, body: await verifyR.json().catch(() => ({})) };
+        const resetR = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '198.51.100.77',
           },
-          { otp: savedOtp.otp, newPassword: STAGING_TEST_PASSWORD }
-        );
+          body: JSON.stringify({
+            action: 'reset_password',
+            method: 'email',
+            contact: 'test_thungan@staging.local',
+            otp: savedOtp.otp,
+            newPassword: STAGING_TEST_PASSWORD,
+            confirmPassword: STAGING_TEST_PASSWORD,
+          }),
+        });
         record(
           'FLOW-04',
-          sendRes.status === 200 && verifyRes.status === 200 && resetRes === 200,
-          `Chuỗi đầy đủ send(${sendRes.status})->verify(${verifyRes.status})->reset(${resetRes}); SMTP/Resend=${hasExternalEmail}, SMS=${hasExternalSms}`
+          sendRes.status === 200 && verifyRes.status === 200 && resetR.status === 200,
+          `Chuỗi đầy đủ send(${sendRes.status})->verify(${verifyRes.status})->reset(${resetR.status}); SMTP/Resend=${hasExternalEmail}, SMS=${hasExternalSms}`
         );
       } else {
-        // Khi dùng Supabase Auth Email OTP (chưa cấu hình SMTP/Resend hoặc không có hộp thư thật nhận mail test)
+        // Khi chưa cấu hình SMTP/Resend/SMS bên ngoài: ghi nhận trung thực tình trạng send_otp=200 & chưa thể đọc hộp thư ngoài
         record(
           'FLOW-04',
           sendRes.status === 200 && Boolean(sendRes.body?.success),
-          `send_otp=${sendRes.status} thành công; dùng Supabase Auth OTP hoặc chưa có SMTP/SMS test thực tế (SMTP/Resend=${hasExternalEmail}, SMS=${hasExternalSms}) nên không tự đọc hộp thư ngoài được`
+          `send_otp=${sendRes.status} (SMTP/Resend=${hasExternalEmail}, SMS=${hasExternalSms}); không đọc hộp thư ngoài tự động khi chưa cấu hình SMTP/SMS`
         );
       }
-      await ctx.close();
     }
 
     console.log('\n=== SUMMARY ===');
