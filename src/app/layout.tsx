@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AppearanceProvider } from "@/components/AppearanceProvider";
+import { getThemeBootstrapScript } from "@/lib/themes/registry";
 import { Analytics } from "@vercel/analytics/next";
 
 export const viewport: Viewport = {
@@ -50,6 +51,8 @@ export default function RootLayout({
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
+        {/* Bootstrap đồng bộ Theme & Dark Mode trước khi vẽ để chống FOUC */}
+        <script dangerouslySetInnerHTML={{ __html: getThemeBootstrapScript() }} />
         <link rel="manifest" href="/manifest.json" />
         {/* Google Fonts cho tùy chọn cài đặt font hệ thống */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />

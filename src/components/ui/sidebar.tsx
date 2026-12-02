@@ -27,6 +27,7 @@ import {
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import authUtils from '@/utils/authUtils';
 import { TodayOrdersBadge } from '@/components/TodayOrdersBadge';
+import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
 import { toast } from 'react-hot-toast';
 import {
     getFeatureBadge,
@@ -52,16 +53,19 @@ interface HoverCardState {
 
 export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: SidebarProps) {
     const pathname = usePathname();
+    const activeTheme = useActiveTheme();
     const [userPermissions, setUserPermissions] = useState<string[]>([]);
     const [isAdmin, setIsAdmin] = useState(false);
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(['POS & Bán hàng']));
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [deviceFeatureState, setDeviceFeatureState] = useState<DeviceFeatureState>(getDeviceFeatureState());
+    const [unconfiguredBomCount, setUnconfiguredBomCount] = useState<number>(0);
     const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
     const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    useFeatureFlags();
+    const { config: featureConfig, isFeatureEnabled } = useFeatureFlags();
+    const isKitchenModuleEnabled = featureConfig?.flags?.pos_kitchen_print !== false && isFeatureEnabled('pos_kitchen_print');
 
     // Xác định ngữ cảnh trang đang mở
     const activeContext = useMemo(() => findActiveNavigationContext(pathname), [pathname]);
@@ -75,11 +79,54 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         }
     }, [pathname]);
 
-    // Lắng nghe sự kiện cập nhật trạng thái tính năng trên máy
+    // Lắng nghe sự kiện cập nhật trạng thái tính năng trên máy & số món chưa cấu hình BOM
     useEffect(() => {
+        const readBomCount = () => {
+            try {
+                const raw = localStorage.getItem('h2_unconfigured_bom_count');
+                if (raw !== null) {
+                    const parsed = Number(raw);
+                    if (!Number.isNaN(parsed)) {
+                        setUnconfiguredBomCount(Math.max(0, parsed));
+                        return true;
+                    }
+                }
+            } catch {
+                // ignore storage error
+            }
+            return false;
+        };
+
         const handleUpdate = () => {
             setDeviceFeatureState(getDeviceFeatureState());
+            readBomCount();
         };
+
+        if (!readBomCount()) {
+            // Tính nhanh lần đầu nếu chưa mở trang Cấu hình nguyên liệu
+            Promise.all([
+                authUtils.apiRequest('DMHH', 'getAll', {}).catch(() => []),
+                authUtils.apiRequest('CAUHINH', 'getAll', {}).catch(() => []),
+            ]).then(([productsRes, configsRes]) => {
+                const products = Array.isArray(productsRes) ? productsRes : [];
+                const configs = Array.isArray(configsRes) ? configsRes : [];
+                const configuredIds = new Set(
+                    configs.map((c: Record<string, unknown>) => String(c['IDSP'] || '').trim()).filter(Boolean)
+                );
+                const missingCount = products.filter((p: Record<string, unknown>) => {
+                    const id = String(p['IDSP'] || '').trim();
+                    const active = p['Hoạt động'] !== false && p['Hoạt động'] !== 'false';
+                    return id && active && !configuredIds.has(id);
+                }).length;
+                setUnconfiguredBomCount(missingCount);
+                try {
+                    localStorage.setItem('h2_unconfigured_bom_count', String(missingCount));
+                } catch {
+                    // ignore
+                }
+            });
+        }
+
         window.addEventListener('h2_feature_state_updated', handleUpdate);
         window.addEventListener('storage', handleUpdate);
         return () => {
@@ -144,9 +191,13 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     };
 
     const hasPermission = (item: NavigationItem): boolean => {
+        if (item.href === '/kitchen' && !isKitchenModuleEnabled) {
+            return false;
+        }
         if (isAdmin) return true;
         if (!item.name) return false;
-        return userPermissions.includes(item.name);
+        const cleanName = item.name.trim();
+        return userPermissions.some(p => p.trim() === cleanName);
     };
 
     const isItemActive = (item: NavigationItem): boolean => {
@@ -209,7 +260,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                 }
                 return item;
             });
-    }, [isLoading, isAdmin, userPermissions, searchQuery]);
+    }, [isLoading, isAdmin, userPermissions, searchQuery, isKitchenModuleEnabled]);
 
     // Gom theo 3 Phân khu: Vận hành chính ('core'), Quản lý & Kho ('management'), Hệ thống & Cài đặt ('system')
     const groupedBySection = useMemo(() => {
@@ -273,7 +324,6 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
     const renderNavigationItem = (item: NavigationItem, level = 0, parentGroup?: NavigationItem) => {
         if (!item.icon) return null;
-        const Icon = item.icon;
 
         // 1. RENDER MỤC NHÓM CHÍNH (PARENT GROUP)
         if (item.isGroup && item.children && item.children.length > 0) {
@@ -290,17 +340,17 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                         onMouseEnter={(e) => handleMouseEnterItem(e, item, null)}
                         onMouseLeave={handleMouseLeaveItem}
                         className={cn(
-                            "w-full flex items-center rounded-xl text-sm transition-all duration-200 ease-in-out group relative select-none",
+                            "w-full flex items-center rounded-theme-card text-sm transition-all duration-200 ease-in-out group relative select-none",
                             collapsed ? "px-2 py-2.5 justify-center" : "px-2.5 py-2",
                             isGroupHighlighted
-                                ? "bg-indigo-50/95 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 font-bold border border-indigo-200/80 dark:border-indigo-800/70 shadow-2xs"
+                                ? "bg-theme-soft text-theme-primary font-bold border border-theme-subtle shadow-2xs"
                                 : "text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-100/90 dark:hover:bg-slate-800/80"
                         )}
                     >
-                        {/* Thanh chỉ báo dọc bên trái khi Nhóm đang có chức năng con được chọn */}
+                        {/* Thanh chỉ báo dọc bên trái khi Nhóm đang có chức năng con được chọn (dấu hiệu phi màu sắc) */}
                         {isGroupHighlighted && (
                             <span
-                                className="absolute left-0 top-2 bottom-2 w-1 bg-indigo-600 dark:bg-indigo-400 rounded-r-full"
+                                className="absolute left-0 top-2 bottom-2 w-1 bg-theme-primary rounded-r-full"
                                 aria-hidden="true"
                             />
                         )}
@@ -313,16 +363,17 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                                 collapsed ? "justify-center" : "gap-2.5"
                             )}
                         >
-                            {/* Hộp Icon màu đặc trưng cho Nhóm Chính */}
+                            {/* Hộp Icon theo Theme cho Nhóm Chính */}
                             <div
                                 className={cn(
-                                    "flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-all duration-200",
+                                    "flex-shrink-0 w-7 h-7 flex items-center justify-center transition-all duration-200",
+                                    activeTheme.iconContainerClass,
                                     isGroupHighlighted
-                                        ? "bg-indigo-600 text-white shadow-xs"
-                                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:bg-indigo-100 dark:group-hover:bg-indigo-950/70 group-hover:text-indigo-600"
+                                        ? "bg-theme-active shadow-xs"
+                                        : "bg-theme-soft text-theme-primary border border-theme-subtle/70"
                                 )}
                             >
-                                <Icon className="h-4 w-4" />
+                                <ThemeIcon href={item.href} itemName={item.name} className="h-4 w-4" />
                             </div>
 
                             {!collapsed && (
@@ -335,7 +386,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                                             className={cn(
                                                 "text-[10px] px-1.5 py-0.2 rounded-full font-bold",
                                                 isGroupHighlighted
-                                                    ? "bg-indigo-200/80 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-200"
+                                                    ? "bg-theme-active"
                                                     : "bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                                             )}
                                         >
@@ -350,7 +401,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                             <div className="flex items-center gap-1 ml-1">
                                 {hasActiveChild && (
                                     <span
-                                        className="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400 animate-pulse"
+                                        className="w-2 h-2 rounded-full bg-theme-primary animate-pulse"
                                         title="Đang mở chức năng trong nhóm này"
                                     />
                                 )}
@@ -377,7 +428,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
                     {/* Danh sách Chức năng Phụ (Children) có Đường kẻ Nhánh cây (Tree Guide Line) */}
                     {showChildren && (
-                        <div className="ml-5 pl-2.5 border-l-2 border-indigo-200/80 dark:border-slate-700/90 space-y-1 mt-1 mb-1.5 animate-in slide-in-from-top-1 duration-150">
+                        <div className="ml-5 pl-2.5 border-l-2 border-theme-subtle space-y-1 mt-1 mb-1.5 animate-in slide-in-from-top-1 duration-150">
                             {item.children.map(child => renderNavigationItem(child, level + 1, item))}
                         </div>
                     )}
@@ -400,45 +451,48 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                     onMouseEnter={(e) => handleMouseEnterItem(e, item, parentGroup)}
                     onMouseLeave={handleMouseLeaveItem}
                     className={cn(
-                        "flex items-center rounded-xl transition-all duration-200 ease-in-out group relative",
+                        "flex items-center rounded-theme-card transition-all duration-200 ease-in-out group relative",
                         collapsed ? "px-2 py-2.5 justify-center" : isTopLevelItem ? "px-2.5 py-2 gap-2.5" : "px-2.5 py-1.5 gap-2.5",
                         isActive
-                            ? "bg-indigo-600 text-white font-semibold shadow-sm ring-1 ring-indigo-500/40"
+                            ? "bg-theme-active font-bold shadow-sm"
                             : isTopLevelItem
-                                ? "text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800/90 hover:text-slate-900 dark:hover:text-white"
-                                : "text-slate-600 dark:text-slate-300 font-medium hover:bg-indigo-50/70 dark:hover:bg-slate-800/80 hover:text-indigo-700 dark:hover:text-white"
+                                ? "text-slate-700 dark:text-slate-200 font-semibold hover:bg-theme-soft hover:text-theme-primary"
+                                : "text-slate-600 dark:text-slate-300 font-medium hover:bg-theme-soft hover:text-theme-primary"
                     )}
                 >
                     {/* Thanh chỉ báo dọc bên trái khi mục đang Active */}
                     {isActive && (
                         <span
-                            className="absolute -left-2.5 top-1.5 bottom-1.5 w-1 bg-indigo-600 dark:bg-indigo-400 rounded-r-full"
+                            className="absolute -left-2.5 top-1.5 bottom-1.5 w-1 bg-theme-primary rounded-r-full"
                             aria-hidden="true"
                         />
                     )}
 
-                    {/* Icon hoặc Chấm nút nhánh cho mục con */}
+                    {/* Icon đồng bộ theo Theme cho mục đơn lẻ & mục con */}
                     <div
                         className={cn(
                             "flex-shrink-0 flex items-center justify-center transition-colors duration-200",
                             isTopLevelItem
                                 ? cn(
-                                      "w-7 h-7 rounded-lg",
+                                      "w-7 h-7",
+                                      activeTheme.iconContainerClass,
                                       isActive
                                           ? "bg-white/20 text-white"
-                                          : "bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400"
+                                          : "bg-theme-soft text-theme-primary border border-theme-subtle/70"
                                   )
                                 : "w-4 h-4"
                         )}
                     >
-                        <Icon
+                        <ThemeIcon
+                            href={item.href}
+                            itemName={item.name}
                             className={cn(
                                 "h-4 w-4 transition-colors duration-200",
                                 isActive
                                     ? "text-white"
                                     : isTopLevelItem
-                                        ? "text-blue-600 dark:text-blue-400"
-                                        : "text-slate-400 dark:text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-300"
+                                        ? "text-theme-primary"
+                                        : "text-slate-500 dark:text-slate-400 group-hover:text-theme-primary"
                             )}
                         />
                     </div>
@@ -450,26 +504,22 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                             </span>
 
                             <div className="flex items-center gap-1 shrink-0">
+                                {item.href === '/menu/cauhinhnguyenlieu' && unconfiguredBomCount > 0 && (
+                                    <span
+                                        className={cn(
+                                            "inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] font-bold rounded-full leading-none",
+                                            isActive
+                                                ? "bg-white text-red-600"
+                                                : "bg-red-100 text-red-700 border border-red-200"
+                                        )}
+                                        title={`Còn ${unconfiguredBomCount} món chưa cấu hình định lượng nguyên liệu (BOM)`}
+                                    >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
+                                        {unconfiguredBomCount} thiếu BOM
+                                    </span>
+                                )}
                                 {item.name === 'Đơn hàng' ? (
                                     <TodayOrdersBadge />
-                                ) : itemBadge ? (
-                                    <span
-                                        className={cn(
-                                            "px-1.5 py-0.5 text-[9.5px] font-bold rounded-full shadow-2xs leading-none",
-                                            isActive ? "bg-white text-indigo-700" : itemBadge.className
-                                        )}
-                                    >
-                                        {itemBadge.label}
-                                    </span>
-                                ) : item.badge ? (
-                                    <span
-                                        className={cn(
-                                            "px-1.5 py-0.5 text-[9.5px] font-bold rounded-full leading-none",
-                                            isActive ? "bg-white text-indigo-700" : "bg-rose-500 text-white"
-                                        )}
-                                    >
-                                        {item.badge}
-                                    </span>
                                 ) : null}
 
                                 {isActive && (
@@ -535,44 +585,17 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                     </Button>
                 </div>
 
-                {/* Hộp Định vị "Đang mở" & Ô Tìm kiếm nhanh chức năng (khi Sidebar mở rộng) */}
+                {/* Ô Tìm kiếm nhanh chức năng (khi Sidebar mở rộng - gọn gàng, không lặp lại Breadcrumb Header) */}
                 {!collapsed && (
-                    <div className="px-3 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/50 space-y-2">
-                        {/* Thẻ báo hiệu chức năng đang chọn */}
-                        {activeContext.activeItem && (
-                            <div className="px-2.5 py-2 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70">
-                                <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                                    <span className="flex items-center gap-1 truncate">
-                                        <Compass className="w-3 h-3 shrink-0" />
-                                        Đang mở
-                                    </span>
-                                    {activeContext.sectionMeta && (
-                                        <span className="px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 text-[9.5px]">
-                                            {activeContext.sectionMeta.shortLabel}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="mt-0.5 text-xs font-bold text-slate-900 dark:text-white truncate">
-                                    {activeContext.parentGroup && activeContext.parentGroup.name !== activeContext.activeItem.name
-                                        ? `${activeContext.parentGroup.name} ▸ ${activeContext.activeItem.name.trim()}`
-                                        : activeContext.activeItem.name.trim()}
-                                </div>
-                                {activeContext.activeItem.description && (
-                                    <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                                        {activeContext.activeItem.description}
-                                    </p>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Ô Tìm kiếm nhanh chức năng */}
+                    <div className="px-3 pt-2.5 pb-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/50">
                         <div className="relative">
                             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                                 type="text"
+                                aria-label="Tìm nhanh chức năng trong menu"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Tìm nhanh chức năng..."
+                                placeholder="Tìm nhanh chức năng…"
                                 className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                             />
                             {searchQuery && (
@@ -601,11 +624,11 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                             <div key={section.id} className="space-y-1">
                                 {!collapsed ? (
                                     <div
-                                        className="px-2 pt-1 pb-1 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none"
+                                        className="px-2 pt-1.5 pb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none"
                                         title={section.description}
                                     >
-                                        <span className="flex items-center gap-1">
-                                            <span>{section.emoji}</span>
+                                        <span className="flex items-center gap-1.5">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-theme-primary opacity-75" />
                                             <span>{section.label}</span>
                                         </span>
                                     </div>
@@ -692,10 +715,8 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                 >
                     {/* Header của Hover Card */}
                     <div className="flex items-start gap-2.5 pb-2.5 border-b border-slate-800">
-                        <div className="w-8 h-8 rounded-xl bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center shrink-0 mt-0.5">
-                            {hoverCard.item.icon && (
-                                <hoverCard.item.icon className="w-4 h-4 text-indigo-300" />
-                            )}
+                        <div className={cn("w-8 h-8 bg-theme-active/30 border border-white/20 flex items-center justify-center shrink-0 mt-0.5", activeTheme.iconContainerClass)}>
+                            <ThemeIcon href={hoverCard.item.href} itemName={hoverCard.item.name} className="w-4 h-4 text-white" />
                         </div>
                         <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-1.5">
@@ -755,7 +776,6 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                                 <div className="grid grid-cols-1 gap-1 max-h-48 overflow-y-auto pr-1">
                                     {hoverCard.item.children.map((child) => {
                                         const childActive = isItemActive(child);
-                                        const ChildIcon = child.icon;
                                         return (
                                             <Link
                                                 key={child.name}
@@ -767,11 +787,11 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                                                 className={cn(
                                                     "flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors",
                                                     childActive
-                                                        ? "bg-indigo-600 text-white font-semibold"
+                                                        ? "bg-theme-active font-semibold"
                                                         : "bg-slate-800/80 text-slate-200 hover:bg-slate-800 hover:text-white"
                                                 )}
                                             >
-                                                {ChildIcon && <ChildIcon className="w-3.5 h-3.5 shrink-0 text-indigo-300" />}
+                                                <ThemeIcon href={child.href} itemName={child.name} className="w-3.5 h-3.5 shrink-0 text-white/90" />
                                                 <div className="flex-1 min-w-0">
                                                     <div className="truncate font-medium">{child.name.trim()}</div>
                                                     {child.description && (

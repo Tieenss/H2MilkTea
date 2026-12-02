@@ -283,6 +283,102 @@ export async function POST(request: NextRequest) {
     };
     delete invoiceRecord.idempotency_key;
 
+    // 0. Kiểm toán định mức BOM & Tồn kho nguyên liệu (Non-Blocking Soft ERP Audit)
+    // Ghi nhận đầy đủ cảnh báo nếu sản phẩm chưa cấu hình BOM hoặc nguyên liệu không đủ tồn để trừ chiết khấu,
+    // nhưng TUYỆT ĐỐI KHÔNG chặn hay làm gián đoạn giao dịch thanh toán bán hàng.
+    const bomWarnings: string[] = [];
+    const missingBomProducts: string[] = [];
+    const insufficientMaterials: string[] = [];
+    const materialUsageMap = new Map<string, { usedAmount: number; unit: string; productNames: string[] }>();
+
+    const safeCauhinh = Array.isArray(liveCauhinh) ? liveCauhinh : [];
+    const safeNguyenlieu = Array.isArray(liveNguyenlieu) ? liveNguyenlieu : [];
+    const materialMap = new Map<string, any>();
+    for (const mat of safeNguyenlieu as any[]) {
+      const id = String(mat?.IDNguyenLieu || '').trim();
+      if (id) materialMap.set(id, mat);
+    }
+
+    if (safeCauhinh.length > 0) {
+      for (const detail of detailsRecords) {
+        const soldQty = Number(detail['Số lượng']) || 0;
+        if (soldQty <= 0) continue;
+        const productName = String(detail['Tên sản phẩm'] || detail.IDSP);
+        const productConfigs = safeCauhinh.filter(
+          (cfg: any) => String(cfg?.IDSP || '').trim() === detail.IDSP && cfg?.['Trạng thái'] !== 'Ngừng hoạt động'
+        );
+
+        if (productConfigs.length === 0) {
+          const msg = `${productName} (${soldQty} ${detail['Đơn vị tính'] || 'Ly'}) chưa có công thức định lượng BOM`;
+          if (!missingBomProducts.includes(msg)) {
+            missingBomProducts.push(msg);
+          }
+          continue;
+        }
+
+        for (const cfg of productConfigs) {
+          const idNVL = String(cfg?.IDNguyenLieu || '').trim();
+          if (!idNVL) continue;
+          const convertedQty = parseFlexibleDecimal(cfg['Số lượng quy đổi']);
+          const baseNeededQty = parseFlexibleDecimal(cfg['Số lượng cần']);
+          const amountPerUnit =
+            !Number.isNaN(convertedQty) && convertedQty > 0
+              ? convertedQty
+              : !Number.isNaN(baseNeededQty) && baseNeededQty > 0
+                ? baseNeededQty
+                : 0;
+          if (amountPerUnit > 0) {
+            const prev = materialUsageMap.get(idNVL);
+            const mat = materialMap.get(idNVL);
+            const unit = String(mat?.['Đơn vị tính'] || cfg?.['Đơn vị quy đổi'] || cfg?.['Đơn vị'] || '').trim();
+            materialUsageMap.set(idNVL, {
+              usedAmount: (prev?.usedAmount || 0) + soldQty * amountPerUnit,
+              unit,
+              productNames: prev ? Array.from(new Set([...prev.productNames, productName])) : [productName],
+            });
+          }
+        }
+      }
+
+      for (const [idNVL, usage] of materialUsageMap.entries()) {
+        const mat = materialMap.get(idNVL);
+        const matName = String(mat?.['Tên nguyên liệu'] || idNVL).trim();
+        if (!mat) {
+          insufficientMaterials.push(
+            `Nguyên liệu mã ${idNVL} (dùng cho ${usage.productNames.join(', ')}) chưa tồn tại trong danh mục kho`
+          );
+          continue;
+        }
+        if (Object.prototype.hasOwnProperty.call(mat, 'Số lượng tồn') && mat['Số lượng tồn'] !== undefined) {
+          const currentStock = parseFlexibleDecimal(mat['Số lượng tồn']);
+          if (!Number.isNaN(currentStock) && currentStock < usage.usedAmount) {
+            const unitLabel = usage.unit ? ` ${usage.unit}` : '';
+            insufficientMaterials.push(
+              `${matName}: Cần trừ ${Math.round(usage.usedAmount * 100) / 100}${unitLabel} nhưng tồn kho còn ${Math.round(currentStock * 100) / 100}${unitLabel} (đã khấu trừ an toàn về 0)`
+            );
+          }
+        }
+      }
+    }
+
+    if (missingBomProducts.length > 0) {
+      bomWarnings.push(
+        `Chưa trừ kho BOM cho ${missingBomProducts.length} món chưa cấu hình định lượng: ${missingBomProducts.join('; ')}`
+      );
+    }
+    if (insufficientMaterials.length > 0) {
+      bomWarnings.push(
+        `Tồn kho nguyên liệu không đủ định mức cho ${insufficientMaterials.length} mã: ${insufficientMaterials.join('; ')}`
+      );
+    }
+
+    const bomAudit = {
+      fullyDeducted: bomWarnings.length === 0,
+      missingBomProducts,
+      insufficientMaterials,
+      warningCount: bomWarnings.length,
+    };
+
     // 1. Thử gọi RPC pos_pay_order trong Postgres (Single-transaction)
     try {
       const { data: rpcData, error: rpcError } = await supabase.rpc('pos_pay_order', {
@@ -300,6 +396,7 @@ export async function POST(request: NextRequest) {
           success: true,
           invoiceId: rpcData.invoice_id || invoiceId,
           idempotent: !!rpcData.idempotent,
+          ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
         });
       }
     } catch (rpcCallErr) {
@@ -359,50 +456,18 @@ export async function POST(request: NextRequest) {
 
     // 2.3b Khấu trừ tồn kho BOM nguyên liệu theo CAUHINH đúng 01 lần duy nhất cho số lượng bán
     // (Chỉ cập nhật NGUYENLIEU['Số lượng tồn'] nếu cột này tồn tại trên DB; không ghi đúp NHAPXUATKHO vì useMaterialInventory đã trừ theo HOADONDETAIL)
-    if (Array.isArray(liveCauhinh) && liveCauhinh.length > 0 && Array.isArray(liveNguyenlieu) && liveNguyenlieu.length > 0) {
+    if (materialUsageMap.size > 0 && safeNguyenlieu.length > 0) {
       try {
-        const materialUsageMap = new Map<string, number>();
-        for (const detail of detailsRecords) {
-          const soldQty = Number(detail['Số lượng']) || 0;
-          if (soldQty <= 0) continue;
-          const productConfigs = liveCauhinh.filter(
-            (cfg: any) => String(cfg?.IDSP || '').trim() === detail.IDSP && cfg?.['Trạng thái'] !== 'Ngừng hoạt động'
-          );
-          for (const cfg of productConfigs) {
-            const idNVL = String(cfg?.IDNguyenLieu || '').trim();
-            if (!idNVL) continue;
-            const convertedQty = parseFlexibleDecimal(cfg['Số lượng quy đổi']);
-            const baseNeededQty = parseFlexibleDecimal(cfg['Số lượng cần']);
-            const amountPerUnit =
-              !Number.isNaN(convertedQty) && convertedQty > 0
-                ? convertedQty
-                : !Number.isNaN(baseNeededQty) && baseNeededQty > 0
-                  ? baseNeededQty
-                  : 0;
-            if (amountPerUnit > 0) {
-              materialUsageMap.set(idNVL, (materialUsageMap.get(idNVL) || 0) + soldQty * amountPerUnit);
-            }
-          }
-        }
-
-        if (materialUsageMap.size > 0) {
-          const materialMap = new Map<string, any>();
-          for (const mat of liveNguyenlieu as any[]) {
-            const id = String(mat?.IDNguyenLieu || '').trim();
-            if (id) materialMap.set(id, mat);
-          }
-
-          for (const [idNVL, usedAmount] of materialUsageMap.entries()) {
-            const mat = materialMap.get(idNVL);
-            if (mat && Object.prototype.hasOwnProperty.call(mat, 'Số lượng tồn') && mat['Số lượng tồn'] !== undefined) {
-              const currentStock = parseFlexibleDecimal(mat['Số lượng tồn']);
-              if (!Number.isNaN(currentStock)) {
-                const nextStock = Math.max(0, Math.round((currentStock - usedAmount) * 1000) / 1000);
-                await supabase
-                  .from('NGUYENLIEU')
-                  .update({ 'Số lượng tồn': nextStock })
-                  .eq('IDNguyenLieu', idNVL);
-              }
+        for (const [idNVL, usage] of materialUsageMap.entries()) {
+          const mat = materialMap.get(idNVL);
+          if (mat && Object.prototype.hasOwnProperty.call(mat, 'Số lượng tồn') && mat['Số lượng tồn'] !== undefined) {
+            const currentStock = parseFlexibleDecimal(mat['Số lượng tồn']);
+            if (!Number.isNaN(currentStock)) {
+              const nextStock = Math.max(0, Math.round((currentStock - usage.usedAmount) * 1000) / 1000);
+              await supabase
+                .from('NGUYENLIEU')
+                .update({ 'Số lượng tồn': nextStock })
+                .eq('IDNguyenLieu', idNVL);
             }
           }
         }
@@ -455,7 +520,11 @@ export async function POST(request: NextRequest) {
         .eq('payment_status', 'unpaid');
     }
 
-    return NextResponse.json({ success: true, invoiceId });
+    return NextResponse.json({
+      success: true,
+      invoiceId,
+      ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
+    });
   } catch (err: any) {
     console.error('Exception in checkout API:', err);
     return NextResponse.json({ success: false, error: err.message || 'Lỗi server khi thanh toán.' }, { status: 500 });

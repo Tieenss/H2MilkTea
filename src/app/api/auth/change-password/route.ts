@@ -84,25 +84,29 @@ export async function POST(request: NextRequest) {
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       if (supabaseUrl && anonKey) {
-        const tempClient = createSupabaseClient(supabaseUrl, anonKey, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        });
-        const candidateEmails = new Set<string>([
-          cleanUserLower.includes('@') ? cleanUserLower : `${cleanUserLower}@h2.com`,
-        ]);
-        if (staffRow?.Email) {
-          candidateEmails.add(String(staffRow.Email).trim().toLowerCase());
-        }
-
-        for (const email of candidateEmails) {
-          const { data: signInData, error: signInErr } = await tempClient.auth.signInWithPassword({
-            email,
-            password: currentPassword,
+        try {
+          const tempClient = createSupabaseClient(supabaseUrl, anonKey, {
+            auth: { autoRefreshToken: false, persistSession: false },
           });
-          if (!signInErr && signInData?.user) {
-            isCurrentPasswordValid = true;
-            break;
+          const candidateEmails = new Set<string>([
+            cleanUserLower.includes('@') ? cleanUserLower : `${cleanUserLower}@h2.com`,
+          ]);
+          if (staffRow?.Email) {
+            candidateEmails.add(String(staffRow.Email).trim().toLowerCase());
           }
+
+          for (const email of candidateEmails) {
+            const { data: signInData, error: signInErr } = await tempClient.auth.signInWithPassword({
+              email,
+              password: currentPassword,
+            });
+            if (!signInErr && signInData?.user) {
+              isCurrentPasswordValid = true;
+              break;
+            }
+          }
+        } catch {
+          // Bỏ qua lỗi kết nối Supabase Auth (ví dụ trong môi trường CI không có Supabase thật)
         }
       }
     }

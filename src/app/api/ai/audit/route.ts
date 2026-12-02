@@ -1,10 +1,40 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedStaff } from '@/lib/supabase/server';
+import {
+  createAdminSupabaseClient,
+  getAuthenticatedStaff,
+  getStaffRole,
+} from '@/lib/supabase/server';
 import { getAuditLogsAndStats, updateAuditLogStatus } from '@/lib/ai/auditLogger';
 import { AuditStatusEnum } from '@/lib/ai/schema';
 
 export async function GET(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' },
+        { status: 401 }
+      );
+    }
+
+    const supabase = createAdminSupabaseClient();
+    const { isAdmin, role } = await getStaffRole(supabase, staff);
+    const normalizedRole = (role || '').trim().toLowerCase();
+    const canViewAudit =
+      isAdmin ||
+      normalizedRole === 'admin' ||
+      normalizedRole === 'quản trị viên' ||
+      normalizedRole === 'quản lý' ||
+      normalizedRole === 'quan ly' ||
+      normalizedRole === 'manager';
+
+    if (!canViewAudit) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Admin hoặc Quản lý mới có quyền xem nhật ký kiểm toán AI.' },
+        { status: 403 }
+      );
+    }
+
     const url = new URL(request.url);
     const limitParam = Number(url.searchParams.get('limit') || 50);
     const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 200) : 50;

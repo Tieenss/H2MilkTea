@@ -1,29 +1,95 @@
 'use client';
 
+import {
+  DEFAULT_THEME_ID,
+  THEMES_REGISTRY,
+  THEME_IDS,
+  isValidThemeId,
+  resolveThemeIdFromLegacy,
+  type ThemeDefinition,
+  type ThemeId,
+} from '@/lib/themes/registry';
+
+export {
+  DEFAULT_THEME_ID,
+  THEMES_REGISTRY,
+  THEME_IDS,
+  isValidThemeId,
+  resolveThemeIdFromLegacy,
+  type ThemeDefinition,
+  type ThemeId,
+};
+
 export type FontFamilyOption = 'inter' | 'be-vietnam-pro' | 'roboto' | 'lexend';
 export type WebFontSizeOption = 'sm' | 'base' | 'lg' | 'xl';
 export type ChatbotFontSizeOption = 'sm' | 'base' | 'lg';
-export type ThemeColorOption = 'indigo' | 'emerald' | 'amber' | 'blue' | 'rose';
+export type ThemeColorOption = 'oolong' | 'indigo' | 'emerald' | 'amber' | 'blue' | 'rose';
 export type ColorModeOption = 'light' | 'dark' | 'system';
+export type DesignConceptOption = 'tea' | 'slate';
 
 export interface AppearanceSettings {
+  themeId: ThemeId;
   fontFamily: FontFamilyOption;
   fontSize: WebFontSizeOption;
   chatbotFontSize: ChatbotFontSizeOption;
   themeColor: ThemeColorOption;
   colorMode: ColorModeOption;
+  designConcept?: DesignConceptOption;
   elderlyMode: boolean; // Chế độ Người cao tuổi / Dễ nhìn & Chữ lớn cho người ít hiểu biết công nghệ
   lastUpdated: string;
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
+  themeId: DEFAULT_THEME_ID,
   fontFamily: 'be-vietnam-pro',
   fontSize: 'base',
   chatbotFontSize: 'base',
-  themeColor: 'indigo',
+  themeColor: 'oolong',
   colorMode: 'light',
+  designConcept: 'tea',
   elderlyMode: false,
   lastUpdated: new Date().toISOString(),
+};
+
+export const DESIGN_CONCEPT_MAP: Record<
+  DesignConceptOption,
+  {
+    name: string;
+    badge: string;
+    description: string;
+    defaultThemeColor: ThemeColorOption;
+    canvasHex: string;
+    cardHex: string;
+    inkHex: string;
+    primaryHex: string;
+    accentHex: string;
+    borderHex: string;
+  }
+> = {
+  tea: {
+    name: 'Concept A — Specialty Tea & Roastery',
+    badge: 'Mặc định • F&B Craft',
+    description: 'Tông Kem Sữa ấm (#FAF7F2), Espresso đậm (#1C1613), Hổ Phách Ô Long (#9A3412) & Xanh Matcha (#15803D) chuẩn chuỗi F&B Specialty.',
+    defaultThemeColor: 'oolong',
+    canvasHex: '#FAF7F2',
+    cardHex: '#FFFFFF',
+    inkHex: '#1C1613',
+    primaryHex: '#9A3412',
+    accentHex: '#15803D',
+    borderHex: '#E7E0D6',
+  },
+  slate: {
+    name: 'Concept B — Modern Slate & Indigo ERP',
+    badge: 'Enterprise SaaS',
+    description: 'Tông Xám Đá lạnh (#F8FAFC), Đen Slate (#0F172A), Indigo sắc nét (#4F46E5) & Ngọc Lục Bảo (#059669) chuẩn Square POS / Linear.',
+    defaultThemeColor: 'indigo',
+    canvasHex: '#F8FAFC',
+    cardHex: '#FFFFFF',
+    inkHex: '#0F172A',
+    primaryHex: '#4F46E5',
+    accentHex: '#059669',
+    borderHex: '#E2E8F0',
+  },
 };
 
 const STORAGE_KEY = 'h2_appearance_settings_v1';
@@ -90,16 +156,24 @@ export const THEME_COLOR_MAP: Record<
     activeNavClass: string;
   }
 > = {
+  oolong: {
+    name: 'Ô Long Rang Hổ Phách (Specialty Tea)',
+    primaryHex: '#9a3412',
+    primaryHsl: '15 79% 34%',
+    ringHsl: '15 79% 34%',
+    gradientClass: 'from-amber-800 to-orange-900',
+    activeNavClass: 'bg-[#9A3412] text-white',
+  },
   indigo: {
-    name: 'Indigo Tinh Tế',
+    name: 'Indigo Tinh Tế (Modern Slate ERP)',
     primaryHex: '#4f46e5',
     primaryHsl: '243 75% 59%',
     ringHsl: '243 75% 59%',
-    gradientClass: 'from-indigo-600 to-purple-600',
+    gradientClass: 'from-indigo-600 to-indigo-700',
     activeNavClass: 'bg-indigo-600 text-white',
   },
   emerald: {
-    name: 'Trà Xanh Thanh Mát',
+    name: 'Matcha Uji Thanh Mát',
     primaryHex: '#059669',
     primaryHsl: '160 84% 39%',
     ringHsl: '160 84% 39%',
@@ -107,28 +181,28 @@ export const THEME_COLOR_MAP: Record<
     activeNavClass: 'bg-emerald-600 text-white',
   },
   amber: {
-    name: 'Hoàng Kim Trân Châu',
+    name: 'Hoàng Kim Đường Đen',
     primaryHex: '#d97706',
     primaryHsl: '38 92% 50%',
     ringHsl: '38 92% 50%',
-    gradientClass: 'from-amber-500 to-yellow-600',
+    gradientClass: 'from-amber-600 to-amber-700',
     activeNavClass: 'bg-amber-600 text-white',
   },
   blue: {
-    name: 'Xanh Đại Dương',
-    primaryHex: '#2563eb',
-    primaryHsl: '221 83% 53%',
-    ringHsl: '221 83% 53%',
-    gradientClass: 'from-blue-600 to-indigo-600',
-    activeNavClass: 'bg-blue-600 text-white',
+    name: 'Xanh Đại Dương Enterprise',
+    primaryHex: '#1d4ed8',
+    primaryHsl: '224 76% 48%',
+    ringHsl: '224 76% 48%',
+    gradientClass: 'from-blue-700 to-blue-800',
+    activeNavClass: 'bg-blue-700 text-white',
   },
   rose: {
     name: 'Hồng Trà Dâu Tây',
-    primaryHex: '#e11d48',
-    primaryHsl: '349 77% 62%',
-    ringHsl: '349 77% 62%',
-    gradientClass: 'from-rose-500 to-pink-600',
-    activeNavClass: 'bg-rose-600 text-white',
+    primaryHex: '#be123c',
+    primaryHsl: '345 83% 41%',
+    ringHsl: '345 83% 41%',
+    gradientClass: 'from-rose-700 to-rose-800',
+    activeNavClass: 'bg-rose-700 text-white',
   },
 };
 
@@ -138,12 +212,20 @@ export function getAppearanceSettings(): AppearanceSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_APPEARANCE_SETTINGS;
     const parsed = JSON.parse(raw);
+    const resolvedThemeId = resolveThemeIdFromLegacy(parsed);
+    const themeDef = THEMES_REGISTRY[resolvedThemeId];
+    const resolvedConcept: DesignConceptOption =
+      parsed.designConcept === 'slate' || parsed.designConcept === 'tea'
+        ? parsed.designConcept
+        : themeDef.legacyConcept;
     return {
+      themeId: resolvedThemeId,
       fontFamily: parsed.fontFamily || DEFAULT_APPEARANCE_SETTINGS.fontFamily,
       fontSize: parsed.fontSize || DEFAULT_APPEARANCE_SETTINGS.fontSize,
       chatbotFontSize: parsed.chatbotFontSize || DEFAULT_APPEARANCE_SETTINGS.chatbotFontSize,
-      themeColor: parsed.themeColor || DEFAULT_APPEARANCE_SETTINGS.themeColor,
+      themeColor: parsed.themeColor || themeDef.legacyThemeColor,
       colorMode: parsed.colorMode || DEFAULT_APPEARANCE_SETTINGS.colorMode,
+      designConcept: resolvedConcept,
       elderlyMode: Boolean(parsed.elderlyMode),
       lastUpdated: parsed.lastUpdated || new Date().toISOString(),
     };
@@ -211,12 +293,32 @@ export function applyAppearanceSettings(settings: AppearanceSettings): void {
   root.style.setProperty('--h2-chat-font-size', chatbotConfig.px);
   root.style.setProperty('--h2-chat-font-family', fontConfig.cssFont);
 
-  // 3. ÁP DỤNG MÀU CHỦ ĐẠO THEME (Tác động lên mọi Button, Accent, Ring, Gradient)
-  const themeConfig = THEME_COLOR_MAP[settings.themeColor] || THEME_COLOR_MAP['indigo'];
-  root.style.setProperty('--h2-theme-primary', themeConfig.primaryHex);
-  root.style.setProperty('--primary', themeConfig.primaryHsl);
-  root.style.setProperty('--ring', themeConfig.ringHsl);
-  root.setAttribute('data-h2-theme', settings.themeColor);
+  // 3. ÁP DỤNG THEME HỢP NHẤT (THEMES_REGISTRY: Màu sắc, Bề mặt, Bo góc & Bộ Icon)
+  const resolvedThemeId = resolveThemeIdFromLegacy(settings);
+  const themeDef = THEMES_REGISTRY[resolvedThemeId] || THEMES_REGISTRY[DEFAULT_THEME_ID];
+  const palette = isDark ? themeDef.dark : themeDef.light;
+
+  root.style.setProperty('--h2-theme-primary', palette.primary);
+  root.style.setProperty('--h2-theme-primary-fg', palette.primaryTextOnPrimary);
+  root.style.setProperty('--h2-surface-canvas', palette.canvas);
+  root.style.setProperty('--h2-surface-card', palette.card);
+  root.style.setProperty('--h2-sidebar-bg', palette.sidebarBg);
+  root.style.setProperty('--h2-sidebar-soft-bg', palette.sidebarSoftBg);
+  root.style.setProperty('--h2-sidebar-active-bg', palette.sidebarActiveBg);
+  root.style.setProperty('--h2-sidebar-active-text', palette.sidebarActiveText);
+  root.style.setProperty('--h2-ink-primary', palette.ink);
+  root.style.setProperty('--h2-ink-muted', palette.inkMuted);
+  root.style.setProperty('--h2-border-subtle', palette.border);
+  root.style.setProperty('--h2-accent-success', palette.accent);
+  root.style.setProperty('--h2-radius-card', themeDef.radiusCard);
+  root.style.setProperty('--h2-radius-button', themeDef.radiusButton);
+  root.style.setProperty('--h2-icon-radius', themeDef.iconRadius);
+  root.style.setProperty('--h2-card-shadow', themeDef.shadowCard);
+  root.style.setProperty('--primary', themeDef.primaryHslLight);
+  root.style.setProperty('--ring', themeDef.ringHslLight);
+  root.setAttribute('data-h2-theme-id', resolvedThemeId);
+  root.setAttribute('data-h2-concept', themeDef.legacyConcept);
+  root.setAttribute('data-h2-theme', themeDef.legacyThemeColor);
   root.setAttribute('data-theme-mode', settings.colorMode);
 
   // 4. ÁP DỤNG CHẾ ĐỘ NGƯỜI CAO TUỔI / DỄ THAO TÁC (ELDERLY ACCESSIBILITY MODE)

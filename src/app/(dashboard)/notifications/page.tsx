@@ -28,8 +28,14 @@ import {
   clearAllNotifications,
   resetDefaultNotifications,
   saveNotifications,
+  getDesktopNotificationPermission,
+  requestDesktopNotificationPermission,
+  sendDesktopNotification,
+  playDesktopChime,
   type AppNotification,
 } from '@/utils/notificationStore';
+import authUtils from '@/utils/authUtils';
+import { getPrintDeviceConfig } from '@/utils/printBridgeClient';
 
 function isStaffCallNotification(n: AppNotification): boolean {
   const cat = String((n as any).category || '').toLowerCase();
@@ -53,6 +59,158 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [filterType, setFilterType] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [desktopPerm, setDesktopPerm] = useState<string>('default');
+  const [healthChecks, setHealthChecks] = useState<Array<{
+    id: string;
+    title: string;
+    status: 'ok' | 'warning' | 'error';
+    detail: string;
+    actionLabel: string;
+    route: string;
+    guideRoute: string;
+  }>>([]);
+
+  const runSystemHealthDiagnostics = async () => {
+    const checks: Array<{
+      id: string;
+      title: string;
+      status: 'ok' | 'warning' | 'error';
+      detail: string;
+      actionLabel: string;
+      route: string;
+      guideRoute: string;
+    }> = [];
+
+    // 1. Kiểm tra thông tin tài khoản mới / hồ sơ cá nhân
+    const user = authUtils.getUserData();
+    const missingProfileFields: string[] = [];
+    if (!user?.['Họ và Tên']) missingProfileFields.push('Họ và tên');
+    if (!user?.['Số điện thoại']) missingProfileFields.push('Số điện thoại');
+    if (!user?.['Email']) missingProfileFields.push('Email');
+    if (!user?.['Địa chỉ']) missingProfileFields.push('Địa chỉ');
+    if (!user?.['Ngày sinh']) missingProfileFields.push('Ngày sinh');
+
+    if (missingProfileFields.length > 0) {
+      checks.push({
+        id: 'chk-profile',
+        title: 'Hồ sơ tài khoản chưa điền đầy đủ thông tin',
+        status: 'warning',
+        detail: `Tài khoản @${user?.username || 'hiện tại'} còn thiếu: ${missingProfileFields.join(', ')}. Bạn nên cập nhật đầy đủ tại Quản lý thông tin cá nhân.`,
+        actionLabel: 'Điền hồ sơ cá nhân',
+        route: '/profile',
+        guideRoute: '/user-guide',
+      });
+    } else {
+      checks.push({
+        id: 'chk-profile',
+        title: 'Hồ sơ tài khoản & phân quyền hợp lệ',
+        status: 'ok',
+        detail: `Tài khoản @${user?.username} (${user?.['Phân quyền'] || 'Nhân viên'}) đã điền đầy đủ thông tin cá nhân.`,
+        actionLabel: 'Xem hồ sơ',
+        route: '/profile',
+        guideRoute: '/user-guide',
+      });
+    }
+
+    // 2. Kiểm tra thiết lập máy in & kiểu in cho máy mới
+    const printCfg = getPrintDeviceConfig();
+    const hasConfiguredPrint = Boolean(
+      typeof window !== 'undefined' &&
+        (localStorage.getItem('h2_local_print_device_config_v1') || localStorage.getItem('receiptSettings'))
+    );
+    if (!hasConfiguredPrint) {
+      checks.push({
+        id: 'chk-printer',
+        title: 'Thiết bị mới chưa kiểm tra thiết lập máy in & kiểu in',
+        status: 'warning',
+        detail: `Máy tính này đang dùng cấu hình mặc định (${printCfg.mode}). Hãy kiểm tra khổ giấy (K80/K57/Tem) và kết nối Trạm in.`,
+        actionLabel: 'Thiết lập máy in ngay',
+        route: '/receipt-settings',
+        guideRoute: '/user-guide',
+      });
+    } else {
+      checks.push({
+        id: 'chk-printer',
+        title: 'Đã thiết lập kiểu in trên thiết bị này',
+        status: 'ok',
+        detail: `Chế độ in hiện tại: ${printCfg.mode === 'direct_local' ? 'In trực tiếp Trạm In Windows' : printCfg.mode === 'remote_queue' ? 'Gửi về Trạm In từ xa' : 'Hộp thoại trình duyệt (Ctrl+P)'}.`,
+        actionLabel: 'Cấu hình mẫu in',
+        route: '/receipt-settings',
+        guideRoute: '/user-guide',
+      });
+    }
+
+    // 3. Kiểm tra dữ liệu Database & Thứ tự nhập dữ liệu vận hành (Bàn -> Nguyên liệu -> Thực đơn -> Công thức BOM)
+    try {
+      const [banRes, nvlRes, dmhhRes, bomRes] = await Promise.all([
+        authUtils.apiRequest('DSBAN', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('NGUYENLIEU', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('DMHH', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('CAUHINH', 'getall', {}).catch(() => []),
+      ]);
+      const bans = Array.isArray(banRes) ? banRes : [];
+      const nvls = Array.isArray(nvlRes) ? nvlRes : [];
+      const prods = Array.isArray(dmhhRes) ? dmhhRes : [];
+      const boms = Array.isArray(bomRes) ? bomRes : [];
+
+      const configuredIds = new Set(boms.map((b: any) => String(b.IDSP || '').trim()));
+      const unconfiguredProds = prods.filter((p: any) => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
+      try {
+        localStorage.setItem('h2_unconfigured_bom_count', String(unconfiguredProds.length));
+        window.dispatchEvent(new Event('h2_feature_state_updated'));
+      } catch {}
+
+      if (prods.length === 0 || nvls.length === 0 || bans.length === 0) {
+        const missingSteps: string[] = [];
+        if (bans.length === 0) missingSteps.push('Bước 1: Sơ đồ bàn (/tables)');
+        if (nvls.length === 0) missingSteps.push('Bước 2: Nguyên vật liệu kho (/menu/nguyenlieu)');
+        if (prods.length === 0) missingSteps.push('Bước 3: Danh mục Thực đơn (/menu/products)');
+        missingSteps.push('Bước 4: Công thức pha chế BOM (/menu/cauhinhnguyenlieu)');
+
+        checks.push({
+          id: 'chk-db-order',
+          title: 'Cơ sở dữ liệu trống hoặc chưa nhập đủ sau khi làm mới quán!',
+          status: 'error',
+          detail: `Cần nhập dữ liệu theo đúng thứ tự trước khi bán hàng: ${missingSteps.join(' → ')}.`,
+          actionLabel: nvls.length === 0 ? 'Nhập Nguyên liệu trước' : prods.length === 0 ? 'Nhập Thực đơn' : 'Thiết lập Bàn',
+          route: nvls.length === 0 ? '/menu/nguyenlieu' : prods.length === 0 ? '/menu/products' : '/tables',
+          guideRoute: '/user-guide',
+        });
+      } else if (unconfiguredProds.length > 0) {
+        checks.push({
+          id: 'chk-bom-missing',
+          title: `Còn ${unconfiguredProds.length}/${prods.length} món thực đơn chưa cấu hình công thức pha chế (BOM)`,
+          status: 'warning',
+          detail: `Đã có ${bans.length} bàn, ${nvls.length} nguyên liệu và ${prods.length} món, nhưng còn ${unconfiguredProds.length} món (VD: ${unconfiguredProds.slice(0, 3).map((p: any) => p['Tên sản phẩm']).join(', ')}...) có chấm đỏ chưa gắn công thức trừ kho.`,
+          actionLabel: 'Cấu hình công thức (Chấm đỏ)',
+          route: '/menu/cauhinhnguyenlieu',
+          guideRoute: '/user-guide',
+        });
+      } else {
+        checks.push({
+          id: 'chk-bom-ok',
+          title: 'Dữ liệu Bàn, Nguyên liệu, Thực đơn & Công thức BOM đã đồng bộ 100%',
+          status: 'ok',
+          detail: `Hệ thống đã có ${bans.length} bàn, ${nvls.length} nguyên liệu, ${prods.length} món và 100% món đã có công thức pha chế.`,
+          actionLabel: 'Xem cấu hình BOM',
+          route: '/menu/cauhinhnguyenlieu',
+          guideRoute: '/user-guide',
+        });
+      }
+    } catch {
+      checks.push({
+        id: 'chk-sync',
+        title: 'Kiểm tra kết nối đồng bộ dữ liệu đám mây',
+        status: 'warning',
+        detail: 'Không thể kiểm tra đầy đủ các bảng dữ liệu. Hãy kiểm tra kết nối mạng hoặc trang Sao lưu & Dữ liệu.',
+        actionLabel: 'Kiểm tra đồng bộ',
+        route: '/settingdata',
+        guideRoute: '/user-guide',
+      });
+    }
+
+    setHealthChecks(checks);
+  };
 
   const refresh = () => {
     setNotifications(getStoredNotifications());
@@ -60,6 +218,8 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     refresh();
+    setDesktopPerm(getDesktopNotificationPermission());
+    void runSystemHealthDiagnostics();
     const handleUpdate = () => refresh();
     window.addEventListener('h2_notifications_updated', handleUpdate);
     window.addEventListener('storage', handleUpdate);
@@ -90,6 +250,7 @@ export default function NotificationsPage() {
             const next = [newItem, ...getStoredNotifications()];
             saveNotifications(next);
             setNotifications(next);
+            sendDesktopNotification(newItem.title, newItem.message, '/pos');
           })
           .subscribe();
       }
@@ -223,6 +384,120 @@ export default function NotificationsPage() {
             <RotateCcw className="w-4 h-4" />
             Khôi phục mẫu
           </Button>
+        </div>
+      </div>
+
+      {/* Thanh Thông báo Máy tính (Desktop OS Notifications) */}
+      <div className="bg-gradient-to-r from-indigo-50 via-blue-50 to-cyan-50 border border-blue-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <BellRing className="w-5 h-5 text-indigo-600" />
+            <h2 className="font-bold text-gray-900 text-sm sm:text-base">
+              Thông báo đẩy tới Máy tính (Kèm chuông &quot;Tinh tinh&quot; khi thu nhỏ Web)
+            </h2>
+            <Badge className={desktopPerm === 'granted' ? 'bg-emerald-100 text-emerald-800 border-0' : 'bg-amber-100 text-amber-800 border-0'}>
+              {desktopPerm === 'granted' ? 'Đã bật trên máy này' : desktopPerm === 'denied' ? 'Đang bị chặn trên trình duyệt' : 'Chưa kích hoạt'}
+            </Badge>
+          </div>
+          <p className="text-xs text-gray-600">
+            Khi tài khoản đang đăng nhập trên thiết bị này và đã cấp quyền, máy tính sẽ hiện popup góc màn hình kèm tiếng chuông báo ngay cả khi bạn đang mở phần mềm khác.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {desktopPerm !== 'granted' && (
+            <Button
+              size="sm"
+              onClick={async () => {
+                const res = await requestDesktopNotificationPermission();
+                setDesktopPerm(res);
+                if (res === 'granted') toast.success('Đã cấp quyền gửi thông báo tới máy tính!');
+                else toast.error('Trình duyệt chưa cấp quyền thông báo.');
+              }}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs"
+            >
+              <Bell className="w-3.5 h-3.5 mr-1.5" />
+              Cho phép thông báo máy tính
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              playDesktopChime();
+              sendDesktopNotification(
+                'H2MilkTea — Kiểm tra thông báo máy tính',
+                'Chuông báo "Tinh tinh" và popup máy tính đang hoạt động tốt trên thiết bị này!',
+                '/notifications'
+              );
+              toast.success('Đã phát chuông "Tinh tinh" & gửi thông báo thử tới máy tính!');
+            }}
+            className="text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-100"
+          >
+            Thử chuông &amp; thông báo
+          </Button>
+        </div>
+      </div>
+
+      {/* Bảng Chẩn đoán Thiết lập Tài khoản, Máy in & Thứ tự Dữ liệu (System Health & Onboarding) */}
+      <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+          <div>
+            <h2 className="font-bold text-gray-900 text-base flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-blue-600" />
+              Kiểm tra Thiết lập Tài khoản, Máy in &amp; Thứ tự Dữ liệu Vận hành
+            </h2>
+            <p className="text-xs text-gray-500">
+              Tự động rà soát hồ sơ tài khoản mới, cấu hình máy in, đồng bộ dữ liệu và thứ tự nhập Thực đơn → Nguyên liệu → Công thức pha chế (BOM).
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void runSystemHealthDiagnostics()} className="text-xs">
+            <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+            Quét kiểm tra lại
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {healthChecks.map((chk) => (
+            <div
+              key={chk.id}
+              className={`rounded-xl border p-3.5 flex flex-col justify-between space-y-3 ${
+                chk.status === 'error'
+                  ? 'bg-red-50/70 border-red-200'
+                  : chk.status === 'warning'
+                  ? 'bg-amber-50/70 border-amber-200'
+                  : 'bg-emerald-50/50 border-emerald-200'
+              }`}
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-semibold text-xs sm:text-sm text-gray-900 flex items-center gap-1.5">
+                    {chk.status !== 'ok' && (
+                      <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+                    )}
+                    {chk.title}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-600 leading-relaxed">{chk.detail}</p>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <Button
+                  size="sm"
+                  variant={chk.status === 'ok' ? 'outline' : 'default'}
+                  onClick={() => router.push(chk.route)}
+                  className="text-xs h-7 px-2.5"
+                >
+                  {chk.actionLabel}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => router.push(chk.guideRoute)}
+                  className="text-[11px] text-blue-600 hover:underline font-medium"
+                >
+                  Sách hướng dẫn →
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

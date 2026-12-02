@@ -5,7 +5,7 @@ import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '
 import { toActiveCatalog } from '@/lib/ai/catalog';
 import { processAiPipeline } from '@/lib/ai/pipeline';
 import type { TableInfo } from '@/lib/ai/types';
-import type { ProjectKnowledgeChunk } from '@/lib/ai/ragEngine';
+import { setLiveRagSnapshot, type ProjectKnowledgeChunk } from '@/lib/ai/ragEngine';
 
 export async function POST(request: NextRequest) {
   const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
@@ -32,21 +32,32 @@ export async function POST(request: NextRequest) {
 
     const supabase = createAdminSupabaseClient();
 
-    // 1. Kiểm tra setting bật/tắt toàn hệ thống, FAQ, Alias và RAG Chunks tùy biến của quán
+    // 1. Kiểm tra setting bật/tắt toàn hệ thống, maxItemQuantity, FAQ, Alias và RAG Chunks tùy biến của quán
     let customFaqs: any = null;
     let customAliases: Record<string, string> | undefined = undefined;
     let customRagChunks: ProjectKnowledgeChunk[] | null = null;
+    let maxItemQuantity = 10;
 
     if (supabase) {
-      const [settingRes, faqRes, aliasRes, ragRes] = await Promise.all([
+      const [settingRes, aiConfigRes, faqRes, aliasRes, ragRes] = await Promise.all([
         supabase.from('app_settings').select('value').eq('key', 'ai_assistant_enabled').maybeSingle(),
+        supabase.from('app_settings').select('value').eq('key', 'ai_assistant_settings').maybeSingle(),
         supabase.from('app_settings').select('value').eq('key', 'store_custom_faq').maybeSingle(),
         supabase.from('app_settings').select('value').eq('key', 'store_custom_aliases').maybeSingle(),
         supabase.from('app_settings').select('value').eq('key', 'store_custom_rag_chunks').maybeSingle(),
       ]);
 
-      if (settingRes.data && settingRes.data.value === false) {
+      const aiConfigVal =
+        aiConfigRes.data && typeof aiConfigRes.data.value === 'object' && aiConfigRes.data.value !== null
+          ? (aiConfigRes.data.value as { enabled?: unknown; maxItemQuantity?: unknown })
+          : null;
+
+      if (aiConfigVal?.enabled === false || (settingRes.data && settingRes.data.value === false)) {
         return NextResponse.json({ success: false, error: 'Chatbot đang được Admin tắt.' }, { status: 403 });
+      }
+
+      if (typeof aiConfigVal?.maxItemQuantity === 'number' && Number.isFinite(aiConfigVal.maxItemQuantity)) {
+        maxItemQuantity = Math.max(1, Math.min(Math.round(aiConfigVal.maxItemQuantity), 100));
       }
 
       if (faqRes.data && Array.isArray(faqRes.data.value)) {
@@ -71,6 +82,9 @@ export async function POST(request: NextRequest) {
       : { data: null };
     const rawProducts = liveProducts?.length ? liveProducts : menuData;
     const activeCatalogProducts = toActiveCatalog(rawProducts);
+
+    // Đồng bộ snapshot live catalog vào RAG Engine (TTL 60s) để giá/menu mới phản ánh tức thì
+    setLiveRagSnapshot({ catalog: rawProducts as Array<Record<string, any>> });
 
     if (activeCatalogProducts.length === 0) {
       return NextResponse.json({ success: false, error: 'Chưa tải được danh sách món đang bán.' }, { status: 503 });
@@ -130,6 +144,8 @@ export async function POST(request: NextRequest) {
       customFaqs,
       customAliases,
       customRagChunks,
+      maxItemQuantity,
+      supabaseAdmin: supabase,
       apiKey,
     });
 

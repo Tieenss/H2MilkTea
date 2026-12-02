@@ -4,7 +4,47 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
+    --background: 38 33% 97%;
+    --foreground: 20 19% 9%;
+    --card: 0 0% 100%;
+    --card-foreground: 20 19% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 19% 9%;
+    --primary: 15 79% 34%;
+    --primary-foreground: 38 33% 98%;
+    --secondary: 35 24% 93%;
+    --secondary-foreground: 20 19% 12%;
+    --muted: 35 24% 93%;
+    --muted-foreground: 24 10% 38%;
+    --accent: 35 24% 93%;
+    --accent-foreground: 20 19% 12%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 35 23% 87%;
+    --input: 35 23% 87%;
+    --ring: 15 79% 34%;
+    --radius: 0.75rem;
+    --h2-theme-primary: #9a3412;
+    --h2-theme-primary-fg: #ffffff;
+    --h2-surface-canvas: #faf7f2;
+    --h2-surface-card: #ffffff;
+    --h2-sidebar-bg: #ffffff;
+    --h2-sidebar-soft-bg: #fef3ec;
+    --h2-sidebar-active-bg: #9a3412;
+    --h2-sidebar-active-text: #ffffff;
+    --h2-ink-primary: #1c1613;
+    --h2-ink-muted: #57534e;
+    --h2-border-subtle: #e7e0d6;
+    --h2-accent-success: #15803d;
+    --h2-radius-card: 14px;
+    --h2-radius-button: 12px;
+    --h2-icon-radius: 12px;
+    --h2-card-shadow: 0 2px 10px rgba(28, 22, 19, 0.05);
+  }
+
+  html[data-h2-theme-id="slate-erp"],
+  html[data-h2-concept="slate"] {
+    --background: 210 40% 98%;
     --foreground: 222.2 84% 4.9%;
     --card: 0 0% 100%;
     --card-foreground: 222.2 84% 4.9%;
@@ -18,47 +58,166 @@
     --muted-foreground: 215.4 16.3% 46.9%;
     --accent: 210 40% 96.1%;
     --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
     --ring: 243 75% 59%;
-    --radius: 0.75rem;
     --h2-theme-primary: #4f46e5;
+    --h2-theme-primary-fg: #ffffff;
+    --h2-surface-canvas: #f8fafc;
+    --h2-surface-card: #ffffff;
+    --h2-sidebar-bg: #ffffff;
+    --h2-sidebar-soft-bg: #eef2ff;
+    --h2-sidebar-active-bg: #4f46e5;
+    --h2-sidebar-active-text: #ffffff;
+    --h2-ink-primary: #0f172a;
+    --h2-ink-muted: #475569;
+    --h2-border-subtle: #e2e8f0;
+    --h2-accent-success: #047857;
+    --h2-radius-card: 8px;
+    --h2-radius-button: 8px;
+    --h2-icon-radius: 8px;
+    --h2-card-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+  }
+
+  html[data-h2-theme-id="matcha-zen"] {
+    --background: 132 33% 97%;
+    --foreground: 143 31% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 143 31% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 143 31% 11%;
+    --primary: 142 71% 29%;
+    --primary-foreground: 138 76% 97%;
+    --secondary: 138 30% 92%;
+    --secondary-foreground: 143 31% 14%;
+    --muted: 138 25% 93%;
+    --muted-foreground: 143 15% 32%;
+    --accent: 138 30% 92%;
+    --accent-foreground: 143 31% 14%;
+    --border: 134 25% 87%;
+    --input: 134 25% 87%;
+    --ring: 142 71% 29%;
+    --h2-theme-primary: #166534;
+    --h2-theme-primary-fg: #ffffff;
+    --h2-surface-canvas: #f4f9f5;
+    --h2-surface-card: #ffffff;
+    --h2-sidebar-bg: #fafdfa;
+    --h2-sidebar-soft-bg: #e7f5ec;
+    --h2-sidebar-active-bg: #166534;
+    --h2-sidebar-active-text: #ffffff;
+    --h2-ink-primary: #14261b;
+    --h2-ink-muted: #42594b;
+    --h2-border-subtle: #d5e6d9;
+    --h2-accent-success: #854d0e;
+    --h2-radius-card: 16px;
+    --h2-radius-button: 9999px;
+    --h2-icon-radius: 9999px;
+    --h2-card-shadow: 0 4px 14px rgba(20, 38, 27, 0.05);
+  }
+
+  .dark[data-h2-theme-id="oolong-craft"],
+  .dark {
+    --h2-theme-primary: #fb923c;
+    --h2-theme-primary-fg: #1c1613;
+    --h2-surface-canvas: #14110f;
+    --h2-surface-card: #1d1815;
+    --h2-sidebar-bg: #191512;
+    --h2-sidebar-soft-bg: #2c1b12;
+    --h2-sidebar-active-bg: #c2410c;
+    --h2-sidebar-active-text: #ffffff;
+    --h2-ink-primary: #f7f3ee;
+    --h2-ink-muted: #b8ada3;
+    --h2-border-subtle: #332b26;
+    --h2-accent-success: #4ade80;
+  }
+
+  .dark[data-h2-theme-id="slate-erp"] {
+    --h2-theme-primary: #818cf8;
+    --h2-theme-primary-fg: #0f172a;
+    --h2-surface-canvas: #0b1120;
+    --h2-surface-card: #111827;
+    --h2-sidebar-bg: #0f172a;
+    --h2-sidebar-soft-bg: #1e1b4b;
+    --h2-sidebar-active-bg: #4f46e5;
+    --h2-sidebar-active-text: #ffffff;
+    --h2-ink-primary: #f8fafc;
+    --h2-ink-muted: #94a3b8;
+    --h2-border-subtle: #1e293b;
+    --h2-accent-success: #34d399;
+  }
+
+  .dark[data-h2-theme-id="matcha-zen"] {
+    --h2-theme-primary: #4ade80;
+    --h2-theme-primary-fg: #0c1711;
+    --h2-surface-canvas: #0c1711;
+    --h2-surface-card: #132219;
+    --h2-sidebar-bg: #101d15;
+    --h2-sidebar-soft-bg: #163022;
+    --h2-sidebar-active-bg: #15803d;
+    --h2-sidebar-active-text: #ffffff;
+    --h2-ink-primary: #f0f7f2;
+    --h2-ink-muted: #9bb5a4;
+    --h2-border-subtle: #21382a;
+    --h2-accent-success: #facc15;
   }
 
   .dark {
-    --background: 224 71% 4%;
-    --foreground: 210 40% 98%;
-    --card: 224 71% 7%;
-    --card-foreground: 210 40% 98%;
-    --popover: 224 71% 7%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 243 75% 59%;
+    --background: 20 14% 7%;
+    --foreground: 36 25% 96%;
+    --card: 20 14% 10%;
+    --card-foreground: 36 25% 96%;
+    --popover: 20 14% 10%;
+    --popover-foreground: 36 25% 96%;
+    --primary: 24 85% 52%;
     --primary-foreground: 210 40% 98%;
-    --secondary: 217.2 32.6% 14.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 14.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 14.5%;
-    --accent-foreground: 210 40% 98%;
+    --secondary: 20 12% 16%;
+    --secondary-foreground: 36 25% 96%;
+    --muted: 20 12% 16%;
+    --muted-foreground: 30 12% 65%;
+    --accent: 20 12% 16%;
+    --accent-foreground: 36 25% 96%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 243 75% 59%;
+    --border: 20 12% 19%;
+    --input: 20 12% 19%;
+    --ring: 24 85% 52%;
   }
 }
 
 /* Theme accent helpers */
 .bg-theme-primary {
-  background-color: var(--h2-theme-primary, #4f46e5) !important;
+  background-color: var(--h2-theme-primary, #9a3412) !important;
 }
 .text-theme-primary {
-  color: var(--h2-theme-primary, #4f46e5) !important;
+  color: var(--h2-theme-primary, #9a3412) !important;
 }
 .border-theme-primary {
-  border-color: var(--h2-theme-primary, #4f46e5) !important;
+  border-color: var(--h2-theme-primary, #9a3412) !important;
+}
+.bg-theme-soft {
+  background-color: var(--h2-sidebar-soft-bg, #fef3ec);
+}
+.bg-theme-active {
+  background-color: var(--h2-sidebar-active-bg, #9a3412);
+  color: var(--h2-sidebar-active-text, #ffffff);
+}
+.text-theme-accent {
+  color: var(--h2-accent-success, #15803d);
+}
+.border-theme-subtle {
+  border-color: var(--h2-border-subtle, #e7e0d6);
+}
+.rounded-theme-card {
+  border-radius: var(--h2-radius-card, 14px);
+}
+.rounded-theme-icon {
+  border-radius: var(--h2-icon-radius, 12px);
+}
+.shadow-theme-card {
+  box-shadow: var(--h2-card-shadow, 0 2px 10px rgba(28, 22, 19, 0.05));
+}
+.num-tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
@@ -207,8 +366,33 @@
   --h2-web-font-size: 15px;
   --h2-chat-font-family: var(--h2-app-font, "Be Vietnam Pro", Inter, system-ui, sans-serif);
   --h2-chat-font-size: 14px;
-  --h2-theme-primary: #4f46e5;
-  --h2-theme-ring: rgba(79, 70, 229, 0.25);
+  --h2-theme-primary: #9a3412;
+  --h2-theme-ring: rgba(154, 52, 18, 0.24);
+}
+
+/* Concept A (Specialty Tea & Roastery - Default) warm Steamed Milk surface mapping */
+html:not(.dark):not([data-h2-concept="slate"]) body,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-50,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-slate-50,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-50\/70,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-50\/80 {
+  background-color: var(--h2-surface-canvas, #faf7f2);
+}
+
+html:not(.dark):not([data-h2-concept="slate"]) .bg-gray-100,
+html:not(.dark):not([data-h2-concept="slate"]) .bg-slate-100 {
+  background-color: #f3ede2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 html,
@@ -790,9 +974,9 @@ body {
   -moz-text-size-adjust: 100%;
   text-size-adjust: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: auto;
   touch-action: pan-x pan-y;
-  overscroll-behavior-y: contain;
 }
 
 /* Chặn thao tác chạm đúp (double-tap) để phóng to trên các phần tử tương tác */
@@ -864,5 +1048,82 @@ textarea,
     --h2-web-font-size: 14.5px;
   }
 }
+
+/* ==========================================================================
+   H2MILKTEA SMOOTH SCROLL ENGINE
+   ========================================================================== */
+[data-pos-card="true"],
+.h2-perf-card,
+.h2-perf-list-row {
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+[data-scroll-container],
+.h2-smooth-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
+}
+
+/* Desktop Rich Micro-Animations & Spring Popup System (>= 1024px) */
+@keyframes h2ModalSpringIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px) translateZ(0);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.008) translateY(-1px) translateZ(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0) translateZ(0);
+  }
+}
+
+@keyframes h2BackdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes h2ShimmerGlow {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.h2-modal-backdrop {
+  animation: h2BackdropFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.h2-modal-panel {
+  animation: h2ModalSpringIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 1024px) {
+  [data-pos-card="true"],
+  .h2-interactive-card {
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.2s ease !important;
+  }
+
+  [data-pos-card="true"]:hover,
+  .h2-interactive-card:hover {
+    transform: translateY(-3px) scale(1.01) translateZ(0);
+    box-shadow: 0 12px 24px -8px rgba(79, 70, 229, 0.16),
+                0 4px 10px -3px rgba(15, 23, 42, 0.08);
+  }
+}
+
 
 

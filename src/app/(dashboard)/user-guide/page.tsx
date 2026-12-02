@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   BookOpen, 
   Search, 
@@ -24,7 +24,15 @@ import {
   Star,
   Gift,
   Bot,
-  X
+  X,
+  Printer,
+  ShieldCheck,
+  Bell,
+  Calculator,
+  ArrowRight,
+  Zap,
+  Database,
+  Layers
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,11 +49,15 @@ interface Section {
 }
 
 const SECTION_KEYWORDS: Record<string, string[]> = {
-  introduction: ['tổng quan', 'giới thiệu', 'h2 milktea', 'hệ thống', 'pos'],
-  login: ['đăng nhập', 'tài khoản', 'mật khẩu', 'dashboard', 'trình duyệt'],
-  pos: ['pos', 'bán hàng', 'chọn bàn', 'giỏ hàng', 'thanh toán', 'ưu đãi', 'f2', 'f4'],
+  introduction: ['tổng quan', 'giới thiệu', 'h2 milktea', 'hệ thống', 'pos', 'erp'],
+  login: ['đăng nhập', 'tài khoản', 'mật khẩu', 'dashboard', 'trình duyệt', 'otp'],
+  pos: ['pos', 'bán hàng', 'chọn bàn', 'giỏ hàng', 'thanh toán', 'ưu đãi', 'f2', 'f4', 'lưới', 'danh sách', 'grid', 'list'],
+  'erp-bom-cogs': ['bom', 'công thức', 'định lượng', 'giá vốn', 'cogs', 'lợi nhuận', 'chấm đỏ', 'nguyên liệu', 'thứ tự nhập'],
+  'print-bridge-1click': ['trạm in', 'máy in', 'in từ xa', '1-click', 'bat', '18181', 'tem ly', 'k80', 'usb'],
+  'diagnostics-notifications': ['thông báo', 'tinh tinh', 'chẩn đoán', 'máy tính', 'desktop', 'tài khoản mới', 'sức khỏe'],
+  'admin-defense-guard': ['bật tắt bếp', 'kds', 'sepay', 'webhook', 'admin', 'phân quyền', 'dữ liệu', 'cài đặt'],
   orders: ['đơn hàng', 'hóa đơn', 'in hóa đơn', 'chờ xác nhận', 'đã thanh toán', 'hủy đơn'],
-  customers: ['khách hàng', 'thành viên', 'vip', 'kim cương', 'tích điểm', 'giảm giá'],
+  customers: ['khách hàng', 'thành viên', 'vip', 'kim cương', 'tích điểm', 'giảm giá', 'thêm nhanh'],
   menu: ['menu', 'sản phẩm', 'món mới', 'đơn giá', 'đồ uống', 'trà sữa'],
   reports: ['báo cáo', 'thống kê', 'doanh thu', 'biểu đồ', 'xuất excel'],
   settings: ['cài đặt', 'máy in', 'vat', 'k80', 'k57', 'mẫu in', 'cấu hình'],
@@ -53,7 +65,7 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
   mobile: ['di động', 'mobile', 'qr', 'quét mã', 'điện thoại', 'responsive'],
   troubleshooting: ['lỗi', 'xử lý lỗi', 'mất mạng', 'offline', 'không in được', 'xung đột'],
   support: ['hỗ trợ', 'kỹ thuật', 'hotline', 'email', 'liên hệ', 'faq'],
-  'ai-assistant': ['trợ lý ai', 'ai', 'chatbot', 'giọng nói', 'microphone', 'rag'],
+  'ai-assistant': ['trợ lý ai', 'ai', 'chatbot', 'giọng nói', 'microphone', 'rag', 'gọi món'],
 };
 
 function normalizeGuideText(text: string): string {
@@ -69,13 +81,23 @@ function normalizeGuideText(text: string): string {
 export default function UserGuidePage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [activeSection, setActiveSection] = useState('introduction');
+  const isProgrammaticScrollRef = useRef(false);
+  const scrollLockTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Scroll to section
+  // Scroll to section khi bấm vào mục lục
   const scrollToSection = (sectionId: string) => {
     setActiveSection(sectionId);
+    isProgrammaticScrollRef.current = true;
+    if (scrollLockTimeoutRef.current) {
+      clearTimeout(scrollLockTimeoutRef.current);
+    }
+    scrollLockTimeoutRef.current = setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+    }, 650);
+
     const element = document.getElementById(sectionId);
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -1030,22 +1052,299 @@ export default function UserGuidePage() {
     },
     {
       id: 'ai-assistant',
-      title: 'Trợ lý AI POS',
+      title: 'Trợ lý AI & Hybrid RAG',
       icon: Bot,
       color: 'bg-indigo-600',
       content: (
-        <div className="space-y-4">
-          <h2 className="text-xl font-bold">Cách sử dụng trợ lý AI POS</h2>
-          <p>Mở nút robot nổi trên màn hình POS, nhập hoặc đọc câu lệnh bằng tiếng Việt, xem bản xem trước rồi bấm Xác nhận.</p>
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            Chưa phát triển: thanh toán, đổi bàn, giảm giá, báo cáo, tồn kho và thay đổi menu bằng chatbot.
+        <div className="space-y-6">
+          <div className="bg-gradient-to-r from-indigo-50 via-purple-50 to-blue-50 p-6 rounded-xl border border-indigo-200">
+            <h3 className="text-lg font-bold text-indigo-950 mb-2 flex items-center gap-2">
+              <Bot className="w-5 h-5 text-indigo-600" />
+              Hệ thống Trợ lý AI Kép (Thu ngân POS &amp; Khách quét QR)
+            </h3>
+            <p className="text-sm text-indigo-800 leading-relaxed">
+              H2 MilkTea tích hợp kiến trúc <strong>In-App Hybrid RAG (4 nguồn tri thức nội bộ)</strong> giúp tư vấn thực đơn chuẩn giá 100%, nhận lệnh giọng nói tiếng Việt và thao tác trực tiếp lên giỏ hàng mà không bao giờ bịa giá (Zero-Hallucination).
+            </p>
+
+            {/* Sơ đồ minh họa Kiến trúc Hybrid RAG */}
+            <div className="mt-5 p-4 bg-white rounded-xl border border-indigo-100 shadow-2xs">
+              <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 mb-3 text-center">
+                📊 Sơ Đồ Minh Họa Luồng Xử Lý Lệnh AI (In-App Hybrid RAG Pipeline)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 items-center text-xs">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-center">
+                  <div className="font-bold text-slate-900">1. Giọng nói / Văn bản</div>
+                  <div className="text-[11px] text-slate-500 mt-1">&ldquo;Thêm 2 trà sữa trân châu size L ít đá cho Bàn 3&rdquo;</div>
+                </div>
+                <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-center">
+                  <div className="font-bold text-indigo-900">2. Intent &amp; Drink Parser</div>
+                  <div className="text-[11px] text-indigo-700 mt-1">Tách món, Size M/L (+5k), % Đường/Đá &amp; Topping</div>
+                </div>
+                <div className="p-3 rounded-lg bg-purple-50 border border-purple-200 text-center">
+                  <div className="font-bold text-purple-900">3. Hybrid RAG (Top-K)</div>
+                  <div className="text-[11px] text-purple-700 mt-1">Đối chiếu DMHH, Công thức BOM, FAQ &amp; Sổ tay</div>
+                </div>
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-center">
+                  <div className="font-bold text-emerald-900">4. Thực thi An toàn</div>
+                  <div className="text-[11px] text-emerald-700 mt-1">Đưa vào giỏ hàng POS/QR &amp; Ghi log kiểm toán</div>
+                </div>
+              </div>
+            </div>
           </div>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            <li>Ví dụ thêm món: “Thêm 2 trà sữa khoai môn”.</li>
-            <li>Ví dụ bớt món: “Bỏ 1 ly vừa thêm”.</li>
-            <li>Dùng nút microphone để chuyển giọng nói tiếng Việt thành văn bản.</li>
-            <li>Chatbot chỉ thay đổi giỏ hàng sau khi thu ngân xác nhận.</li>
-          </ul>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            <Card className="border-l-4 border-l-indigo-600">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">🖥️ Trợ lý AI Toàn Hệ Thống (Cho Nhân viên)</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm text-gray-700 space-y-2">
+                <p>• Mở nút nổi ở góc phải màn hình bất kỳ trang nào.</p>
+                <p>• Hỗ trợ nạp món vào bàn: <em>&ldquo;Bàn 02 thêm 3 hồng trà đào size L&rdquo;</em>.</p>
+                <p>• Hỗ trợ gửi bếp, thanh toán, tra cứu công thức pha chế chuẩn và tạo bàn hàng loạt.</p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-l-4 border-l-orange-500">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">📱 Trợ lý AI Tư vấn Menu QR (Cho Khách hàng)</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm text-gray-700 space-y-2">
+                <p>• Nút <strong>AI tư vấn</strong> trên màn hình điện thoại khi khách quét mã QR tại bàn.</p>
+                <p>• Gợi ý món theo khẩu vị (ít ngọt, thanh mát, không cafein) kèm thẻ chọn nhanh Size, Đường, Đá, Topping.</p>
+                <p>• Bấm 1 chạm để đưa tất cả món AI gợi ý vào giỏ và gửi thẳng xuống quầy POS.</p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'erp-bom-cogs',
+      title: 'Định mức BOM & Giá vốn COGS',
+      icon: Calculator,
+      color: 'bg-rose-600',
+      content: (
+        <div className="space-y-6">
+          <div className="bg-rose-50/80 p-6 rounded-xl border border-rose-200 space-y-4">
+            <h3 className="text-lg font-bold text-rose-950 flex items-center gap-2">
+              <Database className="w-5 h-5 text-rose-600" />
+              Thứ tự 4 Bước Nhập Dữ Liệu Chuẩn ERP (Sau khi tạo quán mới / Reset DB)
+            </h3>
+            <p className="text-sm text-rose-800">
+              Để hệ thống tự động trừ kho nguyên liệu và tính đúng Giá vốn hàng bán (COGS) mà không bị lỗi thiếu liên kết, hãy nhập dữ liệu theo đúng sơ đồ tuần tự 4 bước sau:
+            </p>
+
+            {/* Sơ đồ minh họa Thứ tự 4 bước nhập dữ liệu */}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
+              <div className="p-3.5 rounded-xl bg-white border-2 border-blue-200 shadow-2xs relative">
+                <Badge className="bg-blue-600 text-white mb-1.5">Bước 1</Badge>
+                <div className="font-bold text-sm text-slate-900">Sơ đồ Bàn (DSBAN)</div>
+                <p className="text-xs text-slate-600 mt-1">Tạo các bàn theo khu vực &amp; in mã QR tại mục <strong>Quản lý bàn</strong>.</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white border-2 border-emerald-200 shadow-2xs relative">
+                <Badge className="bg-emerald-600 text-white mb-1.5">Bước 2</Badge>
+                <div className="font-bold text-sm text-slate-900">Nguyên liệu (NGUYENLIEU)</div>
+                <p className="text-xs text-slate-600 mt-1">Khai báo trà, sữa, trân châu, đơn vị tồn và <strong>Giá nhập chuẩn</strong>.</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white border-2 border-amber-200 shadow-2xs relative">
+                <Badge className="bg-amber-600 text-white mb-1.5">Bước 3</Badge>
+                <div className="font-bold text-sm text-slate-900">Thực đơn (DMHH)</div>
+                <p className="text-xs text-slate-600 mt-1">Thêm món đồ uống, giá bán lẻ, nhóm thực đơn và hình ảnh.</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white border-2 border-rose-300 shadow-2xs relative">
+                <Badge className="bg-rose-600 text-white mb-1.5">Bước 4</Badge>
+                <div className="font-bold text-sm text-slate-900">Công thức BOM (CAUHINH)</div>
+                <p className="text-xs text-slate-600 mt-1">Gắn định lượng gam/ml nguyên liệu cho từng món (xóa chấm đỏ).</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Sơ đồ Minh họa Công thức Tính Giá Vốn COGS & Cảnh báo BOM Không Chặn Bán */}
+          <Card className="border-indigo-200">
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2 text-indigo-950">
+                <Calculator className="w-5 h-5 text-indigo-600" />
+                Sơ đồ Minh họa: Tính Giá Vốn (COGS) &amp; Cơ chế Cảnh báo BOM Không Chặn Bán Hàng
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 font-mono text-xs space-y-2">
+                <div className="font-bold text-indigo-900">Ví dụ minh họa 1 ly Trà Sữa Trân Châu Đường Đen (Giá bán: 30.000đ):</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-slate-700">
+                  <div className="p-2 bg-white rounded border">• Hồng trà (15g × 180đ/g) = <strong>2.700đ</strong></div>
+                  <div className="p-2 bg-white rounded border">• Sữa tươi (120ml × 35đ/ml) = <strong>4.200đ</strong></div>
+                  <div className="p-2 bg-white rounded border">• Trân châu (50g × 46đ/g) = <strong>2.300đ</strong></div>
+                </div>
+                <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>👉 <strong>Tổng Giá vốn BOM (COGS):</strong> <span className="text-amber-700 font-bold">9.200đ/ly</span></span>
+                  <span>👉 <strong>Lợi nhuận gộp:</strong> <span className="text-emerald-700 font-bold">+20.800đ/ly (Tỷ suất lãi gộp: 69.3%)</span></span>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200">
+                  <div className="font-bold text-red-900 flex items-center gap-1.5 mb-1">
+                    <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping" />
+                    Chấm đỏ Cảnh báo Món thiếu BOM
+                  </div>
+                  <p className="text-xs text-red-800 leading-relaxed">
+                    Món nào mới thêm vào Menu nhưng chưa được gắn công thức nguyên liệu sẽ hiển thị <strong>huy hiệu chấm đỏ trên thanh Sidebar</strong> và danh sách cảnh báo ở đầu trang <em>Cấu hình nguyên liệu</em>. Bấm trực tiếp vào tên món để mở nhanh form gắn công thức.
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div className="font-bold text-emerald-900 flex items-center gap-1.5 mb-1">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    Huy hiệu &ldquo;ERP Data Synced 100%&rdquo; tại POS
+                  </div>
+                  <p className="text-xs text-emerald-800 leading-relaxed">
+                    Khi thanh toán món thiếu BOM hoặc nguyên liệu trong kho không đủ tồn, hệ thống <strong>vẫn cho thanh toán 100% để không gián đoạn bán hàng</strong>, đồng thời khấu trừ an toàn về 0 và gửi cảnh báo chi tiết vào Trung tâm thông báo.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      id: 'print-bridge-1click',
+      title: 'Trạm In 1-Click & In Từ Xa',
+      icon: Printer,
+      color: 'bg-emerald-600',
+      content: (
+        <div className="space-y-6">
+          <div className="bg-emerald-50/80 p-6 rounded-xl border border-emerald-200 space-y-4">
+            <h3 className="text-lg font-bold text-emerald-950 flex items-center gap-2">
+              <Printer className="w-5 h-5 text-emerald-600" />
+              Kiến trúc Trạm In Trực Tiếp USB &amp; In Từ Xa Điện Thoại → Máy Tính Quầy (Không qua Ctrl+P)
+            </h3>
+            <p className="text-sm text-emerald-800">
+              Giải pháp <strong>Hybrid Print Bridge (Cổng 18181)</strong> cho phép bấm in trên Web là máy in nhiệt K80 và máy in tem nhãn dán ly nhả giấy ngay lập tức trong 0.3 giây mà không hiện hộp thoại xem trước của trình duyệt.
+            </p>
+
+            {/* Sơ đồ kiến trúc Trạm In */}
+            <div className="p-4 bg-white rounded-xl border border-emerald-200 shadow-2xs">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-3 text-center">
+                🖨️ Sơ Đồ Luồng Điều Phối Lệnh In Trực Tiếp &amp; In Từ Xa (Remote Print Relay)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs items-center">
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-1">
+                  <div className="font-bold text-blue-900">📱 Điện thoại / Máy POS</div>
+                  <div className="text-[11px] text-blue-700">Thu ngân bấm &ldquo;In Hóa Đơn&rdquo; hoặc &ldquo;In Tem Ly&rdquo; tại bất kỳ bàn nào</div>
+                </div>
+                <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-center space-y-1">
+                  <div className="font-bold text-indigo-900">⚡ Trạm In Cục Bộ (127.0.0.1:18181)</div>
+                  <div className="text-[11px] text-indigo-700">Chạy file <code>H2-Start-PrintBridge.bat</code> trên PC cắm cáp USB máy in</div>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1">
+                  <div className="font-bold text-emerald-900">🧾 Máy in K80 &amp; Máy in Tem 50x30</div>
+                  <div className="text-[11px] text-emerald-700">Tự động nhận đúng khổ giấy và cắt giấy tức thì (Fallback Ctrl+P nếu tắt trạm)</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-3 pt-1">
+              <div className="p-3.5 bg-white rounded-xl border border-emerald-100">
+                <div className="font-bold text-xs text-emerald-700 uppercase">Bước 1: Tải file chạy 1-Click</div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Vào mục <strong>Cài đặt mẫu in (/receipt-settings)</strong> → Bấm nút màu xanh <strong>&ldquo;Tải file chạy Trạm In 1-Click (.bat)&rdquo;</strong> và nháy đúp mở file trên PC quầy.
+                </p>
+              </div>
+              <div className="p-3.5 bg-white rounded-xl border border-emerald-100">
+                <div className="font-bold text-xs text-emerald-700 uppercase">Bước 2: Quét &amp; Tự động gán</div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Bấm nút màu tím <strong>&ldquo;Quét &amp; Tự động gán máy in (1-Click)&rdquo;</strong>. Hệ thống tự nhận diện máy in hóa đơn K80 và máy in tem trên Windows rồi đồng bộ lên Cloud.
+                </p>
+              </div>
+              <div className="p-3.5 bg-white rounded-xl border border-emerald-100">
+                <div className="font-bold text-xs text-emerald-700 uppercase">Bước 3: In từ Điện thoại</div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Trên điện thoại nhân viên, chọn chế độ <strong>&ldquo;In từ xa (Điện thoại → PC)&rdquo;</strong>. Bấm in trên điện thoại là máy in ở quầy tự động nhả phiếu!
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'diagnostics-notifications',
+      title: 'Chẩn đoán & Thông báo PC',
+      icon: Bell,
+      color: 'bg-amber-500',
+      content: (
+        <div className="space-y-6">
+          <div className="bg-amber-50/80 p-6 rounded-xl border border-amber-200 space-y-4">
+            <h3 className="text-lg font-bold text-amber-950 flex items-center gap-2">
+              <Bell className="w-5 h-5 text-amber-600" />
+              Thông báo Nổi Máy Tính (&ldquo;Tinh tinh&rdquo;) &amp; Bảng Chẩn Đoán Sức Khỏe Hệ Thống
+            </h3>
+            <p className="text-sm text-amber-900">
+              Tại trang <strong>Trung tâm thông báo (/notifications)</strong>, hệ thống cung cấp bộ kiểm tra tự động cho tài khoản mới và cơ chế gửi thông báo thẳng xuống góc màn hình Windows/macOS ngay cả khi bạn đang thu nhỏ trình duyệt.
+            </p>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="p-4 bg-white rounded-xl border border-amber-200 space-y-2">
+                <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                  <span>🔔</span> Bật Thông báo Máy tính &amp; Chuông &ldquo;Tinh tinh&rdquo;
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  1. Vào <strong>Trung tâm thông báo</strong> → Bấm nút <strong>&ldquo;Cho phép thông báo máy tính&rdquo;</strong> trên thanh banner đầu trang.<br />
+                  2. Bấm <strong>&ldquo;Test chuông + Thông báo PC&rdquo;</strong> để nghe âm báo 2 nốt <em>Tinh tinh</em> (tạo bằng Web Audio API).<br />
+                  3. Khi khách tại bàn bấm gọi nhân viên hoặc gửi đơn QR mới, máy tính quầy sẽ phát tiếng chuông và bật popup góc màn hình ngay cả khi bạn đang mở phần mềm khác.
+                </p>
+              </div>
+
+              <div className="p-4 bg-white rounded-xl border border-amber-200 space-y-2">
+                <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                  <span>🩺</span> 3 Thẻ Chẩn Đoán Tự Động Cho Tài Khoản Mới
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  • <strong>Thẻ 1 (Hồ sơ cá nhân):</strong> Nhắc tài khoản mới tạo điền đầy đủ Họ tên, SĐT, Email tại <code>/profile</code> để phục vụ khôi phục mật khẩu OTP.<br />
+                  • <strong>Thẻ 2 (Thiết lập Máy in):</strong> Kiểm tra máy mới đã chọn kiểu in và máy in mặc định tại <code>/receipt-settings</code> chưa.<br />
+                  • <strong>Thẻ 3 (Độ sẵn sàng Database):</strong> Kiểm tra 4 bảng lõi đã đủ dữ liệu vận hành chưa.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'admin-defense-guard',
+      title: 'Bật/Tắt Module & Quyền Admin',
+      icon: ShieldCheck,
+      color: 'bg-teal-600',
+      content: (
+        <div className="space-y-6">
+          <div className="bg-teal-50/80 p-6 rounded-xl border border-teal-200 space-y-4">
+            <h3 className="text-lg font-bold text-teal-950 flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-teal-600" />
+              Cơ chế Bật/Tắt Chức năng Toàn Hệ Thống An Toàn (Độc quyền Admin)
+            </h3>
+            <p className="text-sm text-teal-900">
+              Dành riêng cho tài khoản <strong>Admin</strong> để tùy biến quy trình vận hành của quán mà tuyệt đối không làm ảnh hưởng đến tính toàn vẹn của dữ liệu bán hàng ERP:
+            </p>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="p-4 bg-white rounded-xl border border-teal-200 space-y-2">
+                <div className="font-bold text-sm text-teal-950">1. Tắt Bếp KDS An Toàn (Auto-Drain &amp; Auto-Fulfill)</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Khi quán nhỏ chỉ cần dùng màn hình POS mà không dùng màn hình Bếp, Admin vào <strong>Cài đặt chức năng (/settings/features)</strong> tắt công tắc <em>&ldquo;Màn hình Bếp KDS&rdquo;</em>:<br />
+                  • Hệ thống tự động <strong>ẩn tab Màn hình Bếp trên thanh Sidebar</strong>.<br />
+                  • POS tự động <strong>ngừng bắn đơn xuống bếp</strong> và khi duyệt đơn QR sẽ tự động chốt trạng thái <code>Đã phục vụ (served)</code> để đơn không bao giờ bị treo.
+                </p>
+              </div>
+
+              <div className="p-4 bg-white rounded-xl border border-teal-200 space-y-2">
+                <div className="font-bold text-sm text-teal-950">2. Kiểm thử SePay &amp; Dọn Dữ Liệu Có Chọn Lọc</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  • Trong popup Thanh toán VietQR tại POS, chỉ tài khoản Admin mới thấy nút <strong>&ldquo;⚡ Giả lập nhận tiền SePay Webhook&rdquo;</strong> để kiểm thử khớp lệnh chuyển khoản tự động.<br />
+                  • Tại <strong>Cài đặt dữ liệu (/settingdata)</strong>, Admin có thể dọn dữ liệu chọn lọc theo từng nhóm bảng kèm sao lưu tự động <code>.json</code> trước khi vận hành chính thức.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       ),
     },
@@ -1064,6 +1363,54 @@ export default function UserGuidePage() {
         );
       })
     : sections;
+
+  // ScrollSpy: Tự động làm sáng mục lục bên trái theo vùng nội dung đang xem khi cuộn chuột
+  useEffect(() => {
+    const scrollContainer = document.querySelector('[data-scroll-container]');
+    const sectionIds = filteredSections.map((s) => s.id);
+    if (sectionIds.length === 0) return;
+
+    const handleScrollSpy = () => {
+      if (isProgrammaticScrollRef.current) return;
+
+      const triggerLine = 180; // Vị trí 180px từ đỉnh màn hình xuống
+      let currentId = sectionIds[0];
+
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= triggerLine) {
+          currentId = id;
+        } else {
+          break;
+        }
+      }
+
+      setActiveSection((prev) => {
+        if (prev !== currentId) {
+          const tocBtn = document.getElementById(`toc-btn-${currentId}`);
+          if (tocBtn) {
+            tocBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          return currentId;
+        }
+        return prev;
+      });
+    };
+
+    if (scrollContainer) {
+      scrollContainer.addEventListener('scroll', handleScrollSpy, { passive: true });
+    }
+    window.addEventListener('scroll', handleScrollSpy, { passive: true });
+
+    return () => {
+      if (scrollContainer) {
+        scrollContainer.removeEventListener('scroll', handleScrollSpy);
+      }
+      window.removeEventListener('scroll', handleScrollSpy);
+    };
+  }, [filteredSections]);
 
   return (
     <div className="min-h-screen">
@@ -1160,20 +1507,21 @@ export default function UserGuidePage() {
                   return (
                     <button
                       key={section.id}
+                      id={`toc-btn-${section.id}`}
                       onClick={() => scrollToSection(section.id)}
                       className={`
-                        w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors
+                        w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer
                         ${isActive 
-                          ? 'bg-blue-50 text-blue-700 border-r-2 border-blue-600' 
-                          : 'text-gray-700 hover:bg-gray-50'
+                          ? 'bg-blue-50 text-blue-700 font-bold border-r-4 border-blue-600 shadow-2xs scale-[1.01]' 
+                          : 'text-gray-700 hover:bg-gray-50 font-medium'
                         }
                       `}
                     >
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${section.color}`}>
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-transform ${section.color} ${isActive ? 'scale-105 shadow-xs' : ''}`}>
                         <Icon className="w-4 h-4 text-white" />
                       </div>
-                      <span className="font-medium">{section.title}</span>
-                      {isActive && <ChevronRight className="w-4 h-4 ml-auto" />}
+                      <span className="truncate text-sm">{section.title}</span>
+                      {isActive && <ChevronRight className="w-4 h-4 ml-auto shrink-0 text-blue-600" />}
                     </button>
                   );
                 })

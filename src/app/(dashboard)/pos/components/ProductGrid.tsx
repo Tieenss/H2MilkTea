@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, memo } from 'react';
 import { Card } from '@/components/ui/card';
 import { formatCurrency } from '../utils/formatters';
 import type { Product } from '../types/pos';
 import { ProductOptionModal, type ProductOptionPayload } from './ProductOptionModal';
-import { Sparkles, Zap } from 'lucide-react';
+import { Sparkles, Zap, LayoutGrid, List } from 'lucide-react';
 
 interface ProductGridProps {
   products: Product[];
@@ -25,20 +25,54 @@ interface ProductGridProps {
   ) => void;
 }
 
-export const ProductGrid: React.FC<ProductGridProps> = ({
+export const ProductGrid: React.FC<ProductGridProps> = memo(({
   products,
   enableOptionModal = true,
   onAddToCart
 }) => {
   const [selectedProductForOption, setSelectedProductForOption] = useState<Product | null>(null);
+  // Mặc định dạng Grid trên mọi thiết bị theo lựa chọn của người dùng
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
-  const handleConfirmOptions = (productId: string, options: ProductOptionPayload) => {
-    onAddToCart(productId, options);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('h2_pos_product_view_mode');
+      if (saved === 'grid' || saved === 'list') {
+        setViewMode(saved);
+      }
+    } catch {
+      // ignore storage error
+    }
+  }, []);
+
+  const handleToggleViewMode = (mode: 'grid' | 'list') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('h2_pos_product_view_mode', mode);
+    } catch {
+      // ignore
+    }
   };
+
+  const handleConfirmOptions = useCallback((productId: string, options: ProductOptionPayload) => {
+    onAddToCart(productId, options);
+  }, [onAddToCart]);
+
+  const handleOpenProductOptions = useCallback((product: Product) => {
+    if (enableOptionModal) {
+      setSelectedProductForOption(product);
+    } else {
+      onAddToCart(product.IDSP);
+    }
+  }, [enableOptionModal, onAddToCart]);
+
+  const handleQuickAddProduct = useCallback((productId: string) => {
+    onAddToCart(productId);
+  }, [onAddToCart]);
 
   if (products.length === 0) {
     return (
-      <div className="flex-grow bg-white rounded-lg shadow-lg overflow-hidden h-full">
+      <div className="flex-grow bg-white dark:bg-slate-900 rounded-lg shadow-lg overflow-hidden h-full">
         <div className="h-full flex items-center justify-center">
           <div className="text-center py-10">
             <div className="text-gray-400 mb-4">
@@ -59,30 +93,67 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-hidden flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 sm:p-2.5 lg:p-3 pb-24 lg:pb-4 hide-scrollbar">
-        {/* Khóa cứng kích thước thẻ món ăn (Card Size Locking) theo từng khung thiết bị:
-            - Điện thoại nhỏ (< 375px) & Điện thoại thường/lớn (< 640px): 2 cột (grid-cols-2 gap-2 sm:gap-2.5)
-            - Máy tính bảng dọc (640px - 1023px): 3 cột (sm:grid-cols-3 md:grid-cols-3)
-            - Máy tính bảng ngang (1024px - 1279px): 3 cột (lg:grid-cols-3)
-            - Màn hình lớn: 4-5 cột (xl:grid-cols-4 2xl:grid-cols-5)
-        */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 sm:gap-2.5 lg:gap-3 auto-rows-fr">
-          {products.map((product) => (
-            <ProductCard
-              key={product.IDSP}
-              product={product}
-              enableOptionModal={enableOptionModal}
-              onOpenOptions={() => {
-                if (enableOptionModal) {
-                  setSelectedProductForOption(product);
-                } else {
-                  onAddToCart(product.IDSP);
-                }
-              }}
-              onQuickAdd={() => onAddToCart(product.IDSP)}
-            />
-          ))}
+      {/* Thanh công cụ thu gọn: Đếm số món & Nút chuyển đổi dạng Lưới (Grid) ⇄ Danh sách (List) */}
+      <div className="px-2 sm:px-3 py-1.5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 shrink-0">
+        <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">
+          Hiển thị <strong className="text-slate-800 dark:text-slate-100">{products.length}</strong> món
+        </span>
+        <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => handleToggleViewMode('grid')}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+              viewMode === 'grid'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+            }`}
+            title="Hiển thị dạng Lưới (Grid)"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Lưới</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleToggleViewMode('list')}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+              viewMode === 'list'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+            }`}
+            title="Hiển thị dạng Danh sách gọn (List) dễ dùng trên điện thoại"
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>Danh sách</span>
+          </button>
         </div>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 sm:p-2.5 lg:p-3 pb-24 lg:pb-4 hide-scrollbar h2-smooth-scroll">
+        {viewMode === 'grid' ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 sm:gap-2.5 lg:gap-3 auto-rows-fr">
+            {products.map((product) => (
+              <ProductCard
+                key={product.IDSP}
+                product={product}
+                enableOptionModal={enableOptionModal}
+                onOpenOptions={handleOpenProductOptions}
+                onQuickAdd={handleQuickAddProduct}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+            {products.map((product) => (
+              <ProductListRow
+                key={product.IDSP}
+                product={product}
+                enableOptionModal={enableOptionModal}
+                onOpenOptions={handleOpenProductOptions}
+                onQuickAdd={handleQuickAddProduct}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Modal chọn Size, Đường, Đá, Topping & Số lượng */}
@@ -94,16 +165,17 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       />
     </div>
   );
-};
+});
+ProductGrid.displayName = 'ProductGrid';
 
 interface ProductCardProps {
   product: Product;
   enableOptionModal?: boolean;
-  onOpenOptions: () => void;
-  onQuickAdd: () => void;
+  onOpenOptions: (product: Product) => void;
+  onQuickAdd: (productId: string) => void;
 }
 
-const ProductCard: React.FC<ProductCardProps> = ({
+const ProductCard: React.FC<ProductCardProps> = memo(({
   product,
   enableOptionModal = true,
   onOpenOptions,
@@ -121,20 +193,30 @@ const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <Card
       data-pos-card="true"
-      className="bg-white dark:bg-slate-900 p-2 sm:p-2.5 rounded-xl shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer border border-slate-200/90 dark:border-slate-800 group flex flex-col justify-between min-w-0 h-full overflow-hidden select-none active:scale-[0.98]"
-      onClick={onOpenOptions}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpenOptions(product);
+        }
+      }}
+      className="bg-white dark:bg-slate-900 p-2 sm:p-2.5 rounded-xl shadow-xs cursor-pointer border border-slate-200/90 dark:border-slate-800 group flex flex-col justify-between min-w-0 h-full overflow-hidden select-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+      onClick={() => onOpenOptions(product)}
     >
       <div className="mb-1.5 sm:mb-2 shrink-0">
         <div className="relative w-full h-24 xs:h-28 sm:h-32 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
           <img
             src={imageError ? defaultImage : (product['Hình ảnh'] || defaultImage)}
             alt={product['Tên sản phẩm']}
+            width={240}
+            height={160}
             onError={handleImageError}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
           />
 
           {/* Overlay khi hover trên máy tính: Mở chọn Topping / Size / Đường / Đá */}
-          <div className="hidden sm:flex absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all duration-200 items-center justify-center pointer-events-none">
+          <div className="hidden sm:flex absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors duration-200 items-center justify-center pointer-events-none">
             <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200">
               <div className="bg-blue-600/95 text-white px-2.5 py-1 rounded-full shadow-lg flex items-center gap-1 text-xs font-semibold whitespace-nowrap">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -149,10 +231,11 @@ const ProductCard: React.FC<ProductCardProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onQuickAdd();
+                onQuickAdd(product.IDSP);
               }}
               title="Thêm nhanh 1 phần mặc định (Size M, 100% đường, 100% đá)"
-              className="absolute top-1.5 right-1.5 z-10 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] sm:text-[11px] font-bold h-6 sm:h-7 px-2 rounded-full shadow-md flex items-center gap-0.5 transition-all whitespace-nowrap shrink-0"
+              aria-label={`Thêm nhanh ${product['Tên sản phẩm']}`}
+              className="absolute top-1.5 right-1.5 z-10 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[10px] sm:text-[11px] font-bold h-6 sm:h-7 px-2 rounded-full shadow-md flex items-center gap-0.5 transition-transform whitespace-nowrap shrink-0"
             >
               <Zap className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current shrink-0" />
               <span>+ Nhanh</span>
@@ -168,7 +251,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
 
         <div className="pt-0.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-col gap-1">
           <div className="flex items-center justify-between gap-1 min-w-0">
-            <p className="pos-card-price-lock text-blue-600 dark:text-blue-400 font-bold text-xs sm:text-sm md:text-base whitespace-nowrap shrink-0">
+            <p className="pos-card-price-lock text-blue-600 dark:text-blue-400 font-bold text-xs sm:text-sm md:text-base whitespace-nowrap shrink-0 tabular-nums">
               {formatCurrency(parseInt(product['Đơn giá']))}
             </p>
 
@@ -191,4 +274,91 @@ const ProductCard: React.FC<ProductCardProps> = ({
       </div>
     </Card>
   );
-};
+});
+ProductCard.displayName = 'ProductCard';
+
+const ProductListRow: React.FC<ProductCardProps> = memo(({
+  product,
+  enableOptionModal = true,
+  onOpenOptions,
+  onQuickAdd,
+}) => {
+  const [imageError, setImageError] = React.useState(false);
+  const defaultImage = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center";
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpenOptions(product);
+        }
+      }}
+      onClick={() => onOpenOptions(product)}
+      className="h2-perf-list-row bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200/90 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+    >
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div className="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0">
+          <img
+            src={imageError ? defaultImage : (product['Hình ảnh'] || defaultImage)}
+            alt={product['Tên sản phẩm']}
+            width={48}
+            height={48}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImageError(true)}
+            className="w-full h-full object-cover"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
+            {product['Tên sản phẩm']}
+          </h3>
+          <div className="flex items-center gap-2 mt-0.5">
+            <span className="text-blue-600 dark:text-blue-400 font-extrabold text-xs sm:text-sm tabular-nums">
+              {formatCurrency(parseInt(product['Đơn giá']))}
+            </span>
+            {product['Loại sản phẩm'] && (
+              <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full truncate max-w-[110px]">
+                {product['Loại sản phẩm']}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        {enableOptionModal && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onQuickAdd(product.IDSP);
+            }}
+            aria-label={`Thêm nhanh ${product['Tên sản phẩm']}`}
+            className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer"
+            title="Thêm nhanh 1 phần mặc định"
+          >
+            <Zap className="w-3 h-3 fill-current" />
+            <span>+ Nhanh</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenOptions(product);
+          }}
+          aria-label={`Tùy chọn ${product['Tên sản phẩm']}`}
+          className="h-8 px-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <Sparkles className="w-3 h-3 text-amber-500" />
+          <span className="hidden xs:inline">Tùy chọn</span>
+        </button>
+      </div>
+    </div>
+  );
+});
+ProductListRow.displayName = 'ProductListRow';

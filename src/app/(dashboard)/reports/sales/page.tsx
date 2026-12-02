@@ -69,9 +69,9 @@ const SalesReport = () => {
           {
             label: 'Doanh thu (VNĐ)',
             data: data.current.dailyData.map(d => d.revenue),
-            borderColor: '#9932CC',
-            backgroundColor: 'rgba(153, 50, 204, 0.1)',
-            tension: 0.1,
+            borderColor: '#9A3412',
+            backgroundColor: 'rgba(154, 52, 18, 0.12)',
+            tension: 0.2,
           },
         ],
       },
@@ -81,9 +81,9 @@ const SalesReport = () => {
           {
             label: 'Số đơn hàng',
             data: data.current.dailyData.map(d => d.orders),
-            borderColor: '#BA55D3',
-            backgroundColor: 'rgba(186, 85, 211, 0.1)',
-            tension: 0.1,
+            borderColor: '#15803D',
+            backgroundColor: 'rgba(21, 128, 61, 0.12)',
+            tension: 0.2,
           },
         ],
       },
@@ -93,18 +93,18 @@ const SalesReport = () => {
           {
             label: 'Doanh thu (VNĐ)',
             data: data.current.dailyData.map(d => d.revenue),
-            borderColor: '#9932CC',
-            backgroundColor: 'rgba(153, 50, 204, 0.1)',
+            borderColor: '#9A3412',
+            backgroundColor: 'rgba(154, 52, 18, 0.12)',
             yAxisID: 'y',
-            tension: 0.1,
+            tension: 0.2,
           },
           {
             label: 'Số đơn hàng',
             data: data.current.dailyData.map(d => d.orders),
-            borderColor: '#BA55D3',
-            backgroundColor: 'rgba(186, 85, 211, 0.1)',
+            borderColor: '#15803D',
+            backgroundColor: 'rgba(21, 128, 61, 0.12)',
             yAxisID: 'y1',
-            tension: 0.1,
+            tension: 0.2,
           },
         ],
       },
@@ -114,7 +114,7 @@ const SalesReport = () => {
           {
             label: 'Số đơn hàng',
             data: data.current.hourlyData.map(h => h.orders),
-            backgroundColor: '#9932CC',
+            backgroundColor: '#9A3412',
           },
         ],
       },
@@ -124,7 +124,7 @@ const SalesReport = () => {
           {
             label: 'Doanh thu (VNĐ)',
             data: data.current.categories.map(c => c.revenue),
-            backgroundColor: '#BA55D3',
+            backgroundColor: '#15803D',
           },
         ],
       }
@@ -164,7 +164,7 @@ const SalesReport = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-purple-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#9A3412]"></div>
       </div>
     );
   }
@@ -194,8 +194,8 @@ const SalesReport = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-purple-900">Báo Cáo Bán Hàng</h1>
-          <p className="text-gray-600">Phân tích chi tiết doanh số và xu hướng bán hàng</p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-white">Báo Cáo Bán Hàng</h1>
+          <p className="text-sm text-stone-600 dark:text-slate-400">Phân tích chi tiết doanh số và xu hướng bán hàng</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={handleSeedDemo} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50">
@@ -251,9 +251,9 @@ const SalesReport = () => {
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Xu Hướng Doanh Thu & Đơn Hàng</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Xu Hướng Doanh Thu &amp; Đơn Hàng</CardTitle>
                 <CardDescription>Theo dõi doanh thu và số đơn hàng theo thời gian</CardDescription>
               </CardHeader>
               <CardContent>
@@ -295,66 +295,66 @@ const SalesReport = () => {
               </CardContent>
             </Card>
 
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Thống Kê So Sánh</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Thống Kê So Sánh</CardTitle>
                 <CardDescription>So sánh hiệu suất với kỳ trước</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="space-y-6">
-                  <div className="p-4 rounded-lg bg-gradient-to-r from-purple-50 to-purple-100">
+                <div className="space-y-4 num-tabular">
+                  <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/60">
                     <div className="flex items-center justify-between mb-2">
-                      <h4 className="font-semibold text-purple-900">Doanh Thu</h4>
+                      <h4 className="font-bold text-[#9A3412] dark:text-amber-300">Doanh Thu</h4>
                       <Badge variant={data.comparison.isRevenuePositive ? "default" : "destructive"} className="text-xs">
                         {data.comparison.revenueGrowth >= 0 ? '+' : ''}{data.comparison.revenueGrowth.toFixed(1)}%
                       </Badge>
                     </div>
                     <div className="grid grid-cols-2 gap-4 text-sm">
                       <div>
-                        <p className="text-gray-600">Kỳ này</p>
-                        <p className="font-bold text-lg">{data.current.revenue.toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-stone-500">Kỳ này</p>
+                        <p className="font-extrabold text-lg text-stone-900 dark:text-white">{data.current.revenue.toLocaleString('vi-VN')} ₫</p>
                       </div>
                       <div>
-                        <p className="text-gray-600">Kỳ trước</p>
-                        <p className="font-bold text-lg">{data.previous.revenue.toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-stone-500">Kỳ trước</p>
+                        <p className="font-bold text-lg text-stone-700 dark:text-slate-300">{data.previous.revenue.toLocaleString('vi-VN')} ₫</p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-lg bg-gradient-to-r from-green-50 to-green-100">
+                  <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60">
                     <div className="flex items-center justify-between mb-2">
-                      <h4 className="font-semibold text-green-900">Đơn Hàng</h4>
+                      <h4 className="font-bold text-[#15803D] dark:text-emerald-300">Đơn Hàng</h4>
                       <Badge variant={data.comparison.isOrdersPositive ? "default" : "destructive"} className="text-xs">
                         {data.comparison.ordersGrowth >= 0 ? '+' : ''}{data.comparison.ordersGrowth.toFixed(1)}%
                       </Badge>
                     </div>
                     <div className="grid grid-cols-2 gap-4 text-sm">
                       <div>
-                        <p className="text-gray-600">Kỳ này</p>
-                        <p className="font-bold text-lg">{data.current.orders.toLocaleString('vi-VN')}</p>
+                        <p className="text-stone-500">Kỳ này</p>
+                        <p className="font-extrabold text-lg text-stone-900 dark:text-white">{data.current.orders.toLocaleString('vi-VN')}</p>
                       </div>
                       <div>
-                        <p className="text-gray-600">Kỳ trước</p>
-                        <p className="font-bold text-lg">{data.previous.orders.toLocaleString('vi-VN')}</p>
+                        <p className="text-stone-500">Kỳ trước</p>
+                        <p className="font-bold text-lg text-stone-700 dark:text-slate-300">{data.previous.orders.toLocaleString('vi-VN')}</p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-lg bg-gradient-to-r from-blue-50 to-blue-100">
+                  <div className="p-4 rounded-xl bg-stone-100/80 dark:bg-slate-800/60 border border-stone-200 dark:border-slate-700">
                     <div className="flex items-center justify-between mb-2">
-                      <h4 className="font-semibold text-blue-900">Giá Trị TB/Đơn</h4>
+                      <h4 className="font-bold text-stone-800 dark:text-slate-200">Giá Trị TB/Đơn</h4>
                       <Badge variant={data.comparison.isAverageOrderValuePositive ? "default" : "destructive"} className="text-xs">
                         {data.comparison.averageOrderValueGrowth >= 0 ? '+' : ''}{data.comparison.averageOrderValueGrowth.toFixed(1)}%
                       </Badge>
                     </div>
                     <div className="grid grid-cols-2 gap-4 text-sm">
                       <div>
-                        <p className="text-gray-600">Kỳ này</p>
-                        <p className="font-bold text-lg">{Math.round(data.current.averageOrderValue).toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-stone-500">Kỳ này</p>
+                        <p className="font-extrabold text-lg text-stone-900 dark:text-white">{Math.round(data.current.averageOrderValue).toLocaleString('vi-VN')} ₫</p>
                       </div>
                       <div>
-                        <p className="text-gray-600">Kỳ trước</p>
-                        <p className="font-bold text-lg">{Math.round(data.previous.averageOrderValue).toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-stone-500">Kỳ trước</p>
+                        <p className="font-bold text-lg text-stone-700 dark:text-slate-300">{Math.round(data.previous.averageOrderValue).toLocaleString('vi-VN')} ₫</p>
                       </div>
                     </div>
                   </div>
@@ -366,9 +366,9 @@ const SalesReport = () => {
 
         <TabsContent value="daily" className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Xu Hướng Doanh Thu Hàng Ngày</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Xu Hướng Doanh Thu Hàng Ngày</CardTitle>
                 <CardDescription>Theo dõi doanh thu từng ngày trong khoảng thời gian đã chọn</CardDescription>
               </CardHeader>
               <CardContent>
@@ -389,9 +389,9 @@ const SalesReport = () => {
               </CardContent>
             </Card>
 
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Xu Hướng Đơn Hàng Hàng Ngày</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Xu Hướng Đơn Hàng Hàng Ngày</CardTitle>
                 <CardDescription>Theo dõi số lượng đơn hàng từng ngày</CardDescription>
               </CardHeader>
               <CardContent>
@@ -413,31 +413,31 @@ const SalesReport = () => {
             </Card>
           </div>
 
-          <Card className="transform transition-all duration-200 hover:shadow-lg">
+          <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
             <CardHeader>
-              <CardTitle className="text-purple-900">Chi Tiết Theo Ngày</CardTitle>
+              <CardTitle className="text-stone-900 dark:text-white">Chi Tiết Theo Ngày</CardTitle>
               <CardDescription>Bảng dữ liệu chi tiết từng ngày</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <table className="w-full num-tabular">
                   <thead>
                     <tr className="border-b">
-                      <th className="text-left p-2">Ngày</th>
-                      <th className="text-right p-2">Doanh Thu</th>
-                      <th className="text-right p-2">Số Đơn Hàng</th>
-                      <th className="text-right p-2">Giá Trị TB/Đơn</th>
+                      <th className="text-left p-2.5">Ngày</th>
+                      <th className="text-right p-2.5">Doanh Thu</th>
+                      <th className="text-right p-2.5">Số Đơn Hàng</th>
+                      <th className="text-right p-2.5">Giá Trị TB/Đơn</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.current.dailyData.map((day, index) => (
-                      <tr key={index} className="border-b hover:bg-gray-50">
-                        <td className="p-2 font-medium">{day.date}</td>
-                        <td className="p-2 text-right font-bold text-purple-900">
+                      <tr key={index} className="border-b hover:bg-stone-50 dark:hover:bg-slate-800/60">
+                        <td className="p-2.5 font-medium">{day.date}</td>
+                        <td className="p-2.5 text-right font-bold text-[#9A3412] dark:text-amber-400">
                           {day.revenue.toLocaleString('vi-VN')} ₫
                         </td>
-                        <td className="p-2 text-right">{day.orders}</td>
-                        <td className="p-2 text-right text-gray-600">
+                        <td className="p-2.5 text-right">{day.orders}</td>
+                        <td className="p-2.5 text-right text-stone-600 dark:text-slate-400">
                           {day.orders > 0 ? Math.round(day.revenue / day.orders).toLocaleString('vi-VN') : 0} ₫
                         </td>
                       </tr>
@@ -450,9 +450,9 @@ const SalesReport = () => {
         </TabsContent>
 
         <TabsContent value="hourly" className="space-y-4">
-          <Card className="transform transition-all duration-200 hover:shadow-lg">
+          <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
             <CardHeader>
-              <CardTitle className="text-purple-900">Phân Bố Đơn Hàng Theo Giờ</CardTitle>
+              <CardTitle className="text-stone-900 dark:text-white">Phân Bố Đơn Hàng Theo Giờ</CardTitle>
               <CardDescription>Xem giờ nào có nhiều khách hàng nhất</CardDescription>
             </CardHeader>
             <CardContent>
@@ -476,9 +476,9 @@ const SalesReport = () => {
 
         <TabsContent value="categories" className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Doanh Thu Theo Danh Mục</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Doanh Thu Theo Danh Mục</CardTitle>
                 <CardDescription>Phân tích doanh thu theo từng danh mục sản phẩm</CardDescription>
               </CardHeader>
               <CardContent>
@@ -494,28 +494,28 @@ const SalesReport = () => {
               </CardContent>
             </Card>
 
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Chi Tiết Danh Mục</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Chi Tiết Danh Mục</CardTitle>
                 <CardDescription>Thông tin chi tiết từng danh mục</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4 max-h-80 overflow-y-auto">
+                <div className="space-y-3 max-h-80 overflow-y-auto num-tabular">
                   {data.current.categories.map((category, index) => (
-                    <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-purple-50 transform transition-all duration-200 hover:bg-purple-100">
+                    <div key={index} className="flex items-center justify-between p-3 rounded-xl bg-stone-50 dark:bg-slate-800/70 border border-stone-200/80 dark:border-slate-700">
                       <div className="flex-1">
-                        <p className="font-medium">{category.name}</p>
-                        <div className="w-full bg-gray-200 rounded-full h-2 mt-2">
+                        <p className="font-semibold text-stone-900 dark:text-white">{category.name}</p>
+                        <div className="w-full bg-stone-200 dark:bg-slate-700 rounded-full h-2 mt-2">
                           <div 
-                            className="bg-purple-600 h-2 rounded-full transition-all duration-500 ease-out" 
+                            className="bg-[#9A3412] h-2 rounded-full transition-all duration-500 ease-out" 
                             style={{ width: `${Math.min(100, category.percentage)}%` }}
                           ></div>
                         </div>
                       </div>
                       <div className="text-right ml-4">
-                        <p className="font-bold text-purple-900">{category.revenue.toLocaleString('vi-VN')} ₫</p>
-                        <p className="text-sm text-gray-600">{category.orders} lượt món</p>
-                        <Badge variant="outline" className="border-purple-300 text-purple-700">
+                        <p className="font-bold text-stone-900 dark:text-white">{category.revenue.toLocaleString('vi-VN')} ₫</p>
+                        <p className="text-xs text-stone-500">{category.orders} lượt món</p>
+                        <Badge variant="outline" className="border-amber-300 text-[#9A3412] dark:text-amber-300 mt-0.5">
                           {category.percentage.toFixed(1)}%
                         </Badge>
                       </div>
@@ -529,28 +529,28 @@ const SalesReport = () => {
 
         <TabsContent value="payment" className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Phương Thức Thanh Toán</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Phương Thức Thanh Toán</CardTitle>
                 <CardDescription>Thống kê các hình thức thanh toán</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
+                <div className="space-y-3 num-tabular">
                   {data.current.paymentMethods.map((method, index) => (
-                    <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-purple-50">
+                    <div key={index} className="flex items-center justify-between p-3 rounded-xl bg-stone-50 dark:bg-slate-800/70 border border-stone-200/80 dark:border-slate-700">
                       <div>
-                        <p className="font-medium">{method.method}</p>
-                        <div className="w-32 bg-gray-200 rounded-full h-2 mt-1">
+                        <p className="font-semibold text-stone-900 dark:text-white">{method.method}</p>
+                        <div className="w-32 bg-stone-200 dark:bg-slate-700 rounded-full h-2 mt-1.5">
                           <div 
-                            className="bg-purple-600 h-2 rounded-full" 
+                            className="bg-[#15803D] h-2 rounded-full" 
                             style={{ width: `${method.percentage}%` }}
                           ></div>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold text-purple-900">{method.count} đơn</p>
-                        <p className="text-sm text-gray-600">{method.revenue.toLocaleString('vi-VN')} ₫</p>
-                        <Badge variant="outline" className="border-purple-300 text-purple-700">
+                        <p className="font-bold text-stone-900 dark:text-white">{method.count} đơn</p>
+                        <p className="text-xs text-stone-500">{method.revenue.toLocaleString('vi-VN')} ₫</p>
+                        <Badge variant="outline" className="border-emerald-300 text-[#15803D] dark:text-emerald-300 mt-0.5">
                           {method.percentage.toFixed(1)}%
                         </Badge>
                       </div>
@@ -560,27 +560,27 @@ const SalesReport = () => {
               </CardContent>
             </Card>
 
-            <Card className="transform transition-all duration-200 hover:shadow-lg">
+            <Card className="border border-stone-200 dark:border-slate-800 shadow-2xs">
               <CardHeader>
-                <CardTitle className="text-purple-900">Tổng Quan Thanh Toán</CardTitle>
+                <CardTitle className="text-stone-900 dark:text-white">Tổng Quan Thanh Toán</CardTitle>
                 <CardDescription>Phân tích hiệu quả từng phương thức</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
+                <div className="space-y-4 num-tabular">
                   {data.current.paymentMethods.map((method, index) => (
-                    <div key={index} className="p-4 border rounded-lg">
+                    <div key={index} className="p-4 border border-stone-200 dark:border-slate-700 rounded-xl">
                       <div className="flex justify-between items-center mb-2">
-                        <h4 className="font-medium">{method.method}</h4>
+                        <h4 className="font-semibold text-stone-900 dark:text-white">{method.method}</h4>
                         <Badge variant="outline">{method.count} đơn</Badge>
                       </div>
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
-                          <p className="text-gray-600">Tổng doanh thu</p>
-                          <p className="font-bold">{method.revenue.toLocaleString('vi-VN')} ₫</p>
+                          <p className="text-stone-500">Tổng doanh thu</p>
+                          <p className="font-bold text-stone-900 dark:text-white">{method.revenue.toLocaleString('vi-VN')} ₫</p>
                         </div>
                         <div>
-                          <p className="text-gray-600">Trung bình/đơn</p>
-                          <p className="font-bold">{Math.round(method.revenue / Math.max(1, method.count)).toLocaleString('vi-VN')} ₫</p>
+                          <p className="text-stone-500">Trung bình/đơn</p>
+                          <p className="font-bold text-stone-900 dark:text-white">{Math.round(method.revenue / Math.max(1, method.count)).toLocaleString('vi-VN')} ₫</p>
                         </div>
                       </div>
                     </div>

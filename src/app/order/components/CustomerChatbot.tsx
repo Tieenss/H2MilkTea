@@ -567,14 +567,14 @@ export function CustomerChatbot({
           if (isDraggingFabRef.current) return;
           setIsOpen(true);
         }}
-        className={`fixed z-45 flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white shadow-lg shadow-orange-600/30 hover:scale-105 active:scale-95 transition-all select-none cursor-grab active:cursor-grabbing ${
-          !fabPosition ? (totalItems > 0 ? 'right-4 bottom-36' : 'right-4 bottom-18') : ''
+        className={`fixed z-45 flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white shadow-lg shadow-orange-600/30 hover:scale-105 active:scale-95 transition-transform select-none cursor-grab active:cursor-grabbing ${
+          !fabPosition ? (totalItems > 0 ? 'right-3 bottom-36' : 'right-3 bottom-20') : ''
         }`}
         title="Nhấn giữ để kéo di chuyển nút Trợ lý AI"
         aria-label="Mở Trợ lý AI H2"
       >
         <Sparkles className="w-4 h-4 text-amber-200" />
-        <span className="text-xs font-bold tracking-tight">Hỏi AI món ngon</span>
+        <span className="text-[11px] sm:text-xs font-bold tracking-tight">AI tư vấn</span>
       </button>
 
       {/* Chatbot Dialog / Bottom Sheet */}

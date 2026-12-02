@@ -12,12 +12,37 @@ import {
   type ProjectKnowledgeChunk,
 } from '@/lib/ai/ragEngine';
 
-export const RAG_SETTINGS_KEY = 'store_custom_rag_chunks';
+const RAG_SETTINGS_KEY = 'store_custom_rag_chunks';
+
+const INTERNAL_DOC_QUERY_PATTERN =
+  /(bom|định\s*mức|dinh\s*muc|trừ\s*kho|tru\s*kho|cauhinh|sop|quy\s*trình\s*nội\s*bộ|quy\s*trinh\s*noi\s*bo|hủy\s*hóa\s*đơn|huy\s*hoa\s*don|audit|kiểm\s*toán|kiem\s*toan|giá\s*vốn|gia\s*von|sepay|máy\s*in\s*bếp|may\s*in\s*bep)/i;
 
 export async function GET(request: NextRequest) {
+  const query = request.nextUrl.searchParams.get('q')?.trim() || '';
+  const roleScopeParam = request.nextUrl.searchParams.get('roleScope');
+  let isAuthenticatedStaff = false;
+
   try {
-    const supabase = createAdminSupabaseClient();
     const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    isAuthenticatedStaff = Boolean(staff);
+
+    // Chặn tuyệt đối truy cập kho tri thức nội bộ ('all' / 'staff') khi chưa đăng nhập
+    if (!staff) {
+      if (roleScopeParam !== 'customer') {
+        return NextResponse.json(
+          { success: false, error: 'Yêu cầu đăng nhập nhân viên để truy cập kho tri thức nội bộ.' },
+          { status: 401 }
+        );
+      }
+      if (query && INTERNAL_DOC_QUERY_PATTERN.test(query)) {
+        return NextResponse.json(
+          { success: false, error: 'Không có quyền truy vấn tài liệu nội bộ (BOM/SOP) khi chưa xác thực.' },
+          { status: 401 }
+        );
+      }
+    }
+
+    const supabase = createAdminSupabaseClient();
     const { isAdmin, role } = await getStaffRole(supabase, staff);
     const canManage = isAdmin || role === 'Quản lý';
 
@@ -35,10 +60,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const query = request.nextUrl.searchParams.get('q')?.trim() || '';
-    const roleScopeParam = request.nextUrl.searchParams.get('roleScope');
-    const roleScope =
-      roleScopeParam === 'customer' || roleScopeParam === 'staff' ? roleScopeParam : 'all';
+    const roleScope: 'all' | 'staff' | 'customer' = !staff
+      ? 'customer'
+      : roleScopeParam === 'customer' || roleScopeParam === 'staff'
+      ? roleScopeParam
+      : 'all';
 
     const retrievedResults = query
       ? retrieveProjectKnowledge(query, {
@@ -59,9 +85,14 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('Lỗi khi tải RAG Chunks:', error);
-    const roleScopeParam = request.nextUrl.searchParams.get('roleScope');
+    if (!isAuthenticatedStaff && roleScopeParam !== 'customer') {
+      return NextResponse.json(
+        { success: false, error: 'Yêu cầu đăng nhập nhân viên để truy cập kho tri thức nội bộ.' },
+        { status: 401 }
+      );
+    }
     const fallbackChunks =
-      roleScopeParam === 'customer'
+      !isAuthenticatedStaff || roleScopeParam === 'customer'
         ? (defaultChunks as ProjectKnowledgeChunk[]).filter((chunk) => isCustomerAllowedChunk(chunk))
         : (defaultChunks as ProjectKnowledgeChunk[]);
     return NextResponse.json({

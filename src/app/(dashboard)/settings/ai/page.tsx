@@ -13,6 +13,7 @@ import { FAQManager } from './components/FAQManager';
 import { RecipeNotesManager } from './components/RecipeNotesManager';
 import { AIAuditLogViewer } from './components/AIAuditLogViewer';
 import { RAGKnowledgeManager } from './components/RAGKnowledgeManager';
+import { SupportFeedbackInbox } from './components/SupportFeedbackInbox';
 
 interface AISettingsConfig {
   enabled: boolean;
@@ -256,6 +257,9 @@ export default function AISettingsPage() {
 
       {/* 7. Nhật ký Kiểm toán AI (AI Audit Log & Độ chuẩn xác) */}
       <AIAuditLogViewer />
+
+      {/* 8. Hộp thư Phản hồi & Lỗi người dùng (Tier-2 Support Escalation) */}
+      <SupportFeedbackInbox isAdmin={isAdmin} />
 
       {/* 7. Tổng hợp Khả năng đã kích hoạt (P0, P1 & P2) */}
       <div className="grid md:grid-cols-2 gap-6 pt-2">

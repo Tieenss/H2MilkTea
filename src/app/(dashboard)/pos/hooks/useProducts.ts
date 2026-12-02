@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useMemo, useDeferredValue } from 'react';
 import type { Product } from '../types/pos';
 import authUtils from '@/utils/authUtils';
 
@@ -346,9 +346,9 @@ export const scoreProductMatch = (index: ProductSearchIndex, rawQuery: string): 
 
 export const useProducts = () => {
   const [products, setProducts] = useState<Product[]>([]);
-  const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [priceFilter, setPriceFilter] = useState('all');
 
@@ -410,9 +410,14 @@ export const useProducts = () => {
     return numPrice >= min;
   }, []);
 
-  // Filter products based on smart 4-layer search and filters
-  const filterProducts = useCallback(() => {
-    const hasSearch = searchTerm.trim().length > 0;
+  // Filter products based on smart 4-layer search and filters (Derived via useMemo + useDeferredValue to eliminate double re-renders)
+  const filteredProducts = useMemo(() => {
+    const activeQuery = deferredSearchTerm.trim();
+    const hasSearch = activeQuery.length > 0;
+
+    if (!hasSearch && categoryFilter === 'all' && priceFilter === 'all') {
+      return products;
+    }
 
     const scoredResults: Array<{ product: Product; score: number }> = [];
 
@@ -431,7 +436,7 @@ export const useProducts = () => {
         continue;
       }
 
-      const matchScore = scoreProductMatch(index, searchTerm);
+      const matchScore = scoreProductMatch(index, activeQuery);
       if (matchScore > 0) {
         scoredResults.push({ product, score: matchScore });
       }
@@ -441,8 +446,8 @@ export const useProducts = () => {
       scoredResults.sort((a, b) => b.score - a.score);
     }
 
-    setFilteredProducts(scoredResults.map(item => item.product));
-  }, [productSearchIndices, searchTerm, categoryFilter, priceFilter, checkPriceRange]);
+    return scoredResults.map(item => item.product);
+  }, [products, productSearchIndices, deferredSearchTerm, categoryFilter, priceFilter, checkPriceRange]);
 
   // Reset all filters
   const resetFilters = useCallback(() => {
@@ -450,19 +455,6 @@ export const useProducts = () => {
     setCategoryFilter('all');
     setPriceFilter('all');
   }, []);
-
-  // Apply filters when dependencies change
-  useEffect(() => {
-    filterProducts();
-  }, [filterProducts]);
-
-  // Set filtered products to all products when products change
-  useEffect(() => {
-    if (products.length > 0 && filteredProducts.length === 0 && 
-        searchTerm === '' && categoryFilter === 'all' && priceFilter === 'all') {
-      setFilteredProducts(products);
-    }
-  }, [products, filteredProducts.length, searchTerm, categoryFilter, priceFilter]);
 
   return {
     products,
@@ -476,7 +468,6 @@ export const useProducts = () => {
     setCategoryFilter,
     setPriceFilter,
     fetchProducts,
-    filterProducts,
     resetFilters
   };
 };

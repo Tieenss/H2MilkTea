@@ -6,7 +6,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { X, Gift, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, Gift, ChevronDown, ChevronUp, Zap } from 'lucide-react';
+import toast from 'react-hot-toast';
+import authUtils from '@/utils/authUtils';
+import { playDesktopChime } from '@/utils/notificationStore';
 import { formatCurrency, formatInputCurrency, formatPoints, getNumericValue } from '../utils/formatters';
 import { PAYMENT_TYPES } from '../utils/constants';
 import { QRBankSelector, DEFAULT_STORE_BANK, DEFAULT_STORE_ACCOUNT_NUMBER, DEFAULT_STORE_ACCOUNT_NAME, type Bank } from './QRBankSelector';
@@ -66,6 +69,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [isMobile, setIsMobile] = useState(false);
   const [showOrderDetails, setShowOrderDetails] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+
+  useEffect(() => {
+    try {
+      const userData = authUtils.getUserData();
+      setIsAdminUser(userData?.['Phân quyền'] === 'Admin');
+    } catch {
+      setIsAdminUser(false);
+    }
+  }, []);
 
   // QR Code configuration (mặc định tài khoản quán để tab VietQR luôn hiển thị QR ngay lập tức)
   const [selectedBank, setSelectedBank] = useState<Bank | null>(DEFAULT_STORE_BANK);
@@ -197,13 +210,46 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     handleInputChange('paidAmount', amount);
   };
 
+  // Lắng nghe phím Escape để đóng modal thanh toán nhanh (web-design-guidelines)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isProcessing) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isProcessing, onClose]);
+
+  const handleSetExactPaidAmount = (amount: number) => {
+    const safeAmount = Math.max(0, Math.round(amount));
+    if (paidAmountRef.current) {
+      paidAmountRef.current.value = new Intl.NumberFormat('vi-VN').format(safeAmount);
+      paidAmountRef.current.dataset.value = safeAmount.toString();
+    }
+    handleInputChange('paidAmount', safeAmount);
+  };
+
+  // Tính toán các mệnh giá tiền mặt VNĐ thực tế dựa trên finalTotal (Vừa đủ + 50k/100k/200k/500k)
+  const smartVndDenominations = React.useMemo(() => {
+    const base = Math.max(0, Math.ceil(finalTotal / 1000) * 1000);
+    const candidates = [
+      Math.ceil(base / 10000) * 10000,
+      Math.ceil(base / 20000) * 20000,
+      Math.ceil(base / 50000) * 50000,
+      Math.ceil(base / 100000) * 100000,
+      50000,
+      100000,
+      200000,
+      500000,
+    ];
+    const uniqueAbove = Array.from(new Set(candidates.filter((v) => v > base))).sort((a, b) => a - b);
+    return uniqueAbove.slice(0, 3);
+  }, [finalTotal]);
+
   const handleQuickAmount = (percentage: number) => {
     const amount = Math.ceil(finalTotal * percentage / 1000) * 1000;
-    if (paidAmountRef.current) {
-      paidAmountRef.current.value = new Intl.NumberFormat('vi-VN').format(amount);
-      paidAmountRef.current.dataset.value = amount.toString();
-      handleInputChange('paidAmount', amount);
-    }
+    handleSetExactPaidAmount(amount);
   };
 
   const handlePaymentTypeChange = (paymentType: string) => {
@@ -233,22 +279,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const isDebt = formData.paymentType === 'Ghi nợ';
 
-    // Validation
+    // Validation (Non-blocking toast feedback instead of browser alert())
     if (isDebt) {
       if (!selectedCustomer || formData.customer === 'Khách lẻ') {
-        alert('Vui lòng chọn khách hàng cụ thể trước khi thực hiện ghi nợ!');
+        toast.error('Vui lòng chọn khách hàng cụ thể trước khi thực hiện ghi nợ!');
         return;
       }
       if (formData.paidAmount > finalTotal) {
-        alert('Số tiền trả trước không được vượt quá tổng hóa đơn khi ghi nợ!');
+        toast.error('Số tiền trả trước không được vượt quá tổng hóa đơn khi ghi nợ!');
         return;
       }
       if (formData.paidAmount < 0) {
-        alert('Số tiền trả trước không hợp lệ!');
+        toast.error('Số tiền trả trước không hợp lệ!');
         return;
       }
     } else if (formData.paidAmount < finalTotal) {
-      alert('Số tiền khách trả không đủ!');
+      toast.error('Số tiền khách trả không đủ so với tổng thanh toán!');
+      paidAmountRef.current?.focus();
       return;
     }
 
@@ -267,7 +314,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     // Validation cho VietQR
     if (['Chuyển khoản', 'VietQR'].includes(formData.paymentType)) {
       if (!selectedBank || !accountNumber || !accountName) {
-        alert('Vui lòng chọn ngân hàng và nhập đầy đủ thông tin tài khoản!');
+        toast.error('Vui lòng chọn ngân hàng và nhập đầy đủ thông tin tài khoản!');
         return;
       }
     }
@@ -304,6 +351,55 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   const vatPercent = subtotal > 0 ? Math.round((vat / subtotal) * 100) : 0;
+
+  // Giả lập nhận Webhook chuyển khoản VietQR từ SePay (Độc quyền Admin khi Demo Bảo vệ Đồ án)
+  const handleSimulateSePayWebhook = async () => {
+    if (!isAdminUser || isProcessing) return;
+    setIsProcessing(true);
+    try {
+      playDesktopChime();
+      toast.success(
+        `🎉 [SePay Webhook] Đã nhận chuyển khoản VietQR +${formatCurrency(finalTotal)} khớp tự động cho ${selectedTableName}!`,
+        {
+          duration: 5000,
+          style: {
+            background: '#ecfdf5',
+            color: '#065f46',
+            border: '2px solid #10b981',
+            fontWeight: 'bold',
+          },
+        }
+      );
+
+      await onProcessPayment({
+        customer: formData.customer,
+        discount: formData.discount,
+        customerDiscount,
+        totalDiscount: customerDiscount + formData.discount,
+        subtotal,
+        vat,
+        total: finalTotal,
+        paidAmount: finalTotal,
+        change: 0,
+        note: formData.note ? `${formData.note} · [SePay Webhook Auto-Matched]` : '[SePay Webhook Auto-Matched]',
+        paymentType: 'VietQR',
+        debtAmount: 0,
+        isDebt: false,
+        qrCodeUrl: qrCodeUrl || null,
+        bankInfo: selectedBank
+          ? {
+              bank: selectedBank,
+              accountNumber,
+              accountName,
+            }
+          : null,
+      });
+    } catch (err) {
+      console.error('Lỗi giả lập SePay Webhook:', err);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   // Mobile Layout
   if (isMobile) {
@@ -609,36 +705,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   )}
 
-                  {/* Quick Amount Buttons */}
+                  {/* Smart Vietnamese Cash Denomination Buttons (Mobile) */}
                   {formData.paymentType === 'Tiền mặt' && (
-                    <div className="grid grid-cols-3 gap-2 mt-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 num-tabular">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => handleQuickAmount(1)}
-                        className="text-xs touch-target"
+                        onClick={() => handleSetExactPaidAmount(finalTotal)}
+                        className="text-xs font-bold touch-target border-amber-300 bg-amber-50/70 text-[#9A3412]"
                       >
-                        Vừa đủ
+                        Vừa đủ ({Math.round(finalTotal / 1000)}k)
                       </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickAmount(1.05)}
-                        className="text-xs touch-target"
-                      >
-                        +5%
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickAmount(1.1)}
-                        className="text-xs touch-target"
-                      >
-                        +10%
-                      </Button>
+                      {smartVndDenominations.map((denom) => (
+                        <Button
+                          key={denom}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleSetExactPaidAmount(denom)}
+                          className="text-xs font-semibold touch-target"
+                        >
+                          {denom.toLocaleString('vi-VN')}đ
+                        </Button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -765,8 +855,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Refresh QR Button */}
-                      <div className="mt-3">
+                      {/* Refresh QR Button & Admin SePay Simulation */}
+                      <div className="mt-3 flex flex-col gap-2">
                         <Button
                           type="button"
                           variant="outline"
@@ -785,6 +875,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           </svg>
                           Làm mới QR
                         </Button>
+
+                        {isAdminUser && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isProcessing}
+                            onClick={handleSimulateSePayWebhook}
+                            className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold touch-target"
+                          >
+                            <Zap className="w-3.5 h-3.5 mr-1 fill-current" />
+                            Giả lập nhận tiền SePay (Demo Admin)
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </details>
@@ -1130,36 +1233,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                  </div>
                )}
 
-               {/* Quick Amount Buttons - Only show for cash payments */}
+               {/* Smart Vietnamese Cash Denomination Buttons (Desktop) */}
                {formData.paymentType === 'Tiền mặt' && (
-                 <div className="flex gap-2 mt-2">
+                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 num-tabular">
                    <Button
                      type="button"
                      variant="outline"
                      size="sm"
-                     onClick={() => handleQuickAmount(1)}
-                     className="flex-1 text-xs"
+                     onClick={() => handleSetExactPaidAmount(finalTotal)}
+                     className="text-xs font-bold border-amber-300 bg-amber-50/70 text-[#9A3412] hover:bg-amber-100"
                    >
-                     Vừa đủ
+                     Vừa đủ ({Math.round(finalTotal / 1000)}k)
                    </Button>
-                   <Button
-                     type="button"
-                     variant="outline"
-                     size="sm"
-                     onClick={() => handleQuickAmount(1.05)}
-                     className="flex-1 text-xs"
-                   >
-                     +5%
-                   </Button>
-                   <Button
-                     type="button"
-                     variant="outline"
-                     size="sm"
-                     onClick={() => handleQuickAmount(1.1)}
-                     className="flex-1 text-xs"
-                   >
-                     +10%
-                   </Button>
+                   {smartVndDenominations.map((denom) => (
+                     <Button
+                       key={denom}
+                       type="button"
+                       variant="outline"
+                       size="sm"
+                       onClick={() => handleSetExactPaidAmount(denom)}
+                       className="text-xs font-semibold"
+                     >
+                       {denom.toLocaleString('vi-VN')}đ
+                     </Button>
+                   ))}
                  </div>
                )}
              </div>
@@ -1339,8 +1436,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                  </div>
                </div>
 
-               {/* Refresh QR Button */}
-               <div className="mt-4">
+               {/* Refresh QR Button & Admin SePay Simulation */}
+               <div className="mt-4 flex flex-col gap-2">
                  <Button
                    type="button"
                    variant="outline"
@@ -1359,6 +1456,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                    </svg>
                    Làm mới QR
                  </Button>
+
+                 {isAdminUser && (
+                   <Button
+                     type="button"
+                     size="sm"
+                     disabled={isProcessing}
+                     onClick={handleSimulateSePayWebhook}
+                     className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+                     title="Chỉ hiển thị với quyền Admin để kiểm thử khớp lệnh chuyển khoản tự động SePay"
+                   >
+                     <Zap className="w-3.5 h-3.5 mr-1.5 fill-current" />
+                     Giả lập nhận tiền SePay Webhook (Chỉ Admin)
+                   </Button>
+                 )}
                </div>
              </div>
            </div>

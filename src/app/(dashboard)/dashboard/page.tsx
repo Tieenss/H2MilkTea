@@ -20,9 +20,11 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TodayOrdersCard } from '@/components/TodayOrdersCard';
+import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
 
 const DashboardPage = () => {
   const router = useRouter();
+  const activeTheme = useActiveTheme();
   const [loading, setLoading] = useState(true);
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -145,46 +147,71 @@ const DashboardPage = () => {
     }
   };
 
+  const getModuleAccentColors = (item: NavigationItem) => {
+    const href = item.href || '';
+    if (href.startsWith('/pos') || href.startsWith('/orders') || href.startsWith('/tables')) {
+      return {
+        bg: 'bg-theme-soft',
+        border: 'border-theme-subtle',
+        iconText: 'text-theme-primary',
+      };
+    }
+    if (href.startsWith('/menu') || href.startsWith('/inventory') || href.startsWith('/manufacturing')) {
+      return {
+        bg: 'bg-theme-soft',
+        border: 'border-theme-subtle',
+        iconText: 'text-theme-accent',
+      };
+    }
+    return {
+      bg: 'bg-stone-100 dark:bg-slate-800',
+      border: 'border-theme-subtle',
+      iconText: 'text-stone-900 dark:text-slate-200',
+    };
+  };
+
   const renderAppCard = (item: NavigationItem, isFavorite = false) => {
-    const Icon = item.icon;
+    const accent = getModuleAccentColors(item);
     
     if (viewMode === 'list') {
       return (
         <div
           key={`${item.name}-${item.href}`}
-          className="flex items-center p-4 bg-white rounded-lg border border-gray-200 hover:shadow-md transition-all duration-200 group"
+          className="flex items-center p-4 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary shadow-theme-card transition-colors duration-200 group"
         >
           <div 
-            className="w-10 h-10 rounded-lg flex items-center justify-center mr-4 group-hover:scale-105 transition-transform"
-            style={{ backgroundColor: item.color || '#6B7280' }}
+            className={cn(
+              "w-10 h-10 border flex items-center justify-center mr-4 transition-colors",
+              activeTheme.iconContainerClass,
+              accent.bg,
+              accent.border,
+              accent.iconText
+            )}
           >
-            <Icon className="w-5 h-5 text-white" />
+            <ThemeIcon href={item.href} itemName={item.name} className="w-5 h-5" />
           </div>
           
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <Link href={item.href || '#'} className="block">
-              <h3 className="font-medium text-gray-900 group-hover:text-blue-600 transition-colors">
+              <h3 className="font-semibold text-stone-900 dark:text-white group-hover:text-theme-primary transition-colors">
                 {item.name}
               </h3>
               {item.description && (
-                <p className="text-sm text-gray-500 mt-1">{item.description}</p>
+                <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5 truncate">{item.description}</p>
               )}
             </Link>
           </div>
 
           <div className="flex items-center space-x-2">
-            {item.badge && (
-              <span className="px-2 py-1 text-xs bg-red-500 text-white rounded-full">
-                {item.badge}
-              </span>
-            )}
             <button
+              type="button"
+              aria-label={isFavorite ? `Bỏ yêu thích ${item.name}` : `Thêm ${item.name} vào yêu thích`}
               onClick={() => toggleFavorite(item.name)}
               className={cn(
                 "p-2 rounded-lg transition-colors",
                 isFavorite 
-                  ? "text-yellow-500 hover:text-yellow-600" 
-                  : "text-gray-400 hover:text-yellow-500"
+                  ? "text-amber-600 hover:text-amber-700" 
+                  : "text-stone-400 hover:text-amber-600"
               )}
             >
               <Star className={cn("w-4 h-4", isFavorite && "fill-current")} />
@@ -194,41 +221,43 @@ const DashboardPage = () => {
       );
     }
 
-    // Grid view
+    // Grid view — Unified Theme Tactile Cards (Synced with activeTheme radius, shadow & ThemeIcon)
     return (
       <div key={`${item.name}-${item.href}`} className="relative group">
         <Link
           href={item.href || '#'}
-          className="flex flex-col items-center p-4 bg-white rounded-lg border border-gray-200 hover:shadow-md transition-all duration-200"
+          className="flex flex-col items-center p-4 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary shadow-theme-card transition-colors duration-200 h-full"
         >
           <div 
-            className="w-12 h-12 rounded-lg flex items-center justify-center mb-3 group-hover:scale-105 transition-transform relative"
-            style={{ backgroundColor: item.color || '#6B7280' }}
-          >
-            <Icon className="w-6 h-6 text-white" />
-            {item.badge && (
-              <span className="absolute -top-1 -right-1 px-1 py-0.5 text-xs bg-red-500 text-white rounded-full min-w-[16px] text-center">
-                {item.badge}
-              </span>
+            className={cn(
+              "w-12 h-12 border flex items-center justify-center mb-3 relative transition-colors",
+              activeTheme.iconContainerClass,
+              accent.bg,
+              accent.border,
+              accent.iconText
             )}
+          >
+            <ThemeIcon href={item.href} itemName={item.name} className="w-6 h-6" />
           </div>
-          <span className="text-sm font-medium text-gray-700 text-center leading-tight">
+          <span className="text-sm font-semibold text-stone-800 dark:text-slate-100 text-center leading-tight group-hover:text-theme-primary transition-colors">
             {item.name}
           </span>
           {item.description && (
-            <span className="text-xs text-gray-500 text-center mt-1 line-clamp-2">
+            <span className="text-xs text-stone-500 dark:text-slate-400 text-center mt-1 line-clamp-2">
               {item.description}
             </span>
           )}
         </Link>
         
         <button
+          type="button"
+          aria-label={isFavorite ? `Bỏ yêu thích ${item.name}` : `Thêm ${item.name} vào yêu thích`}
           onClick={() => toggleFavorite(item.name)}
           className={cn(
-            "absolute top-2 right-2 p-1 rounded-lg transition-all opacity-0 group-hover:opacity-100",
+            "absolute top-2 right-2 p-1.5 rounded-lg transition-opacity opacity-0 group-hover:opacity-100",
             isFavorite 
-              ? "text-yellow-500 opacity-100" 
-              : "text-gray-400 hover:text-yellow-500"
+              ? "text-amber-600 opacity-100" 
+              : "text-stone-400 hover:text-amber-600"
           )}
         >
           <Star className={cn("w-4 h-4", isFavorite && "fill-current")} />
@@ -275,25 +304,29 @@ const DashboardPage = () => {
           </div>
 
           {/* View Mode Toggle */}
-          <div className="flex rounded-lg border border-gray-300 overflow-hidden">
+          <div className="flex rounded-lg border border-stone-300 dark:border-slate-700 overflow-hidden">
             <button
+              type="button"
+              aria-label="Chế độ xem dạng lưới"
               onClick={() => setViewMode('grid')}
               className={cn(
                 "p-2 transition-colors",
                 viewMode === 'grid' 
-                  ? "bg-blue-500 text-white" 
-                  : "text-gray-600 hover:bg-gray-100"
+                  ? "bg-theme-primary text-white" 
+                  : "text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800"
               )}
             >
               <Grid3X3 className="w-4 h-4" />
             </button>
             <button
+              type="button"
+              aria-label="Chế độ xem dạng danh sách"
               onClick={() => setViewMode('list')}
               className={cn(
                 "p-2 transition-colors",
                 viewMode === 'list' 
-                  ? "bg-blue-500 text-white" 
-                  : "text-gray-600 hover:bg-gray-100"
+                  ? "bg-theme-primary text-white" 
+                  : "text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800"
               )}
             >
               <List className="w-4 h-4" />
@@ -302,15 +335,86 @@ const DashboardPage = () => {
         </div>
       </div>
 
-      {/* Quick Stats - Chỉ hiển thị cho Admin */}
+      {/* 4-Card Shift Command Center - Chỉ hiển thị cho Admin */}
       {isAdmin && (
         <div className="mb-8">
-          <div className="flex items-center gap-2 mb-4">
-            <Activity className="w-5 h-5 text-blue-500" />
-            <h3 className="font-medium text-gray-800">Thống kê nhanh</h3>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <Activity className="w-5 h-5 text-theme-primary" />
+              <h3 className="font-bold text-stone-900 dark:text-white">Trung tâm Điều hành Ca (Shift Command Center)</h3>
+            </div>
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              ● ERP ACID &amp; BOM 100%
+            </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <TodayOrdersCard />
+
+            <Link
+              href="/pos"
+              className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-[#9A3412]/50 transition-colors flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                  Quầy POS &amp; Bếp KDS
+                </span>
+                <span className="p-2 rounded-lg bg-[#9A3412]/10 text-[#9A3412] dark:text-amber-400">
+                  <Zap className="w-4 h-4" />
+                </span>
+              </div>
+              <div>
+                <div className="text-xl font-extrabold text-stone-900 dark:text-white num-tabular">
+                  15 Bàn &amp; QR
+                </div>
+                <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
+                  Đồng bộ giỏ hàng OCC đa thiết bị &amp; điều phối KDS tức thì
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/menu/cauhinhnguyenlieu"
+              className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-[#15803D]/50 transition-colors flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                  Định mức BOM &amp; Giá vốn
+                </span>
+                <span className="p-2 rounded-lg bg-[#15803D]/10 text-[#15803D] dark:text-emerald-400">
+                  <TrendingUp className="w-4 h-4" />
+                </span>
+              </div>
+              <div>
+                <div className="text-xl font-extrabold text-[#15803D] dark:text-emerald-400 num-tabular">
+                  53 Món • 129 BOM
+                </div>
+                <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
+                  Khấu trừ kho Non-blocking &amp; phân tích biên lợi nhuận gộp
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/settings/appearance"
+              className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-stone-400 transition-colors flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                  Giao diện &amp; Hạ tầng
+                </span>
+                <span className="p-2 rounded-lg bg-stone-100 dark:bg-slate-800 text-stone-800 dark:text-slate-200">
+                  <Users className="w-4 h-4" />
+                </span>
+              </div>
+              <div>
+                <div className="text-xl font-extrabold text-stone-900 dark:text-white num-tabular">
+                  Concept A / B
+                </div>
+                <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
+                  Chuyển đổi 1-Click Specialty Tea &amp; Modern Slate ERP
+                </p>
+              </div>
+            </Link>
           </div>
         </div>
       )}

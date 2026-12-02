@@ -388,7 +388,7 @@ export const CustomerDataTable: React.FC<CustomerDataTableProps> = ({
                       <TableHead
                         key={header.id}
                         className={`bg-muted/50 border-r last:border-r-0 px-2.5 lg:px-3 py-2.5 whitespace-nowrap ${
-                          isActions ? 'sticky right-0 z-30 bg-muted text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]' : ''
+                          isActions ? 'text-right' : ''
                         }`}
                       >
                         {header.isPlaceholder
@@ -417,7 +417,7 @@ export const CustomerDataTable: React.FC<CustomerDataTableProps> = ({
                         <TableCell
                           key={cell.id}
                           className={`border-r last:border-r-0 px-2.5 lg:px-3 py-2.5 whitespace-nowrap ${
-                            isActions ? 'sticky right-0 z-10 bg-background text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]' : ''
+                            isActions ? 'text-right' : ''
                           }`}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}

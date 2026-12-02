@@ -184,53 +184,53 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
             <TabsContent value="loyalty" className="space-y-6">
               {/* Loyalty & Debt Stats */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 bg-orange-50 rounded-lg">
+                <div className="p-4 bg-orange-50 rounded-lg min-w-0 overflow-hidden">
                   <div className="flex items-center space-x-2 mb-2">
-                    <Gift className="h-5 w-5 text-orange-600" />
-                    <h4 className="font-semibold text-orange-800">Điểm tích lũy</h4>
+                    <Gift className="h-5 w-5 text-orange-600 shrink-0" />
+                    <h4 className="font-semibold text-orange-800 truncate">Điểm tích lũy</h4>
                   </div>
-                  <div className="text-2xl font-bold text-orange-600">
+                  <div className="text-lg sm:text-xl font-bold text-orange-600 truncate num-tabular" title={formatPoints(customer['Điểm tích lũy'])}>
                     {formatPoints(customer['Điểm tích lũy'])}
                   </div>
                 </div>
 
-                <div className="p-4 bg-green-50 rounded-lg">
+                <div className="p-4 bg-green-50 rounded-lg min-w-0 overflow-hidden">
                   <div className="flex items-center space-x-2 mb-2">
-                    <CreditCard className="h-5 w-5 text-green-600" />
-                    <h4 className="font-semibold text-green-800">Tổng chi tiêu</h4>
+                    <CreditCard className="h-5 w-5 text-green-600 shrink-0" />
+                    <h4 className="font-semibold text-green-800 truncate">Tổng chi tiêu</h4>
                   </div>
-                  <div className="text-2xl font-bold text-green-600">
+                  <div className="text-lg sm:text-xl font-bold text-green-600 truncate num-tabular" title={formatCurrency(customer['Tổng chi tiêu'])}>
                     {formatCurrency(customer['Tổng chi tiêu'])}
                   </div>
                 </div>
 
-                <div className={`p-4 rounded-lg ${Number(customer['Công nợ']) > 0 ? 'bg-amber-50 border border-amber-300' : 'bg-gray-50'}`}>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center space-x-1.5">
-                      <CreditCard className={`h-5 w-5 ${Number(customer['Công nợ']) > 0 ? 'text-amber-600' : 'text-gray-500'}`} />
-                      <h4 className={`font-semibold ${Number(customer['Công nợ']) > 0 ? 'text-amber-900' : 'text-gray-700'}`}>Công nợ</h4>
+                <div className={`p-4 rounded-lg min-w-0 overflow-hidden ${Number(customer['Công nợ']) > 0 ? 'bg-amber-50 border border-amber-300' : 'bg-gray-50'}`}>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center space-x-1.5 min-w-0">
+                      <CreditCard className={`h-5 w-5 shrink-0 ${Number(customer['Công nợ']) > 0 ? 'text-amber-600' : 'text-gray-500'}`} />
+                      <h4 className={`font-semibold truncate ${Number(customer['Công nợ']) > 0 ? 'text-amber-900' : 'text-gray-700'}`}>Công nợ</h4>
                     </div>
                     {Number(customer['Công nợ']) > 0 && onSettleDebt && (
-                      <Button size="sm" onClick={() => onSettleDebt(customer)} className="h-6 text-xs bg-amber-600 hover:bg-amber-700 text-white px-2">
+                      <Button size="sm" onClick={() => onSettleDebt(customer)} className="h-6 text-xs bg-amber-600 hover:bg-amber-700 text-white px-2 shrink-0">
                         Thu nợ
                       </Button>
                     )}
                   </div>
-                  <div className={`text-2xl font-bold ${Number(customer['Công nợ']) > 0 ? 'text-rose-600' : 'text-gray-600'}`}>
+                  <div className={`text-lg sm:text-xl font-bold truncate num-tabular ${Number(customer['Công nợ']) > 0 ? 'text-rose-600' : 'text-gray-600'}`} title={formatCurrency(Number(customer['Công nợ']) || 0)}>
                     {formatCurrency(Number(customer['Công nợ']) || 0)}
                   </div>
                 </div>
 
-                <div className="p-4 bg-blue-50 rounded-lg">
+                <div className="p-4 bg-blue-50 rounded-lg min-w-0 overflow-hidden">
                   <div className="flex items-center space-x-2 mb-2">
-                    <History className="h-5 w-5 text-blue-600" />
-                    <h4 className="font-semibold text-blue-800">Lần mua cuối</h4>
+                    <History className="h-5 w-5 text-blue-600 shrink-0" />
+                    <h4 className="font-semibold text-blue-800 truncate">Lần mua cuối</h4>
                   </div>
                   <div className="text-sm font-medium text-blue-600">
                     {customer['Lần mua cuối'] ? (
                       <div>
-                        <div>{formatCustomerDate(customer['Lần mua cuối'])}</div>
-                        <div className="text-xs">{getTimeAgo(customer['Lần mua cuối'])}</div>
+                        <div className="truncate">{formatCustomerDate(customer['Lần mua cuối'])}</div>
+                        <div className="text-xs truncate">{getTimeAgo(customer['Lần mua cuối'])}</div>
                       </div>
                     ) : (
                       'Chưa mua hàng'

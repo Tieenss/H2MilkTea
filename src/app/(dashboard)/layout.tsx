@@ -10,8 +10,13 @@ import { RouteProgress } from '@/components/ui/route-progress';
 import { cn } from '@/lib/utils';
 import { TodayOrdersProvider } from '@/context/TodayOrdersContext';
 import { GlobalPosSyncProvider } from '@/components/GlobalPosSyncProvider';
-import { GlobalAssistant } from '@/components/GlobalAssistant';
+import dynamic from 'next/dynamic';
 import { useSingleActiveSession } from '@/hooks/useSingleActiveSession';
+
+const GlobalAssistant = dynamic(
+  () => import('@/components/GlobalAssistant').then((m) => m.GlobalAssistant),
+  { ssr: false }
+);
 
 export default function DashboardLayout({
   children,

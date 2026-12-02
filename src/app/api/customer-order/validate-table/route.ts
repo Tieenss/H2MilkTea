@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bundledTables from '@/data/DSBAN.json';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { resolveTableFlexible, TableRecord } from '@/lib/tableResolver';
+import { generateTableQrToken } from '@/lib/qr/token';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest) {
           tableId: t.IDBAN,
           tableName: t['Tên bàn'],
           status: t['Trạng thái'] || 'Đang hoạt động',
+          qrToken: generateTableQrToken(t.IDBAN),
         }));
 
       if (!tableQuery) {
@@ -80,6 +82,7 @@ export async function GET(request: NextRequest) {
         tableId: resolvedTable.IDBAN,
         tableName: resolvedTable['Tên bàn'],
         status: resolvedTable['Trạng thái'] || 'Đang hoạt động',
+        qrToken: generateTableQrToken(resolvedTable.IDBAN),
       });
     }
 
@@ -89,6 +92,7 @@ export async function GET(request: NextRequest) {
       .map(t => ({
         tableId: t.IDBAN,
         tableName: t['Tên bàn'],
+        qrToken: generateTableQrToken(t.IDBAN),
       }));
 
     return NextResponse.json({

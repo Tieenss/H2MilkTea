@@ -45,12 +45,13 @@ class AuthUtils {
     private lastSyncedAt: string | null = null;
     private activityLogs: DataActivityLogItem[] = [];
     private recoveryInterval: NodeJS.Timeout | null = null;
+    private inFlightReadMap: Map<string, Promise<any>> = new Map();
+    private lastTableFetchTimeMap: Map<string, number> = new Map();
 
     constructor() {
         if (typeof window !== 'undefined') {
             this.purgeLegacyLocalStorageData();
             this.ensureRootAdminFallback();
-            this.initializeDemoData();
         }
     }
 
@@ -1196,19 +1197,33 @@ class AuthUtils {
 
             const normalizedAction = action.toLowerCase();
 
-            // 1. Đồng bộ dữ liệu mới nhất từ Cloud qua /api/db (bỏ qua hạn chế RLS)
-            // Luôn nhận kết quả thực tế từ Supabase kể cả khi bảng rỗng (json.data = [])
+            // 1. Đồng bộ dữ liệu mới nhất từ Cloud qua /api/db (bỏ qua hạn chế RLS, có in-flight deduplication 1.5s)
+            const isWriteAction = ['create', 'add', 'insert', 'update', 'edit', 'modify', 'delete', 'remove'].includes(normalizedAction);
             if (this.isBrowser() && ['getall', 'find', 'get', 'read'].includes(normalizedAction)) {
-                try {
-                    const res = await fetch(`/api/db?table=${encodeURIComponent(tableName)}`, { cache: 'no-store' });
-                    if (res.ok) {
-                        const json = await res.json();
-                        if (json.success && Array.isArray(json.data)) {
-                            this.mergeSupabaseData(tableName, json.data);
-                        }
+                const now = Date.now();
+                const lastFetched = this.lastTableFetchTimeMap.get(tableName) || 0;
+                if (now - lastFetched > 1500) {
+                    let inFlight = this.inFlightReadMap.get(tableName);
+                    if (!inFlight) {
+                        inFlight = fetch(`/api/db?table=${encodeURIComponent(tableName)}`, { cache: 'no-store' })
+                            .then(async (res) => {
+                                if (res.ok) {
+                                    const json = await res.json();
+                                    if (json.success && Array.isArray(json.data)) {
+                                        this.mergeSupabaseData(tableName, json.data);
+                                        this.lastTableFetchTimeMap.set(tableName, Date.now());
+                                    }
+                                }
+                            })
+                            .catch(() => {
+                                // Fallback về in-memory state khi mất kết nối mạng
+                            })
+                            .finally(() => {
+                                this.inFlightReadMap.delete(tableName);
+                            });
+                        this.inFlightReadMap.set(tableName, inFlight);
                     }
-                } catch {
-                    // Fallback về in-memory state khi mất kết nối mạng
+                    await inFlight;
                 }
             } else if (!this.isBrowser() && ['getall', 'find', 'get', 'read'].includes(normalizedAction)) {
                 let supabase: any = null;
@@ -1231,7 +1246,8 @@ class AuthUtils {
             }
 
             const tableData = this.demoData[tableName] || [];
-            const previousTableData = Array.isArray(tableData)
+            // Chỉ clone previousTableData khi thực hiện lệnh ghi cần rollback
+            const previousTableData = isWriteAction && Array.isArray(tableData)
                 ? tableData.map((item: any) => ({ ...item }))
                 : [];
 
@@ -1819,6 +1835,8 @@ class AuthUtils {
             const userData = localStorage.getItem(config.AUTH.USER_DATA_KEY);
 
             if (!token || !expiryTime || !userData) {
+                // Bắt buộc xóa sạch cookie authToken bị lệch với localStorage để chặn vòng lặp redirect vô tận trên điện thoại
+                this.clearAuthData();
                 if (currentPath && !currentPath.includes('/?')) {
                     this.saveReturnUrl(currentPath);
                 }

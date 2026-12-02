@@ -4,6 +4,11 @@ import { resolveProduct, normalizeSearchText } from './catalog';
 import { resolveTableFromMessage } from './table';
 import { appendCitationIfMissing, findRelevantKnowledge, removeCitation } from './knowledge';
 import { buildSelectiveRagPrompt, retrieveProjectKnowledge, type ProjectKnowledgeChunk } from './ragEngine';
+import {
+  tryExecuteLiveErpQuery,
+  type LiveErpQueryParams,
+  type LiveErpToolResult,
+} from './erpTools';
 import { createAuditLog } from './auditLogger';
 import { AiOutputSchema, type AiOutput, type ParsedItem } from './schema';
 import type { CatalogItem, CatalogProduct, TableInfo, DisambiguationItem, CartDiffItem } from './types';
@@ -75,6 +80,10 @@ export interface PipelineParams {
   customFaqs?: unknown;
   customAliases?: Record<string, string>;
   customRagChunks?: ProjectKnowledgeChunk[] | null;
+  liveBomRows?: Array<Record<string, any>> | null;
+  maxItemQuantity?: number;
+  supabaseAdmin?: any | null;
+  liveErpResponder?: (params: LiveErpQueryParams) => Promise<LiveErpToolResult | null>;
   apiKey?: string;
 }
 
@@ -103,9 +112,13 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     customFaqs,
     customAliases,
     customRagChunks,
+    liveBomRows,
+    supabaseAdmin,
+    liveErpResponder,
     apiKey,
     currentCart,
   } = params;
+  const maxItemQuantity = Math.max(1, Math.min(Number(params.maxItemQuantity) || 10, 100));
   const message = rawMessage.trim();
 
   // 1. Kiểm tra giới hạn tần suất (Rate limit)
@@ -152,6 +165,55 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     };
   }
 
+  // 2.5. Live ERP Query Engine (0% hallucination - truy vấn trực tiếp Supabase trước Rule/LLM)
+  try {
+    const erpParams: LiveErpQueryParams = {
+      message,
+      userRole: staff.role,
+      isAdmin: staff.isAdmin,
+      supabaseAdmin: supabaseAdmin ?? null,
+      catalog,
+      tables,
+    };
+    const erpResult = liveErpResponder
+      ? await liveErpResponder(erpParams)
+      : await tryExecuteLiveErpQuery(erpParams);
+
+    if (erpResult && erpResult.matched) {
+      const latencyMs = Date.now() - startTime;
+      const logId = await createAuditLog({
+        staffId: staff.id,
+        staffName: staff.name,
+        staffRole: staff.role,
+        rawMessage: message,
+        parsedAction: {
+          action: erpResult.action,
+          toolUsed: erpResult.toolUsed,
+          message: erpResult.message,
+        },
+        source: 'rule',
+        status: erpResult.isBlocked ? 'blocked' : 'previewed',
+        blockedReason: erpResult.blockedReason ?? null,
+        latencyMs,
+        promptVersion: PROMPT_VERSION,
+      });
+
+      return {
+        success: true,
+        action: erpResult.action,
+        targetTable: null,
+        items: [],
+        message: erpResult.message,
+        logId,
+        source: 'rule',
+        isBlocked: Boolean(erpResult.isBlocked),
+        blockedReason: erpResult.blockedReason ?? null,
+      };
+    }
+  } catch (erpErr) {
+    console.warn('Live ERP query fallback warning:', erpErr);
+  }
+
   // 3. Phân tích qua Bộ luật, Từ điển Alias & Hybrid RAG Engine (0ms)
   const ruleResult = matchRuleBased(message, catalog, tables, customAliases, currentCart, {
     currentTable: params.currentTable,
@@ -160,6 +222,41 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     customFaqs: Array.isArray(customFaqs) ? (customFaqs as any) : null,
   });
   if (ruleResult.matched && ruleResult.output) {
+    const ruleItems = ruleResult.output.items || [];
+    const exceededItem =
+      ruleResult.output.action === 'add'
+        ? ruleItems.find((it) => it.quantity > maxItemQuantity)
+        : undefined;
+
+    if (exceededItem) {
+      const blockedMsg = `⚠️ Số lượng "${exceededItem.productName}" (${exceededItem.quantity} ly) vượt quá giới hạn an toàn (${maxItemQuantity} ly/món) đã cấu hình. Vui lòng nhập trực tiếp trên màn hình POS.`;
+      const latencyMs = Date.now() - startTime;
+      const logId = await createAuditLog({
+        staffId: staff.id,
+        staffName: staff.name,
+        staffRole: staff.role,
+        rawMessage: message,
+        parsedAction: { action: 'none', maxItemQuantity, exceededItem },
+        source: 'rule',
+        status: 'blocked',
+        blockedReason: blockedMsg,
+        latencyMs,
+        promptVersion: PROMPT_VERSION,
+      });
+
+      return {
+        success: true,
+        action: 'none',
+        targetTable: null,
+        items: [],
+        message: blockedMsg,
+        logId,
+        source: 'rule',
+        isBlocked: true,
+        blockedReason: blockedMsg,
+      };
+    }
+
     const latencyMs = Date.now() - startTime;
     const logId = await createAuditLog({
       staffId: staff.id,
@@ -174,7 +271,6 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
       promptVersion: PROMPT_VERSION,
     });
 
-    const ruleItems = ruleResult.output.items || [];
     const computedDiff =
       ruleResult.output.cartDiff ||
       computeCartDiff(ruleResult.output.action, ruleItems, currentCart, catalog);
@@ -234,6 +330,8 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     roleScope: 'staff',
     customChunks: customRagChunks,
     customFaqs: Array.isArray(customFaqs) ? (customFaqs as any) : null,
+    liveCatalog: catalog,
+    liveBomRows,
   });
 
   const systemPrompt = [
@@ -336,7 +434,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
         return {
           productId: String(it.productId || ''),
           productName: String(it.productName || it.name || ''),
-          quantity: Math.max(1, Math.min(Number(it.quantity) || 1, 10)),
+          quantity: Math.max(1, Math.min(Number(it.quantity) || 1, maxItemQuantity)),
           note: String(it.note || ''),
           size: String(it.size || 'M'),
           sugar: String(it.sugar || '100%'),
@@ -382,7 +480,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
         finalItems.push({
           productId: matched.id,
           productName: matched.name,
-          quantity: Math.max(1, Math.min(item.quantity, 10)),
+          quantity: Math.max(1, Math.min(item.quantity, maxItemQuantity)),
           note: item.note || '',
           size: item.size || 'M',
           sugar: item.sugar || '100%',
@@ -452,6 +550,8 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
       roleScope: 'staff',
       customChunks: customRagChunks,
       customFaqs: Array.isArray(customFaqs) ? (customFaqs as any) : null,
+      liveCatalog: catalog,
+      liveBomRows,
     });
     const matchedTopic = findRelevantKnowledge(message);
     if (ragHits.length > 0 && !finalMessage.includes('[Nguồn:')) {

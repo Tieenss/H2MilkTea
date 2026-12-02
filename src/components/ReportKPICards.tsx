@@ -86,102 +86,107 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
   };
 
   return (
-    <div className={`space-y-6 ${className}`}>
+    <div className={`space-y-6 ${className || ''}`}>
       {/* Time Range Info */}
-      <div className="text-center p-4 bg-gradient-to-r from-purple-50 to-purple-100 rounded-lg">
-        <h3 className="text-lg font-semibold text-purple-900 mb-1">
-          {getTimeRangeLabel()}
-        </h3>
-        <p className="text-sm text-purple-600">
-          So sánh với {getPreviousPeriodLabel()}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-4 bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-xl shadow-2xs">
+        <div>
+          <h3 className="text-base font-bold text-stone-900 dark:text-white">
+            Kỳ báo cáo: {getTimeRangeLabel()}
+          </h3>
+          <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
+            Đối chiếu tăng trưởng so với {getPreviousPeriodLabel()}
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-[#9A3412] dark:text-amber-300 border border-amber-200/70 dark:border-amber-800">
+          ● Dữ liệu Hóa đơn Thực tế
+        </span>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
         {/* Revenue Card */}
-        <Card className="border-l-4 border-l-purple-600 transform transition-all duration-200 hover:scale-105 hover:shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tổng Doanh Thu</CardTitle>
-            <DollarSign className="h-4 w-4 text-purple-600" />
+        <Card className="min-w-0 border border-stone-200 dark:border-slate-800 border-l-4 border-l-[#9A3412] transition-colors duration-200 hover:border-stone-300 shadow-2xs">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-stone-500 truncate">Tổng Doanh Thu</CardTitle>
+            <DollarSign className="h-4 w-4 text-[#9A3412] shrink-0" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-purple-900">
+          <CardContent className="min-w-0">
+            <div className="text-lg sm:text-xl 2xl:text-2xl font-extrabold text-stone-900 dark:text-white num-tabular truncate" title={formatCurrency(data.current.revenue)}>
               {formatCurrency(data.current.revenue)}
             </div>
-            <div className="flex items-center gap-1 text-xs mt-1">
+            <div className="flex items-center gap-1 text-xs mt-1 num-tabular">
               {getGrowthIcon(data.comparison.isRevenuePositive)}
               <span className={getGrowthColor(data.comparison.isRevenuePositive)}>
                 {formatPercentage(data.comparison.revenueGrowth)}
               </span>
-              <span className="text-muted-foreground">so với kỳ trước</span>
+              <span className="text-muted-foreground truncate">so với kỳ trước</span>
             </div>
-            <div className="text-xs text-muted-foreground mt-1">
+            <div className="text-xs text-muted-foreground mt-1 num-tabular truncate" title={formatCurrency(data.previous.revenue)}>
               Kỳ trước: {formatCurrency(data.previous.revenue)}
             </div>
           </CardContent>
         </Card>
 
         {/* Orders Card */}
-        <Card className="border-l-4 border-l-purple-500 transform transition-all duration-200 hover:scale-105 hover:shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tổng Đơn Hàng</CardTitle>
-            <ShoppingCart className="h-4 w-4 text-purple-500" />
+        <Card className="min-w-0 border border-stone-200 dark:border-slate-800 border-l-4 border-l-[#15803D] transition-colors duration-200 hover:border-stone-300 shadow-2xs">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-stone-500 truncate">Tổng Đơn Hàng</CardTitle>
+            <ShoppingCart className="h-4 w-4 text-[#15803D] shrink-0" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-purple-900">
+          <CardContent className="min-w-0">
+            <div className="text-lg sm:text-xl 2xl:text-2xl font-extrabold text-stone-900 dark:text-white num-tabular truncate">
               {data.current.orders.toLocaleString('vi-VN')}
             </div>
-            <div className="flex items-center gap-1 text-xs mt-1">
+            <div className="flex items-center gap-1 text-xs mt-1 num-tabular">
               {getGrowthIcon(data.comparison.isOrdersPositive)}
               <span className={getGrowthColor(data.comparison.isOrdersPositive)}>
                 {formatPercentage(data.comparison.ordersGrowth)}
               </span>
-              <span className="text-muted-foreground">so với kỳ trước</span>
+              <span className="text-muted-foreground truncate">so với kỳ trước</span>
             </div>
-            <div className="text-xs text-muted-foreground mt-1">
+            <div className="text-xs text-muted-foreground mt-1 num-tabular truncate">
               Kỳ trước: {data.previous.orders.toLocaleString('vi-VN')} đơn
             </div>
           </CardContent>
         </Card>
 
         {/* Average Order Value Card */}
-        <Card className="border-l-4 border-l-purple-400 transform transition-all duration-200 hover:scale-105 hover:shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Giá Trị TB/Đơn</CardTitle>
-            <Target className="h-4 w-4 text-purple-400" />
+        <Card className="min-w-0 border border-stone-200 dark:border-slate-800 border-l-4 border-l-amber-600 transition-colors duration-200 hover:border-stone-300 shadow-2xs">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-stone-500 truncate">Giá Trị TB/Đơn</CardTitle>
+            <Target className="h-4 w-4 text-amber-600 shrink-0" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-purple-900">
+          <CardContent className="min-w-0">
+            <div className="text-lg sm:text-xl 2xl:text-2xl font-extrabold text-stone-900 dark:text-white num-tabular truncate" title={formatCurrency(Math.round(data.current.averageOrderValue))}>
               {formatCurrency(Math.round(data.current.averageOrderValue))}
             </div>
-            <div className="flex items-center gap-1 text-xs mt-1">
+            <div className="flex items-center gap-1 text-xs mt-1 num-tabular">
               {getGrowthIcon(data.comparison.isAverageOrderValuePositive)}
               <span className={getGrowthColor(data.comparison.isAverageOrderValuePositive)}>
                 {formatPercentage(data.comparison.averageOrderValueGrowth)}
               </span>
-              <span className="text-muted-foreground">so với kỳ trước</span>
+              <span className="text-muted-foreground truncate">so với kỳ trước</span>
             </div>
-            <div className="text-xs text-muted-foreground mt-1">
+            <div className="text-xs text-muted-foreground mt-1 num-tabular truncate" title={formatCurrency(Math.round(data.previous.averageOrderValue))}>
               Kỳ trước: {formatCurrency(Math.round(data.previous.averageOrderValue))}
             </div>
           </CardContent>
         </Card>
 
         {/* Top Product Card */}
-        <Card className="border-l-4 border-l-purple-300 transform transition-all duration-200 hover:scale-105 hover:shadow-lg">
+        <Card className="border border-stone-200 dark:border-slate-800 border-l-4 border-l-stone-700 transition-colors duration-200 hover:border-stone-300 shadow-2xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Sản Phẩm Bán Chạy</CardTitle>
-            <Package className="h-4 w-4 text-purple-300" />
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-stone-500">Sản Phẩm Bán Chạy</CardTitle>
+            <Package className="h-4 w-4 text-stone-700 dark:text-slate-300" />
           </CardHeader>
           <CardContent>
             {data.current.products.length > 0 ? (
               <>
-                <div className="text-lg font-bold text-purple-900 truncate">
+                <div className="text-lg font-extrabold text-stone-900 dark:text-white truncate">
                   {data.current.products[0].name}
                 </div>
-                <div className="text-sm text-muted-foreground">
-                  {data.current.products[0].quantity} ly - {formatCurrency(data.current.products[0].revenue)}
+                <div className="text-sm text-muted-foreground num-tabular">
+                  {data.current.products[0].quantity} ly • {formatCurrency(data.current.products[0].revenue)}
                 </div>
                 <Badge variant="outline" className="mt-1 text-xs">
                   {data.current.products[0].category}
@@ -197,21 +202,21 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {/* Categories Summary */}
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100">
+        <Card className="bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-2xs">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Package className="h-4 w-4" />
+            <CardTitle className="text-sm font-bold text-stone-900 dark:text-white flex items-center gap-2">
+              <Package className="h-4 w-4 text-[#9A3412]" />
               Danh Mục Hàng Đầu
             </CardTitle>
           </CardHeader>
           <CardContent>
             {data.current.categories.slice(0, 3).map((category, index) => (
-              <div key={index} className="flex items-center justify-between py-1">
-                <span className="text-sm font-medium">{category.name}</span>
-                <div className="text-right">
-                  <div className="text-sm font-bold">{formatCurrency(category.revenue)}</div>
+              <div key={index} className="flex items-center justify-between py-1.5 border-b border-stone-100 dark:border-slate-800 last:border-none">
+                <span className="text-sm font-medium text-stone-800 dark:text-slate-200">{category.name}</span>
+                <div className="text-right num-tabular">
+                  <div className="text-sm font-bold text-stone-900 dark:text-white">{formatCurrency(category.revenue)}</div>
                   <div className="text-xs text-muted-foreground">{category.percentage.toFixed(1)}%</div>
                 </div>
               </div>
@@ -220,19 +225,19 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
         </Card>
 
         {/* Payment Methods Summary */}
-        <Card className="bg-gradient-to-br from-green-50 to-green-100">
+        <Card className="bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-2xs">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <DollarSign className="h-4 w-4" />
+            <CardTitle className="text-sm font-bold text-stone-900 dark:text-white flex items-center gap-2">
+              <DollarSign className="h-4 w-4 text-[#15803D]" />
               Phương Thức Thanh Toán
             </CardTitle>
           </CardHeader>
           <CardContent>
             {data.current.paymentMethods.slice(0, 3).map((payment, index) => (
-              <div key={index} className="flex items-center justify-between py-1">
-                <span className="text-sm font-medium">{payment.method}</span>
-                <div className="text-right">
-                  <div className="text-sm font-bold">{payment.count} đơn</div>
+              <div key={index} className="flex items-center justify-between py-1.5 border-b border-stone-100 dark:border-slate-800 last:border-none">
+                <span className="text-sm font-medium text-stone-800 dark:text-slate-200">{payment.method}</span>
+                <div className="text-right num-tabular">
+                  <div className="text-sm font-bold text-stone-900 dark:text-white">{payment.count} đơn</div>
                   <div className="text-xs text-muted-foreground">{payment.percentage.toFixed(1)}%</div>
                 </div>
               </div>
@@ -241,17 +246,17 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
         </Card>
 
         {/* Performance Summary */}
-        <Card className="bg-gradient-to-br from-blue-50 to-blue-100">
+        <Card className="bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-2xs">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <TrendingUp className="h-4 w-4" />
-              Hiệu Suất
+            <CardTitle className="text-sm font-bold text-stone-900 dark:text-white flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-amber-600" />
+              Hiệu Suất Tăng Trưởng
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-2">
+            <div className="space-y-2.5 num-tabular">
               <div className="flex items-center justify-between">
-                <span className="text-sm">Tăng trưởng doanh thu</span>
+                <span className="text-sm text-stone-700 dark:text-slate-300">Tăng trưởng doanh thu</span>
                 <Badge 
                   variant={data.comparison.isRevenuePositive ? "default" : "destructive"}
                   className="text-xs"
@@ -260,7 +265,7 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
                 </Badge>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm">Tăng trưởng đơn hàng</span>
+                <span className="text-sm text-stone-700 dark:text-slate-300">Tăng trưởng đơn hàng</span>
                 <Badge 
                   variant={data.comparison.isOrdersPositive ? "default" : "destructive"}
                   className="text-xs"
@@ -269,7 +274,7 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
                 </Badge>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm">Tăng trưởng giá trị TB</span>
+                <span className="text-sm text-stone-700 dark:text-slate-300">Tăng trưởng giá trị TB</span>
                 <Badge 
                   variant={data.comparison.isAverageOrderValuePositive ? "default" : "destructive"}
                   className="text-xs"

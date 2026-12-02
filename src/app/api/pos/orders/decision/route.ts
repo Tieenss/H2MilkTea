@@ -56,9 +56,23 @@ export async function POST(request: NextRequest) {
     let newOrderStatus = current.order_status;
     let newPaymentStatus = current.payment_status;
     let newRejectionReason = current.rejection_reason;
+    let newKitchenStatus = current.kitchen_status;
 
     if (decision === 'accept') {
       newOrderStatus = 'accepted';
+      // Kiểm tra nếu Admin đã tắt chức năng Bếp KDS toàn hệ thống -> Auto-Fulfill kitchen_status = 'served'
+      try {
+        const { data: featRow } = await supabase
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'h2_system_features_config')
+          .maybeSingle();
+        if (featRow?.value && (featRow.value as any)?.flags?.pos_kitchen_print === false) {
+          newKitchenStatus = 'served';
+        }
+      } catch {
+        // Giữ nguyên mặc định nếu không đọc được app_settings
+      }
     } else if (decision === 'dismiss' || decision === 'complete') {
       newOrderStatus = 'completed';
       newPaymentStatus = 'paid';
@@ -75,6 +89,7 @@ export async function POST(request: NextRequest) {
 
     const { data: updated, error } = await supabase.from('pos_orders').update({
       order_status: newOrderStatus,
+      kitchen_status: newKitchenStatus,
       payment_status: newPaymentStatus,
       accepted_by: decision === 'accept' ? staff.email || staff.id : current.accepted_by,
       rejection_reason: newRejectionReason,

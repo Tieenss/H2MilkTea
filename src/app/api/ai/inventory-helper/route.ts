@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getAuthenticatedStaff } from '@/lib/supabase/server';
 
 function parseJsonSafely(rawText: string): any {
   const trimmed = rawText.trim();
@@ -77,6 +78,13 @@ async function callGeminiWithFallback(apiKey: string, parts: any[]): Promise<any
 
 export async function POST(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Vui lòng đăng nhập để sử dụng Trợ lý AI Kho.' },
+        { status: 401 }
+      );
+    }
     const body = await request.json();
     const { mode = 'prompt', prompt = '', imageBase64 = '', currentMaterials = [] } = body;
 

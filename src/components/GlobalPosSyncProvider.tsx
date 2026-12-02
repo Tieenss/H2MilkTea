@@ -166,7 +166,7 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
     syncPrintConfigFromCloud().catch(() => {});
 
     // Tải danh sách tên bàn để hiển thị thông báo rõ ràng
-    fetch('/api/db?table=BAN', { cache: 'no-store' })
+    fetch('/api/db?table=DSBAN', { cache: 'no-store' })
       .then((res) => res.json())
       .then((json) => {
         const rows = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
@@ -486,10 +486,14 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
       })
       .subscribe();
 
-    // 2. Global Polling 3.5s cho pos_cart_drafts (Đảm bảo 100% báo chuông kể cả khi ở trang khác / tab bị ẩn)
+    // 2. Global Polling dự phòng cho pos_cart_drafts (Tạm dừng khi tab ẩn hoặc khi đang đứng ở trang /pos đã có useSharedCartDraft riêng)
     let pollActive = true;
     const pollCartDrafts = async () => {
       if (!pollActive) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (typeof window !== 'undefined' && window.location.pathname === '/pos' && initialDraftsLoadedRef.current) {
+        return;
+      }
       try {
         const res = await fetch('/api/pos/cart-draft', { cache: 'no-store' });
         if (res.ok) {
@@ -545,7 +549,7 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
     };
 
     void pollCartDrafts();
-    const pollTimer = setInterval(pollCartDrafts, 3500);
+    const pollTimer = setInterval(pollCartDrafts, 15000);
 
     // 3. Kênh h2:print-bridge & Hàng đợi DB (/api/print/dispatch?claim=1): Nhận lệnh in từ Điện thoại trên Máy tính
     let printBridgeChannel: any = null;
