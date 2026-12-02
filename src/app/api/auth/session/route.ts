@@ -20,6 +20,11 @@ export interface SessionHistoryItem {
 
 const MAX_SESSION_HISTORY = 25;
 const SETTINGS_KEY = 'system_features_config';
+const SESSION_HISTORY_KEY_PREFIX = 'auth_session_history:';
+
+function getSessionHistoryKey(userId: string): string {
+  return `${SESSION_HISTORY_KEY_PREFIX}${userId}`;
+}
 
 function parseUserAgentToVietnameseDevice(uaRaw: string): {
   deviceName: string;
@@ -145,19 +150,45 @@ async function resolveAuthUser(
   );
 }
 
-function normalizeUserSessionHistory(user: any): SessionHistoryItem[] {
-  const meta = user?.user_metadata || {};
-  const rawHistory: SessionHistoryItem[] = Array.isArray(meta.session_history)
-    ? [...meta.session_history]
-    : [];
+/**
+ * Gộp lịch sử phiên từ `app_settings` và dữ liệu legacy trong `user_metadata`,
+ * khử trùng theo `sessionId` và giữ tối đa `MAX_SESSION_HISTORY` phiên mới nhất.
+ */
+function mergeSessionHistories(
+  primary: unknown,
+  legacy: unknown,
+  user: any
+): SessionHistoryItem[] {
+  const bySessionId = new Map<string, SessionHistoryItem>();
+  const addItems = (items: unknown, preferOverwrite: boolean) => {
+    if (!Array.isArray(items)) return;
+    for (const raw of items) {
+      if (!raw || typeof raw !== 'object' || !raw.sessionId) continue;
+      const item = raw as SessionHistoryItem;
+      const existing = bySessionId.get(item.sessionId);
+      if (!existing) {
+        bySessionId.set(item.sessionId, { ...item });
+        continue;
+      }
+      const existingTs = Math.max(Number(existing.lastActiveAt) || 0, Number(existing.loginAt) || 0);
+      const nextTs = Math.max(Number(item.lastActiveAt) || 0, Number(item.loginAt) || 0);
+      if (nextTs > existingTs || (preferOverwrite && nextTs === existingTs)) {
+        bySessionId.set(item.sessionId, { ...item });
+      }
+    }
+  };
+
+  addItems(legacy, false);
+  addItems(primary, true);
 
   // Tương thích ngược: nếu user có active_session_id cũ nhưng chưa có trong session_history
-  if (meta.active_session_id && !rawHistory.some((s) => s.sessionId === meta.active_session_id)) {
+  const meta = user?.user_metadata || {};
+  if (meta.active_session_id && !bySessionId.has(String(meta.active_session_id))) {
     const parsed = parseUserAgentToVietnameseDevice(meta.active_device || '');
-    const emailPrefix = String(user.email || '').split('@')[0];
-    rawHistory.unshift({
+    const emailPrefix = String(user?.email || '').split('@')[0];
+    bySessionId.set(String(meta.active_session_id), {
       sessionId: String(meta.active_session_id),
-      userId: user.id,
+      userId: user?.id || '',
       username: meta.username || emailPrefix,
       deviceName: parsed.deviceName,
       deviceType: parsed.deviceType,
@@ -169,7 +200,91 @@ function normalizeUserSessionHistory(user: any): SessionHistoryItem[] {
     });
   }
 
-  return rawHistory.sort((a, b) => (b.loginAt || 0) - (a.loginAt || 0)).slice(0, MAX_SESSION_HISTORY);
+  return Array.from(bySessionId.values())
+    .sort((a, b) => (b.loginAt || 0) - (a.loginAt || 0))
+    .slice(0, MAX_SESSION_HISTORY);
+}
+
+/** Đọc lịch sử phiên của một user từ `app_settings` (kèm fallback legacy). */
+async function loadUserSessionHistory(
+  admin: NonNullable<ReturnType<typeof createAdminSupabaseClient>>,
+  user: any
+): Promise<SessionHistoryItem[]> {
+  const meta = user?.user_metadata || {};
+  let storedSessions: unknown = [];
+  if (user?.id) {
+    try {
+      const { data, error } = await admin
+        .from('app_settings')
+        .select('value')
+        .eq('key', getSessionHistoryKey(String(user.id)))
+        .maybeSingle();
+      if (!error && data?.value && typeof data.value === 'object') {
+        storedSessions = (data.value as any).sessions || [];
+      }
+    } catch {
+      // Fallback sang dữ liệu legacy nếu chưa đọc được app_settings
+    }
+  }
+  return mergeSessionHistories(storedSessions, meta.session_history, user);
+}
+
+/** Đọc toàn bộ bản ghi lịch sử phiên trong `app_settings` theo map userId -> sessions. */
+async function loadAllSessionHistoriesMap(
+  admin: NonNullable<ReturnType<typeof createAdminSupabaseClient>>
+): Promise<Map<string, SessionHistoryItem[]>> {
+  const map = new Map<string, SessionHistoryItem[]>();
+  try {
+    const { data, error } = await admin
+      .from('app_settings')
+      .select('key, value')
+      .like('key', `${SESSION_HISTORY_KEY_PREFIX}%`);
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        const key = String((row as any)?.key || '');
+        if (!key.startsWith(SESSION_HISTORY_KEY_PREFIX)) continue;
+        const uid = key.slice(SESSION_HISTORY_KEY_PREFIX.length);
+        const sessions = (row as any)?.value?.sessions;
+        if (uid && Array.isArray(sessions)) {
+          map.set(uid, sessions as SessionHistoryItem[]);
+        }
+      }
+    }
+  } catch {
+    // Bỏ qua nếu app_settings chưa khả dụng
+  }
+  return map;
+}
+
+/** Lưu lịch sử phiên vào `app_settings` thay cho `auth.users.user_metadata`. */
+async function saveUserSessionHistory(
+  admin: NonNullable<ReturnType<typeof createAdminSupabaseClient>>,
+  userId: string,
+  history: SessionHistoryItem[]
+): Promise<void> {
+  const trimmed = history
+    .slice()
+    .sort((a, b) => (b.loginAt || 0) - (a.loginAt || 0))
+    .slice(0, MAX_SESSION_HISTORY);
+  try {
+    const { error } = await admin.from('app_settings').upsert(
+      {
+        key: getSessionHistoryKey(userId),
+        value: {
+          userId,
+          sessions: trimmed,
+          updatedAt: Date.now(),
+        },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+    if (error) {
+      console.error('Lỗi lưu session_history vào app_settings:', error.message);
+    }
+  } catch (err) {
+    console.error('Lỗi ghi app_settings session_history:', err);
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -205,7 +320,7 @@ export async function POST(request: NextRequest) {
       String(username || targetUser.user_metadata?.username || String(targetUser.email || '').split('@')[0]).trim();
 
     const currentMeta = targetUser.user_metadata || {};
-    let history = normalizeUserSessionHistory(targetUser);
+    let history = await loadUserSessionHistory(admin, targetUser);
 
     if (enforceSingle) {
       // Đánh dấu mọi phiên active cũ khác sessionId hiện tại là revoked_by_new_login
@@ -245,13 +360,16 @@ export async function POST(request: NextRequest) {
 
     history = history.sort((a, b) => (b.loginAt || 0) - (a.loginAt || 0)).slice(0, MAX_SESSION_HISTORY);
 
+    await saveUserSessionHistory(admin, targetUser.id, history);
+
+    // Chỉ giữ thông tin nhẹ trong user_metadata và đặt session_history = null để tránh phình cookie gây HTTP 431
     const updatedMeta = {
       ...currentMeta,
       username: resolvedUsername,
       active_session_id: sessionId,
       active_device: parsedDevice.deviceName,
       last_session_at: now,
-      session_history: history,
+      session_history: null,
     };
 
     const { error: updateError } = await admin.auth.admin.updateUserById(targetUser.id, {
@@ -322,7 +440,10 @@ export async function GET(request: NextRequest) {
       }
 
       const enforceSingleDevice = await getServerEnforceSingleSessionFlag(admin, true);
-      const { data: listData, error: listErr } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      const [{ data: listData, error: listErr }, historiesMap] = await Promise.all([
+        admin.auth.admin.listUsers({ perPage: 1000 }),
+        loadAllSessionHistoriesMap(admin),
+      ]);
 
       if (listErr) {
         return NextResponse.json({ success: false, error: listErr.message }, { status: 500 });
@@ -336,7 +457,7 @@ export async function GET(request: NextRequest) {
           const emailLower = String(u.email || '').toLowerCase();
           const emailPrefix = emailLower.split('@')[0];
           const resolvedUsername = String(u.user_metadata?.username || emailPrefix).trim();
-          const history = normalizeUserSessionHistory(u);
+          const history = mergeSessionHistories(historiesMap.get(u.id), u.user_metadata?.session_history, u);
           const activeSessions = history.filter((item) => item.status === 'active');
 
           return {
@@ -388,7 +509,7 @@ export async function GET(request: NextRequest) {
     const enforceSingle = await getServerEnforceSingleSessionFlag(admin, true);
     const currentMeta = targetUser.user_metadata || {};
     const activeSessionId = currentMeta.active_session_id;
-    const history = normalizeUserSessionHistory(targetUser);
+    const history = await loadUserSessionHistory(admin, targetUser);
 
     if (sessionId) {
       const matchedSession = history.find((item) => item.sessionId === sessionId);
@@ -431,14 +552,20 @@ export async function GET(request: NextRequest) {
           });
         }
 
-        // Cập nhật lastActiveAt nếu đã qua > 60 giây để tránh ghi quá nhiều
+        // Cập nhật lastActiveAt vào app_settings nếu đã qua > 60 giây để tránh ghi quá nhiều
         const now = Date.now();
         if (now - (matchedSession.lastActiveAt || 0) > 60000) {
           matchedSession.lastActiveAt = now;
+          await saveUserSessionHistory(admin, targetUser.id, history);
+        }
+
+        // Tự dọn dữ liệu legacy trong user_metadata để thu nhỏ cookie sb-...-auth-token
+        if (Array.isArray(currentMeta.session_history) && currentMeta.session_history.length > 0) {
+          await saveUserSessionHistory(admin, targetUser.id, history);
           await admin.auth.admin.updateUserById(targetUser.id, {
             user_metadata: {
               ...currentMeta,
-              session_history: history,
+              session_history: null,
             },
           });
         }
@@ -502,7 +629,7 @@ export async function DELETE(request: NextRequest) {
 
     const now = Date.now();
     const currentMeta = targetUser.user_metadata || {};
-    let history = normalizeUserSessionHistory(targetUser);
+    let history = await loadUserSessionHistory(admin, targetUser);
     const nextStatus = revokedByAdmin ? 'revoked_by_admin' : 'logged_out';
     const reasonText = revokedByAdmin
       ? 'Quản trị viên (Admin) đăng xuất thủ công từ xa'
@@ -541,11 +668,13 @@ export async function DELETE(request: NextRequest) {
       ? remainingActive[0]?.sessionId || null
       : currentMeta.active_session_id || null;
 
+    await saveUserSessionHistory(admin, targetUser.id, history);
+
     const updatedMeta = {
       ...currentMeta,
       active_session_id: nextActiveSessionId,
       active_device: remainingActive[0]?.deviceName || null,
-      session_history: history,
+      session_history: null,
     };
 
     const { error: updateErr } = await admin.auth.admin.updateUserById(targetUser.id, {
