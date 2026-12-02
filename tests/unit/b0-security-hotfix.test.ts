@@ -38,6 +38,7 @@ import { POST as productCreatorPOST } from '@/app/api/ai/product-creator/route';
 import { POST as inventoryHelperPOST } from '@/app/api/ai/inventory-helper/route';
 import { resetRateLimiter } from '@/lib/security/apiGuards';
 import { GET as imageProxyGET } from '@/app/api/image-proxy/route';
+import { GET as ordersGET } from '@/app/api/orders/route';
 import kitchenClearStaleHandler from '@/pages/api/kitchen/clear-stale';
 import sepayWebhookHandler, {
   resetProcessedSePayTransactions,
@@ -489,10 +490,32 @@ describe('B0 Security Hotfix — Auth (401), RBAC (403), Rate Limit (429), Fail-
       expect(eqCalls).toContainEqual(['table_id', 'BAN05']);
       expect(eqCalls).toContainEqual(['payment_status', 'unpaid']);
     });
+
+    it('trả 401 an toàn khi Authorization header khác độ dài SEPAY_API_KEY (không ném RangeError từ timingSafeEqual)', async () => {
+      process.env.SEPAY_API_KEY = 'secret-sepay-key';
+
+      const { res: rShort, state: sShort } = makePagesRes();
+      await sepayWebhookHandler(
+        { method: 'POST', headers: { authorization: 'Apikey x' }, body: { id: 55503 } } as any,
+        rShort
+      );
+      expect(sShort.statusCode).toBe(401);
+
+      const { res: rLong, state: sLong } = makePagesRes();
+      await sepayWebhookHandler(
+        {
+          method: 'POST',
+          headers: { authorization: 'Apikey secret-sepay-key-extra-longer-string' },
+          body: { id: 55504 },
+        } as any,
+        rLong
+      );
+      expect(sLong.statusCode).toBe(401);
+    });
   });
 
-  describe('5. Image Proxy SSRF, MIME type & Size Limit', () => {
-    it('chặn thiếu URL (400), domain ngoài allowlist / HTTP (403) và redirect (403)', async () => {
+  describe('5. Image Proxy SSRF, DMHH Host Allowlist, MIME type & Size Limit', () => {
+    it('chặn thiếu URL (400), domain ngoài allowlist / placeholder / HTTP (403) và redirect (403)', async () => {
       const rMissing = await imageProxyGET(new NextRequest('http://localhost/api/image-proxy'));
       expect(rMissing.status).toBe(400);
 
@@ -506,6 +529,11 @@ describe('B0 Security Hotfix — Auth (401), RBAC (403), Rate Limit (429), Fail-
       );
       expect(rEvil.status).toBe(403);
 
+      const rPlaceholder = await imageProxyGET(
+        new NextRequest('http://localhost/api/image-proxy?url=https://placeholder.com/150')
+      );
+      expect(rPlaceholder.status).toBe(403);
+
       global.fetch = vi.fn().mockResolvedValue({
         status: 302,
         ok: false,
@@ -516,6 +544,22 @@ describe('B0 Security Hotfix — Auth (401), RBAC (403), Rate Limit (429), Fail-
         new NextRequest('http://localhost/api/image-proxy?url=https://images.unsplash.com/photo-redirect')
       );
       expect(rRedirect.status).toBe(403);
+    });
+
+    it('cho phép các host ảnh thật của DMHH (res.cloudinary.com) và vẫn chặn SVG/quá 5MB', async () => {
+      const validBytes = new Uint8Array([1, 2, 3, 4]);
+      global.fetch = vi.fn().mockResolvedValue({
+        status: 200,
+        ok: true,
+        headers: new Headers({ 'content-type': 'image/png' }),
+        arrayBuffer: async () => validBytes.buffer,
+      }) as unknown as typeof fetch;
+
+      const rCloudinary = await imageProxyGET(
+        new NextRequest('http://localhost/api/image-proxy?url=https://res.cloudinary.com/demo/image/upload/sample.png')
+      );
+      expect(rCloudinary.status).toBe(200);
+      expect(rCloudinary.headers.get('X-Content-Type-Options')).toBe('nosniff');
     });
 
     it('chặn SVG / HTML (415) và file vượt quá 5MB (413), cho phép JPEG hợp lệ (200)', async () => {
@@ -560,6 +604,38 @@ describe('B0 Security Hotfix — Auth (401), RBAC (403), Rate Limit (429), Fail-
       expect(rValid.status).toBe(200);
       expect(rValid.headers.get('Content-Type')).toBe('image/jpeg');
       expect(rValid.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    });
+  });
+
+  describe('6. Hồi quy luồng Khách QR ẩn danh (không cookie)', () => {
+    it('khách ẩn danh vẫn lấy được thực đơn qua GET /api/orders?catalog=1 (200) trong khi GET /api/db?table=DMHH bị chặn (401)', async () => {
+      mockGetAuthenticatedStaff.mockResolvedValue(null);
+      mockSupabaseFrom.mockReturnValue(
+        createDbChain([
+          {
+            IDSP: 'SP01',
+            'Tên sản phẩm': 'Trà sữa truyền thống',
+            'Đơn giá': 28000,
+            'Loại sản phẩm': 'Trà sữa',
+            'Trạng thái': 'Hoạt động',
+            'Hình ảnh': 'https://res.cloudinary.com/demo/image/upload/ts.png',
+          },
+        ])
+      );
+
+      const resCatalog = await ordersGET(
+        new NextRequest('http://localhost/api/orders?catalog=1')
+      );
+      expect(resCatalog.status).toBe(200);
+      const catalogJson = await resCatalog.json();
+      expect(catalogJson.success).toBe(true);
+      expect(Array.isArray(catalogJson.products)).toBe(true);
+      expect(catalogJson.products.length).toBeGreaterThan(0);
+
+      const resDbBlocked = await dbGET(
+        new NextRequest('http://localhost/api/db?table=DMHH')
+      );
+      expect(resDbBlocked.status).toBe(401);
     });
   });
 });

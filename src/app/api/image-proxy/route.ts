@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const ALLOWED_HOSTS = new Set(['images.unsplash.com']);
+const ALLOWED_HOSTS = new Set([
+  'images.unsplash.com',
+  'res.cloudinary.com',
+  'th.bing.com',
+  'bepos.io',
+]);
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
