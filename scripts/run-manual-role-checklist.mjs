@@ -118,6 +118,10 @@ async function ensureStagingAccounts(admin) {
           name: acc.fullName,
           full_name: acc.fullName,
           role: acc.role,
+          session_history: [],
+          active_session_id: null,
+          active_device: null,
+          last_session_at: null,
         },
       });
       if (updateErr) throw updateErr;
@@ -158,22 +162,42 @@ async function ensureStagingAccounts(admin) {
   console.log('[SETUP] Đã tạo/đồng bộ xong 5 tài khoản test trên STAGING Auth & DSNV.');
 }
 
+async function gotoSafe(page, url, waitMs = 700) {
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
+  if (waitMs > 0) await page.waitForTimeout(waitMs);
+}
+
 async function loginAs(browser, username, password = STAGING_TEST_PASSWORD) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const consoleErrors = [];
+  const httpErrors = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
-  await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle', timeout: 30000 });
+  page.on('response', (res) => {
+    if (res.status() >= 400) {
+      httpErrors.push(`${res.status()} ${res.url()}`);
+    }
+  });
+  page.on('requestfailed', (req) => {
+    httpErrors.push(`FAILED(${req.failure()?.errorText || 'unknown'}) ${req.url()}`);
+  });
+  await gotoSafe(page, `${BASE_URL}/`, 300);
   await page.locator('input[name="username"]').fill(username);
   await page.locator('input[name="password"]').fill(password);
   await page.locator('button[type="submit"]').first().click();
   try {
     await page.waitForURL((url) => !url.pathname.endsWith('/login') && url.pathname !== '/', { timeout: 20000 });
   } catch (err) {
-    const bodySnippet = await page.evaluate(() => document.body.innerText.slice(0, 300)).catch(() => '');
-    throw new Error(`Login timeout cho ${username} (url=${page.url()}). UI text: ${bodySnippet} | consoleErrors=${consoleErrors.join('; ')}`);
+    const diag = await page.evaluate(() => ({
+      text: document.body.innerText.slice(0, 300),
+      cookieLen: document.cookie.length,
+    })).catch(() => ({ text: '', cookieLen: -1 }));
+    throw new Error(
+      `Login timeout cho ${username} (url=${page.url()}, cookieLen=${diag.cookieLen}). UI text: ${diag.text} | httpErrors=${httpErrors.join(' ; ')} | consoleErrors=${consoleErrors.join('; ')}`
+    );
   }
   await page.waitForTimeout(700);
   return { context, page };
@@ -234,6 +258,16 @@ async function run() {
       env: { ...process.env, SMS_WEBHOOK_URL: smsWebhookUrl },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    server.stdout.on('data', () => {});
+    server.stderr.on('data', (d) => {
+      const s = String(d || '').trim();
+      if (s) console.error('[next-start stderr]', s.slice(0, 400));
+    });
+    server.on('exit', (code) => {
+      if (code !== null && code !== 0) {
+        console.error(`[next-start] thoát sớm với mã ${code}`);
+      }
+    });
   }
 
   let browser;
@@ -257,10 +291,7 @@ async function run() {
     {
       const ctx = await browser.newContext();
       const page = await ctx.newPage();
-      await page.goto(`${BASE_URL}/order/menu?table=${encodeURIComponent(activeTable.IDBAN)}`, {
-        waitUntil: 'networkidle',
-        timeout: 30000,
-      });
+      await gotoSafe(page, `${BASE_URL}/order/menu?table=${encodeURIComponent(activeTable.IDBAN)}`, 500);
 
       const anon1 = await page.evaluate(async () => {
         const res = await fetch('/api/orders?catalog=1');
@@ -270,15 +301,9 @@ async function run() {
       });
       record('ANON-01', anon1.status === 200 && anon1.count > 0, `Catalog HTTP ${anon1.status}, ${anon1.count} món, ${anon1.imgs} thẻ <img>`);
 
-      await page.goto(`${BASE_URL}/order/cart?table=${encodeURIComponent(activeTable.IDBAN)}`, {
-        waitUntil: 'networkidle',
-        timeout: 30000,
-      });
+      await gotoSafe(page, `${BASE_URL}/order/cart?table=${encodeURIComponent(activeTable.IDBAN)}`, 300);
       const cartOk = page.url().includes('/order/cart');
-      await page.goto(`${BASE_URL}/order/status?table=${encodeURIComponent(activeTable.IDBAN)}`, {
-        waitUntil: 'networkidle',
-        timeout: 30000,
-      });
+      await gotoSafe(page, `${BASE_URL}/order/status?table=${encodeURIComponent(activeTable.IDBAN)}`, 300);
       record('ANON-02', cartOk && page.url().includes('/order/status'), 'Truy cập /order/cart & /order/status ẩn danh không bị 401/redirect');
 
       const anon3 = await page.evaluate(async () => {
@@ -299,7 +324,7 @@ async function run() {
       });
       record('ANON-04', anon4.db === 401 && anon4.print === 401, `GET /api/db=${anon4.db}, GET /api/print/dispatch=${anon4.print}`);
 
-      await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle', timeout: 30000 });
+      await gotoSafe(page, `${BASE_URL}/`, 300);
       const anon5 = await page.evaluate(async () => {
         const call = async (contact) => {
           const r = await fetch('/api/auth/forgot-password', {
@@ -354,12 +379,10 @@ async function run() {
       const { context, page } = await loginAs(browser, 'test_thungan');
       record('TN-01', !page.url().endsWith('/login') && page.url() !== `${BASE_URL}/`, `Đăng nhập test_thungan -> ${new URL(page.url()).pathname}`);
 
-      await page.goto(`${BASE_URL}/pos`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/pos`, 600);
       record('TN-02', await page.evaluate(() => document.body.innerText.length > 100), 'Tải giao diện /pos cho Thu ngân thành công');
 
-      await page.goto(`${BASE_URL}/orders`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/orders`, 600);
       const tn3Api = await page.evaluate(async () => {
         const r = await fetch('/api/db', {
           method: 'POST',
@@ -371,24 +394,20 @@ async function run() {
       const tn3UiHasCancel = await page.locator('text=Hủy hóa đơn (Kiểm toán)').count();
       record('TN-03', tn3UiHasCancel === 0 && tn3Api === 403, `UI ẩn nút Hủy hóa đơn (${tn3UiHasCancel}), API POST HOADON 'Đã hủy'=${tn3Api}`);
 
-      await page.goto(`${BASE_URL}/kitchen`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/kitchen`, 600);
       const tn4BtnCount = await page.locator('button:has-text("Làm sạch bếp")').count();
       const tn4Api = await page.evaluate(async () => (await fetch('/api/kitchen/clear-stale', { method: 'POST' })).status);
       record('TN-04', tn4BtnCount === 0 && tn4Api === 403, `Số nút 'Làm sạch bếp'=${tn4BtnCount}, POST clear-stale=${tn4Api}`);
 
-      await page.goto(`${BASE_URL}/menu/products`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/menu/products`, 500);
       const pAdd = await page.locator('button:has-text("Thêm sản phẩm")').count();
       const pAi = await page.locator('button:has-text("Thêm bằng AI")').count();
-      await page.goto(`${BASE_URL}/menu/nguyenlieu`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/menu/nguyenlieu`, 500);
       const mAdd = await page.locator('button:has-text("Thêm nguyên vật liệu")').count();
       const mAi = await page.locator('button:has-text("Nhập số lượng nhanh bằng AI")').count();
       record('TN-05', pAdd + pAi + mAdd + mAi === 0, `menu/products(add=${pAdd},ai=${pAi}), menu/nguyenlieu(add=${mAdd},ai=${mAi})`);
 
-      await page.goto(`${BASE_URL}/reports/staff`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/reports/staff`, 500);
       const tn6 = await page.evaluate(async () => {
         const r = await fetch('/api/db?table=DSNV&fields=minimal');
         const j = await r.json();
@@ -401,14 +420,12 @@ async function run() {
         `GET DSNV?fields=minimal HTTP ${tn6.status}, ${tn6.count} dòng, keys=[${tn6.keys.join(', ')}]`
       );
 
-      await page.goto(`${BASE_URL}/nhanvien`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/nhanvien`, 600);
       const tn7Banner = await page.locator('text=chỉ xem hồ sơ cá nhân').count();
       const tn7AddBtn = await page.locator('button:has-text("Thêm nhân viên")').count();
       record('TN-07', tn7Banner > 0 && tn7AddBtn === 0, `Banner chỉ xem=${tn7Banner}, nút Thêm nhân viên=${tn7AddBtn}`);
 
-      await page.goto(`${BASE_URL}/receipt-settings`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/receipt-settings`, 500);
       const tn8 = await page.evaluate(async () => {
         const r = await fetch('/api/print/dispatch', {
           method: 'PUT',
@@ -428,8 +445,7 @@ async function run() {
     // =========================================================================
     {
       const { context, page } = await loginAs(browser, 'test_phache');
-      await page.goto(`${BASE_URL}/kitchen`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(700);
+      await gotoSafe(page, `${BASE_URL}/kitchen`, 700);
       const pc1Ok = await page.evaluate(() => document.body.innerText.includes('KDS') || document.body.innerText.includes('Bếp'));
       record('PC-01', pc1Ok, 'Mở /kitchen thành công với vai trò Pha chế');
 
@@ -437,12 +453,10 @@ async function run() {
       const pc2Api = await page.evaluate(async () => (await fetch('/api/kitchen/clear-stale', { method: 'POST' })).status);
       record('PC-02', clearBtnCount === 0 && pc2Api === 403, `Pha chế bị ẩn nút 'Làm sạch bếp' (${clearBtnCount}) & POST clear-stale=${pc2Api} (chỉ Quản lý/Admin)`);
 
-      await page.goto(`${BASE_URL}/inventory/transactions`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/inventory/transactions`, 500);
       const pc3TxAdd = await page.locator('button:has-text("Thêm giao dịch")').count();
       const pc3TxAi = await page.locator('button:has-text("Nhập/Xuất nhanh bằng AI")').count();
-      await page.goto(`${BASE_URL}/inventory/suppliers`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/inventory/suppliers`, 500);
       const pc3SupAdd = await page.locator('button:has-text("Thêm nhà cung cấp")').count();
       record('PC-03', pc3TxAdd + pc3TxAi + pc3SupAdd === 0, `transactions(add=${pc3TxAdd},ai=${pc3TxAi}), suppliers(add=${pc3SupAdd})`);
 
@@ -469,25 +483,20 @@ async function run() {
     // =========================================================================
     {
       const { context, page } = await loginAs(browser, 'test_thukho');
-      await page.goto(`${BASE_URL}/menu/nguyenlieu`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/menu/nguyenlieu`, 600);
       const tk1Add = await page.locator('button:has-text("Thêm nguyên vật liệu")').count();
       const tk1Ai = await page.locator('button:has-text("Nhập số lượng nhanh bằng AI")').count();
       record('TK-01', tk1Add > 0 && tk1Ai > 0, `menu/nguyenlieu: nút Thêm=${tk1Add}, nút AI=${tk1Ai}`);
 
-      await page.goto(`${BASE_URL}/inventory/transactions`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/inventory/transactions`, 500);
       const tk2Tx = await page.locator('button:has-text("Thêm giao dịch")').count();
-      await page.goto(`${BASE_URL}/inventory/stocktake`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/inventory/stocktake`, 500);
       const tk2St = await page.locator('button:has-text("Thêm kiểm kê")').count();
-      await page.goto(`${BASE_URL}/inventory/suppliers`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/inventory/suppliers`, 500);
       const tk2Sup = await page.locator('button:has-text("Thêm nhà cung cấp")').count();
       record('TK-02', tk2Tx > 0 && tk2St > 0 && tk2Sup > 0, `Thủ kho thấy nút Thêm: transactions=${tk2Tx}, stocktake=${tk2St}, suppliers=${tk2Sup}`);
 
-      await page.goto(`${BASE_URL}/menu/products`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/menu/products`, 500);
       const tk3ProdAdd = await page.locator('button:has-text("Thêm sản phẩm")').count();
       const tk3ApiBom = await page.evaluate(async () => {
         const r = await fetch('/api/db', {
@@ -499,8 +508,7 @@ async function run() {
       });
       record('TK-03', tk3ProdAdd === 0 && tk3ApiBom === 403, `menu/products nút Thêm=${tk3ProdAdd}, POST CAUHINH=${tk3ApiBom}`);
 
-      await page.goto(`${BASE_URL}/kitchen`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/kitchen`, 500);
       const tk4Clear = await page.locator('button:has-text("Làm sạch bếp")').count();
       record('TK-04', tk4Clear === 0, `Thủ kho tại /kitchen thấy nút 'Làm sạch bếp'=${tk4Clear}`);
 
@@ -512,8 +520,7 @@ async function run() {
     // =========================================================================
     {
       const { context, page } = await loginAs(browser, 'test_quanly');
-      await page.goto(`${BASE_URL}/menu/products`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/menu/products`, 600);
       const ql1Add = await page.locator('button:has-text("Thêm sản phẩm")').count();
       const ql1Ai = await page.locator('button:has-text("Thêm bằng AI")').count();
       record('QL-01', ql1Add > 0 && ql1Ai > 0, `Quản lý thấy nút Thêm SP=${ql1Add}, Thêm bằng AI=${ql1Ai}`);
@@ -528,8 +535,7 @@ async function run() {
       });
       record('QL-02', ql2Status !== 401 && ql2Status !== 403, `Quản lý gọi update 'Đã hủy' không bị chặn quyền (HTTP ${ql2Status})`);
 
-      await page.goto(`${BASE_URL}/receipt-settings`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/receipt-settings`, 500);
       const ql3Status = await page.evaluate(async () => {
         const getR = await fetch('/api/print/dispatch');
         const cur = await getR.json().catch(() => ({}));
@@ -542,8 +548,7 @@ async function run() {
       });
       record('QL-03', ql3Status === 200, `Quản lý PUT /api/print/dispatch HTTP ${ql3Status}`);
 
-      await page.goto(`${BASE_URL}/nhanvien`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/nhanvien`, 600);
       const ql4AddBtn = await page.locator('button:has-text("Thêm nhân viên")').count();
       const ql4AddMobileBtn = await page.locator('button:text-is("Thêm")').count();
       const ql4CreateApi = await page.evaluate(async (p) => {
@@ -568,8 +573,7 @@ async function run() {
     // =========================================================================
     {
       const { context, page } = await loginAs(browser, 'test_admin');
-      await page.goto(`${BASE_URL}/nhanvien`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(600);
+      await gotoSafe(page, `${BASE_URL}/nhanvien`, 600);
       const ad1AddBtn = await page.locator('button:has-text("Thêm nhân viên")').count();
       const tempUser = `tmp_e2e_${Date.now().toString().slice(-5)}`;
       const ad1Create = await page.evaluate(
@@ -590,13 +594,11 @@ async function run() {
       createdTempUsers.push(tempUser);
       record('AD-01', ad1AddBtn >= 2 && ad1Create === 200, `Admin thấy nút Thêm NV (${ad1AddBtn} vị trí), POST create-user=${ad1Create}`);
 
-      await page.goto(`${BASE_URL}/settings/features`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/settings/features`, 500);
       const ad2SaveBtn = await page.locator('button:has-text("Lưu")').count();
       record('AD-02', ad2SaveBtn > 0, `Admin tại /settings/features có nút Lưu (${ad2SaveBtn})`);
 
-      await page.goto(`${BASE_URL}/nhanvien`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(500);
+      await gotoSafe(page, `${BASE_URL}/nhanvien`, 500);
       const ad3Btn = await page.locator('button:has-text("Quản lý đăng nhập & Thiết bị")').count();
       record('AD-03', ad3Btn > 0, `Admin thấy nút 'Quản lý đăng nhập & Thiết bị' (${ad3Btn})`);
 
@@ -655,8 +657,7 @@ async function run() {
         { prod: sampleProduct, price: unitPrice, cashId: cashInvId, bankId: bankInvId }
       );
 
-      await page.goto(`${BASE_URL}/orders`, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(1000);
+      await gotoSafe(page, `${BASE_URL}/orders`, 1000);
       const searchInput = page.locator('input[placeholder*="Tìm kiếm"]').first();
       await searchInput.fill('HD_E2E_');
       await page.waitForTimeout(500);
@@ -696,8 +697,7 @@ async function run() {
       await cashierSession.context.close();
 
       const baristaSession = await loginAs(browser, 'test_phache');
-      await baristaSession.page.goto(`${BASE_URL}/kitchen`, { waitUntil: 'networkidle', timeout: 30000 });
-      await baristaSession.page.waitForTimeout(1000);
+      await gotoSafe(baristaSession.page, `${BASE_URL}/kitchen`, 1000);
       const kdsUpdate = flow2OrderId
         ? await baristaSession.page.evaluate(
             async ({ orderId }) => {
@@ -739,10 +739,7 @@ async function run() {
     {
       const guestCtx = await browser.newContext();
       const guestPage = await guestCtx.newPage();
-      await guestPage.goto(`${BASE_URL}/order/menu?table=${encodeURIComponent(activeTable.IDBAN)}`, {
-        waitUntil: 'networkidle',
-        timeout: 30000,
-      });
+      await gotoSafe(guestPage, `${BASE_URL}/order/menu?table=${encodeURIComponent(activeTable.IDBAN)}`, 500);
 
       const qrRes = await guestPage.evaluate(
         async ({ prod, tbl }) => {
@@ -833,11 +830,7 @@ async function run() {
       await cashierSession.context.close();
 
       // Khách ẩn danh mở /order/status?token=... kiểm tra trạng thái cuối
-      await guestPage.goto(`${BASE_URL}/order/status?token=${encodeURIComponent(trackingToken || '')}`, {
-        waitUntil: 'networkidle',
-        timeout: 30000,
-      });
-      await guestPage.waitForTimeout(800);
+      await gotoSafe(guestPage, `${BASE_URL}/order/status?token=${encodeURIComponent(trackingToken || '')}`, 800);
       const guestStatusApi = trackingToken
         ? await guestPage.evaluate(async (tok) => {
             const r = await fetch(`/api/orders?token=${encodeURIComponent(tok)}`, { cache: 'no-store' });
