@@ -9,6 +9,7 @@ import {
 // Mock state in-memory cho Supabase Admin để test đầy đủ các kịch bản tạo tài khoản & quản lý phiên
 const mockDsnvTable: Record<string, any>[] = [];
 const mockAuthUsers: Record<string, any>[] = [];
+const mockAppSettingsStore = new Map<string, any>();
 let mockDsnvShouldFail = false;
 let mockEnforceSingleSessionSetting: boolean | undefined = undefined;
 
@@ -52,9 +53,9 @@ const mockSupabaseAdmin = {
     if (tableName === 'app_settings') {
       return {
         select: vi.fn(() => ({
-          eq: vi.fn(() => ({
+          eq: vi.fn((_col: string, key: string) => ({
             maybeSingle: vi.fn(async () => {
-              if (typeof mockEnforceSingleSessionSetting === 'boolean') {
+              if (key === 'system_features_config' && typeof mockEnforceSingleSessionSetting === 'boolean') {
                 return {
                   data: {
                     value: {
@@ -66,10 +67,26 @@ const mockSupabaseAdmin = {
                   error: null,
                 };
               }
-              return { data: null, error: null };
+              return {
+                data: mockAppSettingsStore.has(key) ? { value: mockAppSettingsStore.get(key) } : null,
+                error: null,
+              };
             }),
           })),
+          like: vi.fn((_col: string, pattern: string) => {
+            const prefix = String(pattern || '').replace(/%$/, '');
+            const rows = Array.from(mockAppSettingsStore.entries())
+              .filter(([k]) => k.startsWith(prefix))
+              .map(([key, value]) => ({ key, value }));
+            return Promise.resolve({ data: rows, error: null });
+          }),
         })),
+        upsert: vi.fn(async (payload: { key: string; value: any }) => {
+          if (payload?.key) {
+            mockAppSettingsStore.set(payload.key, payload.value);
+          }
+          return { error: null };
+        }),
       };
     }
 
@@ -150,6 +167,7 @@ describe('Giai đoạn 1: Kiểm thử toàn diện Đăng ký / Tạo tài kho�
   beforeEach(() => {
     mockDsnvTable.length = 0;
     mockAuthUsers.length = 0;
+    mockAppSettingsStore.clear();
     mockDsnvShouldFail = false;
     mockEnforceSingleSessionSetting = undefined;
     mockChannelSend.mockClear();
@@ -330,6 +348,7 @@ describe('Giai đoạn 2: Kiểm thử Quản lý đăng nhập đa thiết bị
   beforeEach(() => {
     mockDsnvTable.length = 0;
     mockAuthUsers.length = 0;
+    mockAppSettingsStore.clear();
     mockChannelSend.mockClear();
     mockEnforceSingleSessionSetting = true;
 
