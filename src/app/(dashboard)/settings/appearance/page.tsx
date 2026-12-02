@@ -22,21 +22,22 @@ import { toast } from 'react-hot-toast';
 import {
   AppearanceSettings,
   DEFAULT_APPEARANCE_SETTINGS,
-  DESIGN_CONCEPT_MAP,
+  DEFAULT_THEME_ID,
+  THEMES_REGISTRY,
+  THEME_IDS,
   FONT_FAMILY_MAP,
   WEB_FONT_SIZE_MAP,
   CHATBOT_FONT_SIZE_MAP,
-  THEME_COLOR_MAP,
   COLOR_MODE_OPTIONS,
-  DesignConceptOption,
+  ThemeId,
   FontFamilyOption,
   WebFontSizeOption,
   ChatbotFontSizeOption,
-  ThemeColorOption,
   ColorModeOption,
   getAppearanceSettings,
   saveAppearanceSettings,
 } from '@/utils/appearanceSettings';
+import { ThemeIcon } from '@/components/ThemeIcon';
 
 export default function AppearanceSettingsPage() {
   const [settings, setSettings] = useState<AppearanceSettings>(DEFAULT_APPEARANCE_SETTINGS);
@@ -72,26 +73,27 @@ export default function AppearanceSettingsPage() {
   }
 
   const currentFont = FONT_FAMILY_MAP[settings.fontFamily] || FONT_FAMILY_MAP['be-vietnam-pro'];
-  const currentConceptKey: DesignConceptOption = settings.designConcept === 'slate' ? 'slate' : 'tea';
-  const currentConcept = DESIGN_CONCEPT_MAP[currentConceptKey];
-  const currentTheme = THEME_COLOR_MAP[settings.themeColor] || THEME_COLOR_MAP[currentConcept.defaultThemeColor] || THEME_COLOR_MAP['oolong'];
+  const activeThemeId: ThemeId = settings.themeId || DEFAULT_THEME_ID;
+  const activeTheme = THEMES_REGISTRY[activeThemeId] || THEMES_REGISTRY[DEFAULT_THEME_ID];
   const isDarkMode =
     settings.colorMode === 'dark' ||
     (settings.colorMode === 'system' &&
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const activePalette = isDarkMode ? activeTheme.dark : activeTheme.light;
 
-  const handleSelectConcept = (conceptKey: DesignConceptOption) => {
-    const preset = DESIGN_CONCEPT_MAP[conceptKey];
+  const handleSelectTheme = (themeId: ThemeId) => {
+    const preset = THEMES_REGISTRY[themeId];
     const next: AppearanceSettings = {
       ...settings,
-      designConcept: conceptKey,
-      themeColor: preset.defaultThemeColor,
+      themeId,
+      designConcept: preset.legacyConcept,
+      themeColor: preset.legacyThemeColor,
       lastUpdated: new Date().toISOString(),
     };
     setSettings(next);
     saveAppearanceSettings(next);
-    toast.success(`Đã áp dụng ${preset.name}`, {
+    toast.success(`Đã áp dụng Theme: ${preset.name}`, {
       id: 'appearance-toast',
       position: 'bottom-right',
       duration: 2400,
@@ -115,17 +117,20 @@ export default function AppearanceSettingsPage() {
               <div>
                 <div className="flex items-center gap-2">
                   <span
-                    className="p-1.5 rounded-lg text-white"
-                    style={{ backgroundColor: currentTheme.primaryHex }}
+                    className="p-1.5 rounded-lg"
+                    style={{
+                      backgroundColor: activePalette.primary,
+                      color: activePalette.primaryTextOnPrimary,
+                    }}
                   >
                     <Palette className="w-5 h-5" />
                   </span>
                   <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-                    Cài đặt Giao diện & Font chữ
+                    Cài đặt Themes, Giao diện &amp; Font chữ
                   </h1>
                 </div>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                  Tùy chỉnh Dark Mode, màu sắc chủ đạo, font chữ và kích cỡ hiển thị toàn diện
+                  Chọn bộ Themes (đổi đồng bộ màu sắc, hình khối &amp; bộ icon Trang chủ / Menu Bar), Dark Mode và cỡ chữ hiển thị
                 </p>
               </div>
             </div>
@@ -143,7 +148,7 @@ export default function AppearanceSettingsPage() {
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 font-semibold text-sm" style={{ color: currentTheme.primaryHex }}>
+            <div className="flex items-center gap-2 font-semibold text-sm" style={{ color: activePalette.primary }}>
               <Sparkles className="w-4 h-4" />
               Xem trước trực tiếp (Live Preview)
             </div>
@@ -165,10 +170,13 @@ export default function AppearanceSettingsPage() {
             style={{ fontFamily: currentFont.cssFont }}
           >
             <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-2">
-              <span className="font-bold text-base">H2 MilkTea & Coffee - Chi nhánh 1</span>
+              <span className="font-bold text-base">H2 MilkTea &amp; Coffee - Chi nhánh 1</span>
               <span
-                className="text-xs px-2.5 py-0.5 rounded-full text-white font-medium"
-                style={{ backgroundColor: currentTheme.primaryHex }}
+                className="text-xs px-2.5 py-0.5 rounded-full font-medium"
+                style={{
+                  backgroundColor: activePalette.primary,
+                  color: activePalette.primaryTextOnPrimary,
+                }}
               >
                 {isDarkMode ? '🌙 Dark Mode' : '☀️ Light Mode'}
               </span>
@@ -176,100 +184,127 @@ export default function AppearanceSettingsPage() {
             <p className="leading-relaxed opacity-90">
               Trà sữa Trân Châu Đường Đen Size L - 35,000đ | Cà phê Muối H2 - 28,000đ. Đơn hàng #1085 đang được pha chế tại khu bếp.
             </p>
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs opacity-75">
-              <span>Concept: <strong>{currentConcept.name}</strong></span>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs opacity-80">
+              <span>Theme: <strong>{activeTheme.name} ({activeTheme.shortName})</strong></span>
               <span>•</span>
               <span>Font: <strong>{currentFont.name}</strong></span>
               <span>•</span>
               <span>Cỡ chữ: <strong>{WEB_FONT_SIZE_MAP[settings.fontSize]?.label}</strong></span>
-              <span>•</span>
-              <span>Accent: <strong>{currentTheme.name}</strong></span>
             </div>
           </div>
         </div>
 
-        {/* Section 0: 1-Click Design System Concept Switcher (Concept A vs Concept B) */}
+        {/* Section 0: Unified Themes (Thay thế Chủ đề Thiết kế Hệ thống & Màu sắc chủ đạo) */}
         <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-gray-800">
             <div className="flex items-center gap-2.5">
               <span
-                className="p-2 rounded-xl text-white"
-                style={{ backgroundColor: currentTheme.primaryHex }}
+                className="p-2 rounded-xl"
+                style={{
+                  backgroundColor: activePalette.primary,
+                  color: activePalette.primaryTextOnPrimary,
+                }}
               >
                 <Layers className="w-5 h-5" />
               </span>
               <div>
                 <h2 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg">
-                  Chủ đề Thiết kế Hệ thống (1-Click Design Concept)
+                  Themes (Giao diện &amp; Bộ biểu tượng toàn hệ thống)
                 </h2>
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Chuyển đổi tức thì giữa phong cách Trà & Rang Xay Thủ Công (Concept A - Mặc định) và phong cách Phần mềm Quản trị Hiện đại (Concept B)
+                  1 chạm đổi đồng bộ bảng màu chuẩn tương phản WCAG, hình khối bề mặt và toàn bộ icon chức năng trên Trang chủ &amp; Menu Bar
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(Object.keys(DESIGN_CONCEPT_MAP) as DesignConceptOption[]).map((conceptKey) => {
-              const concept = DESIGN_CONCEPT_MAP[conceptKey];
-              const isSelected = currentConceptKey === conceptKey;
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {THEME_IDS.map((id) => {
+              const theme = THEMES_REGISTRY[id];
+              const previewPalette = isDarkMode ? theme.dark : theme.light;
+              const isSelected = activeThemeId === id;
               return (
                 <button
-                  key={conceptKey}
+                  key={id}
                   type="button"
-                  onClick={() => handleSelectConcept(conceptKey)}
-                  className={`p-5 rounded-xl border-2 text-left transition-all flex flex-col justify-between gap-4 ${
+                  onClick={() => handleSelectTheme(id)}
+                  className={`p-5 border-2 text-left transition-all flex flex-col justify-between gap-4 ${
                     isSelected
                       ? 'border-gray-900 dark:border-white shadow-md'
-                      : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
+                      : 'border-gray-200 dark:border-gray-800 hover:border-gray-400 dark:hover:border-gray-600'
                   }`}
                   style={{
-                    backgroundColor: isDarkMode ? undefined : concept.canvasHex,
+                    borderRadius: theme.radiusCard,
+                    backgroundColor: previewPalette.canvas,
+                    color: previewPalette.ink,
                   }}
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
                       <span
-                        className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white"
-                        style={{ backgroundColor: concept.primaryHex }}
+                        className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
+                        style={{
+                          backgroundColor: previewPalette.primary,
+                          color: previewPalette.primaryTextOnPrimary,
+                        }}
                       >
-                        {concept.badge}
+                        {theme.badge}
                       </span>
                       {isSelected && (
                         <span
-                          className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full text-white"
-                          style={{ backgroundColor: concept.accentHex }}
+                          className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: previewPalette.sidebarActiveBg,
+                            color: previewPalette.sidebarActiveText,
+                          }}
                         >
-                          <Check className="w-3.5 h-3.5" /> Đang áp dụng
+                          <Check className="w-3.5 h-3.5" /> Đang dùng
                         </span>
                       )}
                     </div>
-                    <h3 className="font-bold text-gray-900 dark:text-white text-base mb-1">
-                      {concept.name}
-                    </h3>
-                    <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-                      {concept.description}
-                    </p>
+                    <div>
+                      <h3 className="font-bold text-base leading-snug">{theme.name}</h3>
+                      <p className="text-xs mt-1 leading-relaxed" style={{ color: previewPalette.inkMuted }}>
+                        {theme.description}
+                      </p>
+                    </div>
                   </div>
 
-                  {/* Color Swatch Strip */}
-                  <div className="flex items-center gap-2 pt-2 border-t border-gray-200/70 dark:border-gray-800">
-                    {[
-                      { label: 'Canvas', hex: concept.canvasHex },
-                      { label: 'Ink', hex: concept.inkHex },
-                      { label: 'Primary', hex: concept.primaryHex },
-                      { label: 'Success', hex: concept.accentHex },
-                    ].map((swatch) => (
-                      <div key={swatch.label} className="flex items-center gap-1.5 bg-white/90 dark:bg-gray-800 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700">
+                  {/* Preview 4 thực tế bộ Icon của Theme này */}
+                  <div
+                    className="p-3 border space-y-2.5"
+                    style={{
+                      backgroundColor: previewPalette.card,
+                      borderColor: previewPalette.border,
+                      borderRadius: theme.radiusCard,
+                    }}
+                  >
+                    <div className="text-[11px] font-semibold" style={{ color: previewPalette.inkMuted }}>
+                      Xem trước bộ Icon (Trang chủ &amp; Menu Bar):
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {(['pos', 'kitchen', 'orders', 'menu'] as const).map((iconKey, idx) => (
                         <span
-                          className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
-                          style={{ backgroundColor: swatch.hex }}
-                        />
-                        <span className="text-[10px] font-mono text-gray-700 dark:text-gray-300">
-                          {swatch.hex}
+                          key={iconKey}
+                          className={`w-9 h-9 flex items-center justify-center border ${theme.iconContainerClass}`}
+                          style={
+                            idx === 0
+                              ? {
+                                  backgroundColor: previewPalette.sidebarActiveBg,
+                                  color: previewPalette.sidebarActiveText,
+                                  borderColor: previewPalette.sidebarActiveBg,
+                                }
+                              : {
+                                  backgroundColor: previewPalette.sidebarSoftBg,
+                                  color: previewPalette.primary,
+                                  borderColor: previewPalette.border,
+                                }
+                          }
+                        >
+                          <ThemeIcon name={iconKey} themeIdOverride={id} className="w-4 h-4" />
                         </span>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 </button>
               );
@@ -433,55 +468,6 @@ export default function AppearanceSettingsPage() {
                   </div>
                   <div className="font-bold text-gray-900 dark:text-white text-sm mb-1">{item.label}</div>
                   <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{item.description}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Section 2: Màu sắc chủ đạo (Theme Colors) */}
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-gray-100 dark:border-gray-800">
-            <Palette className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            <div>
-              <h2 className="font-semibold text-gray-900 dark:text-white">2. Màu sắc chủ đạo (Theme Accent Color)</h2>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Thay đổi màu các nút bấm, viền nổi bật, thanh header và trợ lý AI trên toàn hệ thống
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            {(Object.keys(THEME_COLOR_MAP) as ThemeColorOption[]).map((themeKey) => {
-              const theme = THEME_COLOR_MAP[themeKey];
-              const isSelected = settings.themeColor === themeKey;
-              return (
-                <button
-                  key={themeKey}
-                  type="button"
-                  onClick={() => {
-                    handleUpdate('themeColor', themeKey);
-                    toast.success(`Đã đổi chủ đề: ${theme.name}`, {
-                      id: 'appearance-toast',
-                      position: 'bottom-right',
-                      duration: 2200,
-                    });
-                  }}
-                  className={`p-3.5 rounded-xl border-2 text-left transition-all ${
-                    isSelected
-                      ? 'border-gray-900 dark:border-white shadow-md ring-2 ring-indigo-500/20'
-                      : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700 bg-white dark:bg-gray-900'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <span
-                      className="w-7 h-7 rounded-full shadow-inner border-2 border-white dark:border-gray-800"
-                      style={{ backgroundColor: theme.primaryHex }}
-                    />
-                    {isSelected && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
-                  </div>
-                  <div className="font-bold text-gray-900 dark:text-white text-xs mb-1">{theme.name}</div>
-                  <div className="text-[10px] font-mono text-gray-400">{theme.primaryHex}</div>
                 </button>
               );
             })}

@@ -20,9 +20,11 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TodayOrdersCard } from '@/components/TodayOrdersCard';
+import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
 
 const DashboardPage = () => {
   const router = useRouter();
+  const activeTheme = useActiveTheme();
   const [loading, setLoading] = useState(true);
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -149,44 +151,44 @@ const DashboardPage = () => {
     const href = item.href || '';
     if (href.startsWith('/pos') || href.startsWith('/orders') || href.startsWith('/tables')) {
       return {
-        bg: 'bg-[#9A3412]/10 dark:bg-amber-950/60',
-        border: 'border-[#9A3412]/25 dark:border-amber-800/60',
-        iconText: 'text-[#9A3412] dark:text-amber-400',
+        bg: 'bg-theme-soft',
+        border: 'border-theme-subtle',
+        iconText: 'text-theme-primary',
       };
     }
     if (href.startsWith('/menu') || href.startsWith('/inventory') || href.startsWith('/manufacturing')) {
       return {
-        bg: 'bg-[#15803D]/10 dark:bg-emerald-950/60',
-        border: 'border-[#15803D]/25 dark:border-emerald-800/60',
-        iconText: 'text-[#15803D] dark:text-emerald-400',
+        bg: 'bg-theme-soft',
+        border: 'border-theme-subtle',
+        iconText: 'text-theme-accent',
       };
     }
     return {
       bg: 'bg-stone-100 dark:bg-slate-800',
-      border: 'border-stone-200/90 dark:border-slate-700',
-      iconText: 'text-[#1C1613] dark:text-slate-200',
+      border: 'border-theme-subtle',
+      iconText: 'text-stone-900 dark:text-slate-200',
     };
   };
 
   const renderAppCard = (item: NavigationItem, isFavorite = false) => {
-    const Icon = item.icon;
     const accent = getModuleAccentColors(item);
     
     if (viewMode === 'list') {
       return (
         <div
           key={`${item.name}-${item.href}`}
-          className="flex items-center p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-[#9A3412]/50 hover:shadow-xs transition-colors duration-200 group"
+          className="flex items-center p-4 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary shadow-theme-card transition-colors duration-200 group"
         >
           <div 
             className={cn(
-              "w-10 h-10 rounded-xl border flex items-center justify-center mr-4 transition-colors",
+              "w-10 h-10 border flex items-center justify-center mr-4 transition-colors",
+              activeTheme.iconContainerClass,
               accent.bg,
               accent.border,
               accent.iconText
             )}
           >
-            <Icon className="w-5 h-5" />
+            <ThemeIcon href={item.href} itemName={item.name} className="w-5 h-5" />
           </div>
           
           <div className="flex-1 min-w-0">
@@ -219,22 +221,23 @@ const DashboardPage = () => {
       );
     }
 
-    // Grid view — Unified Specialty Tea & ERP Tactile Cards (No 22-color rainbow or scale-105 jitter)
+    // Grid view — Unified Theme Tactile Cards (Synced with activeTheme radius, shadow & ThemeIcon)
     return (
       <div key={`${item.name}-${item.href}`} className="relative group">
         <Link
           href={item.href || '#'}
-          className="flex flex-col items-center p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-[#9A3412]/50 hover:shadow-sm transition-colors duration-200 h-full"
+          className="flex flex-col items-center p-4 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary shadow-theme-card transition-colors duration-200 h-full"
         >
           <div 
             className={cn(
-              "w-12 h-12 rounded-xl border flex items-center justify-center mb-3 relative transition-colors",
+              "w-12 h-12 border flex items-center justify-center mb-3 relative transition-colors",
+              activeTheme.iconContainerClass,
               accent.bg,
               accent.border,
               accent.iconText
             )}
           >
-            <Icon className="w-6 h-6" />
+            <ThemeIcon href={item.href} itemName={item.name} className="w-6 h-6" />
           </div>
           <span className="text-sm font-semibold text-stone-800 dark:text-slate-100 text-center leading-tight group-hover:text-theme-primary transition-colors">
             {item.name}

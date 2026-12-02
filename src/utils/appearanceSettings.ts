@@ -1,5 +1,25 @@
 'use client';
 
+import {
+  DEFAULT_THEME_ID,
+  THEMES_REGISTRY,
+  THEME_IDS,
+  isValidThemeId,
+  resolveThemeIdFromLegacy,
+  type ThemeDefinition,
+  type ThemeId,
+} from '@/lib/themes/registry';
+
+export {
+  DEFAULT_THEME_ID,
+  THEMES_REGISTRY,
+  THEME_IDS,
+  isValidThemeId,
+  resolveThemeIdFromLegacy,
+  type ThemeDefinition,
+  type ThemeId,
+};
+
 export type FontFamilyOption = 'inter' | 'be-vietnam-pro' | 'roboto' | 'lexend';
 export type WebFontSizeOption = 'sm' | 'base' | 'lg' | 'xl';
 export type ChatbotFontSizeOption = 'sm' | 'base' | 'lg';
@@ -8,6 +28,7 @@ export type ColorModeOption = 'light' | 'dark' | 'system';
 export type DesignConceptOption = 'tea' | 'slate';
 
 export interface AppearanceSettings {
+  themeId: ThemeId;
   fontFamily: FontFamilyOption;
   fontSize: WebFontSizeOption;
   chatbotFontSize: ChatbotFontSizeOption;
@@ -19,6 +40,7 @@ export interface AppearanceSettings {
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
+  themeId: DEFAULT_THEME_ID,
   fontFamily: 'be-vietnam-pro',
   fontSize: 'base',
   chatbotFontSize: 'base',
@@ -190,15 +212,18 @@ export function getAppearanceSettings(): AppearanceSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_APPEARANCE_SETTINGS;
     const parsed = JSON.parse(raw);
+    const resolvedThemeId = resolveThemeIdFromLegacy(parsed);
+    const themeDef = THEMES_REGISTRY[resolvedThemeId];
     const resolvedConcept: DesignConceptOption =
       parsed.designConcept === 'slate' || parsed.designConcept === 'tea'
         ? parsed.designConcept
-        : DEFAULT_APPEARANCE_SETTINGS.designConcept!;
+        : themeDef.legacyConcept;
     return {
+      themeId: resolvedThemeId,
       fontFamily: parsed.fontFamily || DEFAULT_APPEARANCE_SETTINGS.fontFamily,
       fontSize: parsed.fontSize || DEFAULT_APPEARANCE_SETTINGS.fontSize,
       chatbotFontSize: parsed.chatbotFontSize || DEFAULT_APPEARANCE_SETTINGS.chatbotFontSize,
-      themeColor: parsed.themeColor || DEFAULT_APPEARANCE_SETTINGS.themeColor,
+      themeColor: parsed.themeColor || themeDef.legacyThemeColor,
       colorMode: parsed.colorMode || DEFAULT_APPEARANCE_SETTINGS.colorMode,
       designConcept: resolvedConcept,
       elderlyMode: Boolean(parsed.elderlyMode),
@@ -268,20 +293,32 @@ export function applyAppearanceSettings(settings: AppearanceSettings): void {
   root.style.setProperty('--h2-chat-font-size', chatbotConfig.px);
   root.style.setProperty('--h2-chat-font-family', fontConfig.cssFont);
 
-  // 3. ÁP DỤNG DESIGN CONCEPT (Concept A: Specialty Tea & Roastery | Concept B: Modern Slate & Indigo) & MÀU CHỦ ĐẠO
-  const conceptKey: DesignConceptOption = settings.designConcept === 'slate' ? 'slate' : 'tea';
-  const conceptConfig = DESIGN_CONCEPT_MAP[conceptKey];
-  const themeConfig = THEME_COLOR_MAP[settings.themeColor] || THEME_COLOR_MAP[conceptConfig.defaultThemeColor] || THEME_COLOR_MAP['oolong'];
-  root.style.setProperty('--h2-theme-primary', themeConfig.primaryHex);
-  root.style.setProperty('--h2-surface-canvas', conceptConfig.canvasHex);
-  root.style.setProperty('--h2-surface-card', conceptConfig.cardHex);
-  root.style.setProperty('--h2-ink-primary', conceptConfig.inkHex);
-  root.style.setProperty('--h2-border-subtle', conceptConfig.borderHex);
-  root.style.setProperty('--h2-accent-success', conceptConfig.accentHex);
-  root.style.setProperty('--primary', themeConfig.primaryHsl);
-  root.style.setProperty('--ring', themeConfig.ringHsl);
-  root.setAttribute('data-h2-concept', conceptKey);
-  root.setAttribute('data-h2-theme', settings.themeColor);
+  // 3. ÁP DỤNG THEME HỢP NHẤT (THEMES_REGISTRY: Màu sắc, Bề mặt, Bo góc & Bộ Icon)
+  const resolvedThemeId = resolveThemeIdFromLegacy(settings);
+  const themeDef = THEMES_REGISTRY[resolvedThemeId] || THEMES_REGISTRY[DEFAULT_THEME_ID];
+  const palette = isDark ? themeDef.dark : themeDef.light;
+
+  root.style.setProperty('--h2-theme-primary', palette.primary);
+  root.style.setProperty('--h2-theme-primary-fg', palette.primaryTextOnPrimary);
+  root.style.setProperty('--h2-surface-canvas', palette.canvas);
+  root.style.setProperty('--h2-surface-card', palette.card);
+  root.style.setProperty('--h2-sidebar-bg', palette.sidebarBg);
+  root.style.setProperty('--h2-sidebar-soft-bg', palette.sidebarSoftBg);
+  root.style.setProperty('--h2-sidebar-active-bg', palette.sidebarActiveBg);
+  root.style.setProperty('--h2-sidebar-active-text', palette.sidebarActiveText);
+  root.style.setProperty('--h2-ink-primary', palette.ink);
+  root.style.setProperty('--h2-ink-muted', palette.inkMuted);
+  root.style.setProperty('--h2-border-subtle', palette.border);
+  root.style.setProperty('--h2-accent-success', palette.accent);
+  root.style.setProperty('--h2-radius-card', themeDef.radiusCard);
+  root.style.setProperty('--h2-radius-button', themeDef.radiusButton);
+  root.style.setProperty('--h2-icon-radius', themeDef.iconRadius);
+  root.style.setProperty('--h2-card-shadow', themeDef.shadowCard);
+  root.style.setProperty('--primary', themeDef.primaryHslLight);
+  root.style.setProperty('--ring', themeDef.ringHslLight);
+  root.setAttribute('data-h2-theme-id', resolvedThemeId);
+  root.setAttribute('data-h2-concept', themeDef.legacyConcept);
+  root.setAttribute('data-h2-theme', themeDef.legacyThemeColor);
   root.setAttribute('data-theme-mode', settings.colorMode);
 
   // 4. ÁP DỤNG CHẾ ĐỘ NGƯỜI CAO TUỔI / DỄ THAO TÁC (ELDERLY ACCESSIBILITY MODE)
