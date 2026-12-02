@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
-import { isManagerOrAdminRole } from '@/lib/security/apiGuards';
+import { canRolePerform } from '@/lib/security/apiGuards';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -19,7 +19,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const roleInfo = await getStaffRole(supabase, staff);
-  if (!isManagerOrAdminRole(roleInfo)) {
+  if (!canRolePerform('kitchen:clear_stale', roleInfo)) {
     return res.status(403).json({
       success: false,
       error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền dọn đơn bếp tồn đọng.',

@@ -846,7 +846,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
 
   const handleClearAllOrders = async () => {
     if (!canClearKitchenStale) {
-      toast.error('Bạn không có quyền dọn đơn bếp (chỉ Pha chế/Bếp, Quản lý hoặc Admin).');
+      toast.error('Bạn không có quyền dọn đơn bếp (chỉ Quản lý hoặc Admin).');
       return;
     }
 

@@ -1,7 +1,11 @@
 /**
- * Các hàm kiểm tra vai trò phía client (tương đồng với phân quyền B0 ở src/lib/security/apiGuards.ts).
- * Lưu ý: Chỉ dùng để ẩn/hiện UI và hiển thị thông báo rõ ràng; bảo mật thực sự luôn được kiểm tra ở API server.
+ * Các hàm kiểm tra vai trò phía client, dùng chung trực tiếp bảng quyền `rolePermissions.ts` với API server.
  */
+import {
+  canRolePerform,
+  normalizeRoleText,
+  resolveCanonicalRole,
+} from './rolePermissions';
 
 export interface ClientRoleFlags {
   role: string;
@@ -17,56 +21,33 @@ export interface ClientRoleFlags {
   canManageInventory: boolean;
   canClearKitchenStale: boolean;
   canSavePrintConfig: boolean;
+  canUseAIProductCreator: boolean;
+  canUseAIInventoryHelper: boolean;
 }
 
-const ADMIN_ROLE_SET = new Set(['admin', 'quản trị viên', 'quan tri vien']);
-
-const MANAGER_ROLE_SET = new Set([
-  'quản lý',
-  'quan ly',
-  'manager',
-  'giám đốc',
-  'giam doc',
-  'chủ quán',
-  'chu quan',
-]);
-
-const INVENTORY_ONLY_ROLE_SET = new Set(['thủ kho', 'thu kho', 'kho', 'inventory']);
-
-const KITCHEN_ONLY_ROLE_SET = new Set(['pha chế', 'pha che', 'bếp', 'bep', 'barista', 'kitchen']);
-
 export function normalizeClientRoleText(role?: string | null): string {
-  return String(role || '').trim().toLowerCase();
+  return normalizeRoleText(role);
 }
 
 export function getClientRoleFlags(userData?: Record<string, any> | null): ClientRoleFlags {
   const rawRole = String(userData?.['Phân quyền'] || userData?.role || '').trim();
-  const normRole = normalizeClientRoleText(rawRole);
-  const normUsername = normalizeClientRoleText(userData?.username);
-
-  const isAdmin =
-    Boolean(userData?.isAdmin) ||
-    ADMIN_ROLE_SET.has(normRole) ||
-    normUsername === 'admin';
-  const isManager = !isAdmin && MANAGER_ROLE_SET.has(normRole);
-  const isInventoryRole = isAdmin || isManager || INVENTORY_ONLY_ROLE_SET.has(normRole);
-  const isKitchenRole = isAdmin || isManager || KITCHEN_ONLY_ROLE_SET.has(normRole);
-
-  const isManagerOrAdmin = isAdmin || isManager;
+  const canonical = resolveCanonicalRole(userData || undefined);
 
   return {
     role: rawRole,
-    isAdmin,
-    isManager,
-    isInventoryRole,
-    isKitchenRole,
-    canCreateStaff: isAdmin,
-    canManageStaff: isManagerOrAdmin,
-    canCancelInvoice: isManagerOrAdmin,
-    canManageMenu: isManagerOrAdmin,
-    canManageTables: isManagerOrAdmin,
-    canManageInventory: isInventoryRole,
-    canClearKitchenStale: isKitchenRole,
-    canSavePrintConfig: isManagerOrAdmin,
+    isAdmin: canonical === 'admin',
+    isManager: canonical === 'manager',
+    isInventoryRole: canRolePerform('inventory:write', userData),
+    isKitchenRole: canonical === 'kitchen',
+    canCreateStaff: canRolePerform('staff:create', userData),
+    canManageStaff: canRolePerform('staff:manage', userData),
+    canCancelInvoice: canRolePerform('invoice:cancel', userData),
+    canManageMenu: canRolePerform('menu:write', userData),
+    canManageTables: canRolePerform('tables:write', userData),
+    canManageInventory: canRolePerform('inventory:write', userData),
+    canClearKitchenStale: canRolePerform('kitchen:clear_stale', userData),
+    canSavePrintConfig: canRolePerform('print:config_write', userData),
+    canUseAIProductCreator: canRolePerform('ai:product_creator', userData),
+    canUseAIInventoryHelper: canRolePerform('ai:inventory_helper', userData),
   };
 }

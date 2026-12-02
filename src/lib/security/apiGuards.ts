@@ -1,66 +1,42 @@
 /**
  * Các hàm kiểm tra phân quyền (RBAC) và giới hạn tần suất (Rate Limiting) dùng chung cho API routes.
+ * Ủy quyền kiểm tra vai trò về bảng quyền duy nhất `src/lib/security/rolePermissions.ts`.
  */
+import {
+  canRolePerform,
+  normalizeRoleText,
+  resolveCanonicalRole,
+  type PermissionAction,
+  type RoleCheckInput,
+} from './rolePermissions';
 
-export interface StaffRoleInfo {
+export { canRolePerform, normalizeRoleText, resolveCanonicalRole };
+export type { PermissionAction };
+
+export interface StaffRoleInfo extends RoleCheckInput {
   role?: string | null;
   isAdmin?: boolean;
-}
-
-const ADMIN_ROLE_SET = new Set(['admin', 'quản trị viên', 'quan tri vien']);
-
-const MANAGER_OR_ADMIN_ROLE_SET = new Set([
-  'admin',
-  'quản trị viên',
-  'quan tri vien',
-  'quản lý',
-  'quan ly',
-  'manager',
-  'giám đốc',
-  'giam doc',
-  'chủ quán',
-  'chu quan',
-]);
-
-const INVENTORY_ROLE_SET = new Set([
-  ...MANAGER_OR_ADMIN_ROLE_SET,
-  'thủ kho',
-  'thu kho',
-  'kho',
-]);
-
-/**
- * Chuẩn hóa tên vai trò về chữ thường, loại bỏ khoảng trắng thừa.
- */
-export function normalizeRoleText(role?: string | null): string {
-  return String(role || '').trim().toLowerCase();
 }
 
 /**
  * Kiểm tra tài khoản có phải Quản trị viên (Admin) hay không.
  */
 export function isAdminRole(roleInfo?: StaffRoleInfo | null): boolean {
-  if (!roleInfo) return false;
-  if (roleInfo.isAdmin) return true;
-  return ADMIN_ROLE_SET.has(normalizeRoleText(roleInfo.role));
+  return resolveCanonicalRole(roleInfo) === 'admin';
 }
 
 /**
  * Kiểm tra tài khoản có quyền Quản lý hoặc Quản trị viên (Admin) hay không.
  */
 export function isManagerOrAdminRole(roleInfo?: StaffRoleInfo | null): boolean {
-  if (!roleInfo) return false;
-  if (roleInfo.isAdmin) return true;
-  return MANAGER_OR_ADMIN_ROLE_SET.has(normalizeRoleText(roleInfo.role));
+  return canRolePerform('staff:manage', roleInfo);
 }
 
 /**
  * Kiểm tra tài khoản có quyền thao tác phân hệ Kho & Nguyên liệu (Quản lý, Admin hoặc Thủ kho).
  */
 export function isInventoryAllowedRole(roleInfo?: StaffRoleInfo | null): boolean {
-  if (!roleInfo) return false;
-  if (roleInfo.isAdmin) return true;
-  return INVENTORY_ROLE_SET.has(normalizeRoleText(roleInfo.role));
+  return canRolePerform('inventory:write', roleInfo);
 }
 
 export interface RateLimitResult {

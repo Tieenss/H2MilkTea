@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET as dbGET } from '@/app/api/db/route';
 import { getClientRoleFlags } from '@/lib/security/clientRoleUtils';
+import { ALL_PERMISSION_ACTIONS, canRolePerform, type PermissionAction } from '@/lib/security/rolePermissions';
 
 const { mockGetAuthenticatedStaff, mockGetStaffRole, mockDsnvRows } = vi.hoisted(() => ({
   mockGetAuthenticatedStaff: vi.fn(),
@@ -103,7 +104,7 @@ describe('B0 UI Role Flags & DSNV Minimal Directory Guard', () => {
     expect(barista.canManageStaff).toBe(false);
     expect(barista.canManageMenu).toBe(false);
     expect(barista.canManageInventory).toBe(false);
-    expect(barista.canClearKitchenStale).toBe(true);
+    expect(barista.canClearKitchenStale).toBe(false);
     expect(barista.canSavePrintConfig).toBe(false);
     expect(barista.canCancelInvoice).toBe(false);
 
@@ -115,6 +116,32 @@ describe('B0 UI Role Flags & DSNV Minimal Directory Guard', () => {
     expect(cashier.canClearKitchenStale).toBe(false);
     expect(cashier.canSavePrintConfig).toBe(false);
     expect(cashier.canCancelInvoice).toBe(false);
+  });
+
+  it('Mọi hành động trong bảng quyền duy nhất (ALL_PERMISSION_ACTIONS × 5 vai trò) có cờ UI khớp 100% quy tắc server', () => {
+    const roles = ['Admin', 'Quản lý', 'Thủ kho', 'Pha chế', 'Thu ngân'];
+
+    const actionToUiFlag: Record<PermissionAction, keyof ReturnType<typeof getClientRoleFlags>> = {
+      'staff:create': 'canCreateStaff',
+      'staff:manage': 'canManageStaff',
+      'invoice:cancel': 'canCancelInvoice',
+      'menu:write': 'canManageMenu',
+      'tables:write': 'canManageTables',
+      'inventory:write': 'canManageInventory',
+      'kitchen:clear_stale': 'canClearKitchenStale',
+      'print:config_write': 'canSavePrintConfig',
+      'ai:product_creator': 'canUseAIProductCreator',
+      'ai:inventory_helper': 'canUseAIInventoryHelper',
+    };
+
+    for (const role of roles) {
+      const uiFlags = getClientRoleFlags({ username: 'u_test', 'Phân quyền': role });
+      for (const action of ALL_PERMISSION_ACTIONS) {
+        const expectedServerAllow = canRolePerform(action, { role });
+        const uiAllow = uiFlags[actionToUiFlag[action]];
+        expect(uiAllow, `Mismatch cho role=${role}, action=${action}`).toBe(expectedServerAllow);
+      }
+    }
   });
 
   it.each(['Thu ngân', 'Pha chế', 'Thủ kho'])(
