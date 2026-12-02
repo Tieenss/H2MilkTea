@@ -413,6 +413,16 @@ export async function POST(request: NextRequest) {
           idempotent: Boolean(rpcData.idempotent),
         });
 
+        const hasSettledTokensField = Object.prototype.hasOwnProperty.call(
+          rpcData,
+          'settled_tracking_tokens'
+        );
+        if (!hasSettledTokensField) {
+          console.warn(
+            '[pos/checkout] RPC pos_pay_order chưa trả về settled_tracking_tokens (DB có thể đang chạy bản RPC cũ chưa áp migration 202612020001). Bỏ qua broadcast sau thanh toán.'
+          );
+        }
+
         const settledTokens: string[] = Array.isArray(rpcData.settled_tracking_tokens)
           ? rpcData.settled_tracking_tokens.filter((t: unknown): t is string => typeof t === 'string' && t.length > 0)
           : [];

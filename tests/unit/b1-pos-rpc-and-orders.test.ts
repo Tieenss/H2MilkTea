@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
@@ -175,6 +177,180 @@ describe('Phase B1: RPC Primary Path, Fail-Fast, R-01/R-02/R-05/R-11 & Broadcast
       expect(json.success).toBe(false);
       expect(json.executionPath).toBe('rpc');
       expect(insertSpy).not.toHaveBeenCalled();
+    });
+
+    it('chịu được RPC cũ chưa migrate (thiếu settled_tracking_tokens): không lỗi và ghi log cảnh báo', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const mockSupabase = {
+        from: vi.fn(() => makeEmptyCatalogChain()),
+        rpc: vi.fn(async () => ({
+          data: {
+            success: true,
+            invoice_id: 'INV-OLD-RPC-01',
+          },
+          error: null,
+        })),
+      };
+      mockCreateAdminSupabaseClient.mockReturnValue(mockSupabase);
+
+      const res = await checkoutPOST(
+        makeCheckoutReq({
+          tableId: 'BAN01',
+          tableName: 'Bàn 01',
+          invoiceId: 'INV-OLD-RPC-01',
+          paymentForm: { paidAmount: 30000, paymentType: 'Tiền mặt' },
+          cart: [{ id: 'SP01', name: 'Trà sữa', price: 30000, quantity: 1 }],
+        })
+      );
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.success).toBe(true);
+      expect(json.invoiceId).toBe('INV-OLD-RPC-01');
+      expect(json.executionPath).toBe('rpc');
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('chưa trả về settled_tracking_tokens')
+      );
+      warnSpy.mockRestore();
+    });
+
+    it('thanh toán 2 lần liên tiếp cùng bàn, cùng món tạo ra 2 hóa đơn KHÁC nhau', async () => {
+      const rpcCalls: any[] = [];
+      const mockSupabase = {
+        from: vi.fn(() => makeEmptyCatalogChain()),
+        rpc: vi.fn(async (_fn: string, args: any) => {
+          rpcCalls.push(args.payload);
+          return {
+            data: {
+              success: true,
+              invoice_id: args.payload.invoice.IDHOADON,
+              idempotent: false,
+              settled_tracking_tokens: [],
+            },
+            error: null,
+          };
+        }),
+      };
+      mockCreateAdminSupabaseClient.mockReturnValue(mockSupabase);
+
+      const item = { id: 'SP01', name: 'Trà sữa trân châu', price: 32000, quantity: 1 };
+      const res1 = await checkoutPOST(
+        makeCheckoutReq({
+          tableId: 'BAN03',
+          tableName: 'Bàn 03',
+          invoiceId: 'INV-SEQ-1',
+          idempotencyKey: 'pos:BAN03:v1:t1',
+          paymentForm: { paidAmount: 32000, paymentType: 'Tiền mặt' },
+          cart: [item],
+        })
+      );
+      const res2 = await checkoutPOST(
+        makeCheckoutReq({
+          tableId: 'BAN03',
+          tableName: 'Bàn 03',
+          invoiceId: 'INV-SEQ-2',
+          idempotencyKey: 'pos:BAN03:v1:t2',
+          paymentForm: { paidAmount: 32000, paymentType: 'Tiền mặt' },
+          cart: [item],
+        })
+      );
+
+      expect(res1.status).toBe(200);
+      expect(res2.status).toBe(200);
+      const j1 = await res1.json();
+      const j2 = await res2.json();
+      expect(j1.invoiceId).toBe('INV-SEQ-1');
+      expect(j2.invoiceId).toBe('INV-SEQ-2');
+      expect(j1.invoiceId).not.toBe(j2.invoiceId);
+      expect(rpcCalls).toHaveLength(2);
+    });
+
+    it('hỗ trợ thanh toán đơn mang đi (không bàn) và đơn có linked_order_ids rỗng', async () => {
+      const rpcPayloads: any[] = [];
+      const mockSupabase = {
+        from: vi.fn(() => makeEmptyCatalogChain()),
+        rpc: vi.fn(async (_fn: string, args: any) => {
+          rpcPayloads.push(args.payload);
+          return {
+            data: {
+              success: true,
+              invoice_id: args.payload.invoice.IDHOADON,
+              idempotent: false,
+              settled_tracking_tokens: [],
+            },
+            error: null,
+          };
+        }),
+      };
+      mockCreateAdminSupabaseClient.mockReturnValue(mockSupabase);
+
+      const resTakeaway = await checkoutPOST(
+        makeCheckoutReq({
+          invoiceId: 'INV-TAKEAWAY-1',
+          paymentForm: { paidAmount: 50000, paymentType: 'Tiền mặt' },
+          cart: [{ id: 'SP01', name: 'Trà đào', price: 35000, quantity: 1 }],
+          linkedOrderIds: [],
+        })
+      );
+      expect(resTakeaway.status).toBe(200);
+      expect(rpcPayloads[0].table_id).toBe('Khách mua về');
+      expect(rpcPayloads[0].linked_order_ids).toEqual([]);
+      expect(rpcPayloads[0].invoice['Trạng thái sự dụng bàn']).toBe('Mang về');
+    });
+
+    it('bảo toàn chính xác chiết khấu, VAT và tiền thừa trước-sau khi gửi vào RPC pos_pay_order', async () => {
+      let capturedPayload: any = null;
+      const mockSupabase = {
+        from: vi.fn(() => makeEmptyCatalogChain()),
+        rpc: vi.fn(async (_fn: string, args: any) => {
+          capturedPayload = args.payload;
+          return {
+            data: {
+              success: true,
+              invoice_id: args.payload.invoice.IDHOADON,
+              idempotent: false,
+              settled_tracking_tokens: [],
+            },
+            error: null,
+          };
+        }),
+      };
+      mockCreateAdminSupabaseClient.mockReturnValue(mockSupabase);
+
+      // 2 ly * 40.000 = 80.000; VAT = 8.000; Giảm giá = 10.000 -> Khách phải trả = 78.000; Khách đưa 100.000 -> Thừa 22.000
+      const res = await checkoutPOST(
+        makeCheckoutReq({
+          tableId: 'BAN04',
+          tableName: 'Bàn 04',
+          invoiceId: 'INV-VAT-DISC-1',
+          totalAmount: 80000,
+          invoice: {
+            IDHOADON: 'INV-VAT-DISC-1',
+            VAT: 8000,
+            'Giảm giá': 10000,
+            'Khách hàng': 'Nguyễn Thị VIP',
+            'Khách trả': 100000,
+          },
+          paymentForm: {
+            customer: 'Nguyễn Thị VIP',
+            discount: 10000,
+            paidAmount: 100000,
+            paymentType: 'Tiền mặt',
+            totalAmount: 80000,
+          },
+          cart: [{ id: 'SP01', name: 'Matcha Latte', price: 40000, quantity: 2 }],
+        })
+      );
+
+      expect(res.status).toBe(200);
+      expect(capturedPayload).not.toBeNull();
+      expect(capturedPayload.invoice['Tổng tiền']).toBe(80000);
+      expect(capturedPayload.invoice['VAT']).toBe(8000);
+      expect(capturedPayload.invoice['Giảm giá']).toBe(10000);
+      expect(capturedPayload.invoice['Khách trả']).toBe(100000);
+      // Tiền thừa = 100.000 - (80.000 + 8.000 - 10.000) = 22.000
+      expect(capturedPayload.invoice['Tiền thừa']).toBe(22000);
+      expect(capturedPayload.invoice['Khách hàng']).toBe('Nguyễn Thị VIP');
     });
   });
 
@@ -362,6 +538,29 @@ describe('Phase B1: RPC Primary Path, Fail-Fast, R-01/R-02/R-05/R-11 & Broadcast
       expect(ok).toBe(false);
       expect(ch.send).not.toHaveBeenCalled();
       expect(removeChannel).toHaveBeenCalledWith(ch);
+    });
+  });
+
+  describe('4. Migration & Rollback (.down.sql) Parity Check', () => {
+    it('file migration B1 và file rollback tương ứng đều tồn tại và định nghĩa đủ 2 hàm RPC', () => {
+      const rootDir = path.resolve(__dirname, '../..');
+      const upPath = path.join(rootDir, 'supabase/migrations/202612020001_pos_rpc_b1_hardening.sql');
+      const downPath = path.join(rootDir, 'supabase/rollbacks/202612020001_pos_rpc_b1_hardening.down.sql');
+
+      expect(fs.existsSync(upPath)).toBe(true);
+      expect(fs.existsSync(downPath)).toBe(true);
+
+      const upSql = fs.readFileSync(upPath, 'utf8');
+      const downSql = fs.readFileSync(downPath, 'utf8');
+
+      expect(upSql).toContain('create or replace function public.pos_pay_order');
+      expect(upSql).toContain('create or replace function public.pos_transfer_table_cart');
+      expect(upSql).toContain('ALREADY_SETTLED');
+      expect(upSql).toContain('settled_tracking_tokens');
+      expect(upSql).toContain('table_name =');
+
+      expect(downSql).toContain('create or replace function public.pos_pay_order');
+      expect(downSql).toContain('create or replace function public.pos_transfer_table_cart');
     });
   });
 });
