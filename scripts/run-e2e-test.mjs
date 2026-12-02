@@ -3,23 +3,54 @@ import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
+const BASE_URL = (process.env.E2E_BASE_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
 const SCREENSHOT_DIR = path.resolve('docs/agent/screenshots');
-const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const USER_DATA_DIR = 'C:\\Users\\Gaming\\AppData\\Local\\Temp\\agy-chrome-visual-test';
+const CHROME_PATH =
+  process.env.PLAYWRIGHT_EXECUTABLE_PATH ||
+  (fs.existsSync('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')
+    ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+    : 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe');
+const USER_DATA_DIR = path.resolve('.tmp-e2e-browser-profile');
 const CDP_PORT = 9222;
 
+function assertSafeTargetUrl(targetUrl) {
+  let hostname = '';
+  try {
+    hostname = new URL(targetUrl).hostname.toLowerCase();
+  } catch {
+    console.error(`❌ E2E_BASE_URL không hợp lệ: ${targetUrl}`);
+    process.exit(1);
+  }
+
+  const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+  const isForbiddenProd =
+    hostname === 'h2milktea.vercel.app' ||
+    (!isLocal && !hostname.includes('staging') && !hostname.includes('preview'));
+
+  if (isForbiddenProd) {
+    console.error(
+      `❌ BỊ CHẶN AN TOÀN: Không được phép chạy E2E tự động vào URL production (${targetUrl}). Chỉ cho phép localhost/127.0.0.1 hoặc URL STAGING.`
+    );
+    process.exit(1);
+  }
+
+  execSync('node scripts/check-env.mjs', { stdio: 'inherit' });
+}
+
+assertSafeTargetUrl(BASE_URL);
+
 async function launchVisibleChromeOnDesktop() {
-  // Kiểm tra xem cửa sổ Chrome cổng 9222 đã mở sẵn trên màn hình chưa
+  // Kiểm tra xem cửa sổ trình duyệt cổng 9222 đã mở sẵn trên màn hình chưa
   try {
     const existing = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`);
     if (existing.ok) {
-      console.log('✅ Đã kết nối lại vào cửa sổ Google Chrome đang mở trên màn hình của bạn!');
+      console.log('✅ Đã kết nối lại vào cửa sổ trình duyệt đang mở trên màn hình của bạn!');
       return chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { slowMo: 500 });
     }
   } catch {}
 
-  console.log('🚀 Đang yêu cầu Windows Explorer mở cửa sổ Google Chrome trực tiếp lên màn hình của bạn...');
-  const chromeArgs = `--remote-debugging-port=${CDP_PORT} --user-data-dir="${USER_DATA_DIR}" --start-maximized --no-first-run --no-default-browser-check https://h2milktea.vercel.app/order?table=B001`;
+  console.log('🚀 Đang yêu cầu Windows Explorer mở cửa sổ trình duyệt trực tiếp lên màn hình của bạn...');
+  const chromeArgs = `--remote-debugging-port=${CDP_PORT} --user-data-dir="${USER_DATA_DIR}" --start-maximized --no-first-run --no-default-browser-check ${BASE_URL}/order?table=B001`;
   const psCmd = `(New-Object -ComObject Shell.Application).ShellExecute('${CHROME_PATH}', '${chromeArgs.replace(/'/g, "''")}')`;
   execSync(`powershell -NoProfile -Command "${psCmd}"`);
 
@@ -56,7 +87,7 @@ async function runVisualE2ETest() {
   // LUỒNG 1: KHÁCH HÀNG ĐẶT MÓN QR (BÀN B001)
   // ==========================================
   console.log('☕ [1/4] Đang mở trang Gọi món QR Bàn 01 (/order?table=B001)...');
-  await page.goto('https://h2milktea.vercel.app/order?table=B001', { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE_URL}/order?table=B001`, { waitUntil: 'networkidle', timeout: 30000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01_qr_welcome_table_B001.png') });
 
@@ -66,7 +97,7 @@ async function runVisualE2ETest() {
     await startOrderBtn.click();
     await page.waitForTimeout(1200);
   } else {
-    await page.goto('https://h2milktea.vercel.app/order/menu?table=B001', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto(`${BASE_URL}/order/menu?table=B001`, { waitUntil: 'networkidle', timeout: 30000 });
     await page.waitForTimeout(1200);
   }
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02_qr_menu_catalog.png') });
@@ -81,7 +112,7 @@ async function runVisualE2ETest() {
   // LUỒNG 2: ĐĂNG NHẬP VÀO HỆ THỐNG
   // ==========================================
   console.log('🔐 [2/4] Đang mở trang đăng nhập...');
-  await page.goto('https://h2milktea.vercel.app/', { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle', timeout: 30000 });
   await page.waitForTimeout(800);
 
   const usernameInput = page.locator('input[name="username"]:visible, input[type="text"]:visible').first();
@@ -89,20 +120,24 @@ async function runVisualE2ETest() {
   const loginBtn = page.locator('button[type="submit"]:visible, button:has-text("Đăng nhập"):visible').first();
 
   if (await usernameInput.count() > 0 && await passwordInput.count() > 0) {
-    console.log('👉 Tự động gõ tài khoản admin / admin...');
-    await usernameInput.fill('admin');
-    await passwordInput.fill('admin');
-    console.log('👉 Bấm nút Đăng nhập hệ thống...');
-    await loginBtn.click();
-    await page.waitForTimeout(2000);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06_dashboard.png') });
+    const testUser = process.env.E2E_USERNAME || '';
+    const testPass = process.env.E2E_PASSWORD || '';
+    if (testUser && testPass) {
+      await usernameInput.fill(testUser);
+      await passwordInput.fill(testPass);
+      await loginBtn.click();
+      await page.waitForTimeout(2000);
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06_dashboard.png') });
+    } else {
+      console.log('ℹ️ Bỏ qua bước tự điền đăng nhập vì chưa truyền E2E_USERNAME / E2E_PASSWORD.');
+    }
   }
 
   // ==========================================
   // LUỒNG 3: TRUY CẬP VÀ THAO TÁC TRÊN POS
   // ==========================================
   console.log('🖥️ [3/4] Mở giao diện POS thu ngân (/pos)...');
-  await page.goto('https://h2milktea.vercel.app/pos', { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE_URL}/pos`, { waitUntil: 'networkidle', timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07_pos_screen.png') });
 

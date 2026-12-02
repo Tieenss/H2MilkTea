@@ -95,7 +95,7 @@ export function DataTableToolbar<TData>({
       </div>
 
       <div className="flex items-center space-x-2">
-        {(isAdmin || isManager) && (
+        {isAdmin && (
           <Button
             onClick={onAddNew}
             size="sm"

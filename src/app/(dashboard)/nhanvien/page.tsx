@@ -75,8 +75,8 @@ export default function EmployeePage() {
   };
 
   const handleAddNew = () => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền thực hiện chức năng này!');
+    if (!isAdmin) {
+      toast.error('Chỉ Quản trị viên (Admin) mới có quyền tạo tài khoản nhân viên mới!');
       return;
     }
     setEditingEmployee(null);
@@ -289,19 +289,25 @@ const handleEdit = (employee: Employee) => {
           <Dialog
             open={isDialogOpen}
             onOpenChange={(isOpen) => {
+              if (isOpen && !editingEmployee && !isAdmin) {
+                toast.error('Chỉ Quản trị viên (Admin) mới có quyền tạo tài khoản nhân viên mới!');
+                return;
+              }
               if (!isOpen) resetForm();
               setIsDialogOpen(isOpen);
             }}
           >
-            <DialogTrigger asChild>
-              <Button
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
-                onClick={handleAddNew}
-              >
-                <UserPlus className="h-4 w-4" />
-                Thêm nhân viên
-              </Button>
-            </DialogTrigger>
+            {isAdmin && (
+              <DialogTrigger asChild>
+                <Button
+                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
+                  onClick={handleAddNew}
+                >
+                  <UserPlus className="h-4 w-4" />
+                  Thêm nhân viên
+                </Button>
+              </DialogTrigger>
+            )}
             <DialogContent className="w-screen h-screen max-w-none max-h-none m-0 p-0 rounded-none border-0 flex flex-col">
               <DialogHeader className="flex-shrink-0 px-4 sm:px-6 py-4 border-b border-gray-200 bg-white shadow-sm">
                 <div className="flex items-center justify-between">
@@ -333,6 +339,14 @@ const handleEdit = (employee: Employee) => {
           </Dialog>
         </div>
       </div>
+
+      {/* Thông báo phạm vi quyền rõ ràng theo phân quyền B0 */}
+      {!isAdmin && !isManager && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Bạn đang ở chế độ chỉ xem hồ sơ cá nhân. Chỉ <strong>Quản lý</strong> hoặc{' '}
+          <strong>Quản trị viên (Admin)</strong> mới có quyền xem danh sách nhân sự đầy đủ và chỉnh sửa tài khoản.
+        </div>
+      )}
 
       {/* Stats */}
       <EmployeeStats employees={employees} />

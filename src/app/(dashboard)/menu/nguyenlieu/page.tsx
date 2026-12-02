@@ -50,6 +50,7 @@ export default function MaterialPage() {
   const [formData, setFormData] = useState<MaterialFormData>(INITIAL_MATERIAL_FORM_DATA);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isManager, setIsManager] = useState(false);
+  const [canManageInventory, setCanManageInventory] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isAIQuickModalOpen, setIsAIQuickModalOpen] = useState(false);
 
@@ -60,10 +61,13 @@ export default function MaterialPage() {
       return;
     }
 
-    const isAdminUser = userData['Phân quyền'] === 'Admin';
-    const isManagerUser = userData['Phân quyền'] === 'Quản lý';
+    const roleText = String(userData['Phân quyền'] || userData.role || '').trim().toLowerCase();
+    const isAdminUser = roleText === 'admin' || roleText === 'quản trị viên';
+    const isManagerUser = roleText === 'quản lý' || roleText === 'giám đốc' || roleText === 'manager';
+    const isInventoryUser = isAdminUser || isManagerUser || roleText === 'thủ kho' || roleText === 'kho';
     setIsAdmin(isAdminUser);
     setIsManager(isManagerUser);
+    setCanManageInventory(isInventoryUser);
   }, [router]);
 
   const resetForm = () => {
@@ -73,8 +77,8 @@ export default function MaterialPage() {
   };
 
   const handleAddNew = () => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền thực hiện chức năng này!');
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền thêm nguyên vật liệu!');
       return;
     }
     setEditingMaterial(null);
@@ -101,8 +105,8 @@ export default function MaterialPage() {
   };
 
   const handleEdit = (material: Material) => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền thực hiện chức năng này!');
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền chỉnh sửa nguyên vật liệu!');
       return;
     }
 
@@ -125,6 +129,10 @@ export default function MaterialPage() {
   };
 
   const handleCopy = (material: Material) => {
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền sao chép nguyên vật liệu!');
+      return;
+    }
     const newFormData = {
       ...material,
       IDNguyenLieu: generateMaterialId(),
@@ -137,8 +145,8 @@ export default function MaterialPage() {
   };
 
   const handleDelete = (material: Material) => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền xóa nguyên vật liệu!');
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền xóa nguyên vật liệu!');
       return;
     }
 
@@ -147,8 +155,8 @@ export default function MaterialPage() {
   };
 
   const handleImportExcel = () => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền import dữ liệu!');
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền import dữ liệu!');
       return;
     }
 
@@ -181,9 +189,9 @@ export default function MaterialPage() {
         onCopy: handleCopy,
         onView: handleView,
         isAdmin,
-        isManager,
+        isManager: canManageInventory,
       }),
-    [handleEdit, handleDelete, handleCopy, handleView, isAdmin, isManager]
+    [handleEdit, handleDelete, handleCopy, handleView, isAdmin, canManageInventory]
   );
 
   const unitsList = useMemo(
@@ -257,31 +265,39 @@ export default function MaterialPage() {
             ]}
           />
 
-          <Button
-            type="button"
-            onClick={() => setIsAIQuickModalOpen(true)}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white font-semibold shadow-sm"
-          >
-            <Sparkles className="h-4 w-4 text-yellow-300 animate-pulse" />
-            Nhập số lượng nhanh bằng AI ✨
-          </Button>
+          {canManageInventory && (
+            <Button
+              type="button"
+              onClick={() => setIsAIQuickModalOpen(true)}
+              className="flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white font-semibold shadow-sm"
+            >
+              <Sparkles className="h-4 w-4 text-yellow-300 animate-pulse" />
+              Nhập số lượng nhanh bằng AI ✨
+            </Button>
+          )}
 
           <Dialog
             open={isDialogOpen}
             onOpenChange={(isOpen) => {
+              if (isOpen && !canManageInventory) {
+                toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền chỉnh sửa nguyên vật liệu!');
+                return;
+              }
               if (!isOpen) resetForm();
               setIsDialogOpen(isOpen);
             }}
           >
-            <DialogTrigger asChild>
-              <Button
-                className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
-                onClick={handleAddNew}
-              >
-                <Plus className="h-4 w-4" />
-                Thêm nguyên vật liệu
-              </Button>
-            </DialogTrigger>
+            {canManageInventory && (
+              <DialogTrigger asChild>
+                <Button
+                  className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
+                  onClick={handleAddNew}
+                >
+                  <Plus className="h-4 w-4" />
+                  Thêm nguyên vật liệu
+                </Button>
+              </DialogTrigger>
+            )}
             <DialogContent className="w-screen h-screen max-w-none max-h-none m-0 p-0 rounded-none border-0 flex flex-col">
               <DialogHeader className="flex-shrink-0 px-4 sm:px-6 py-4 border-b border-gray-200 bg-white shadow-sm">
                 <div className="flex items-center justify-between">
@@ -306,7 +322,7 @@ export default function MaterialPage() {
                   onSubmit={handleSubmit}
                   onCancel={resetForm}
                   isAdmin={isAdmin}
-                  isManager={isManager}
+                  isManager={canManageInventory}
                   generateMaterialId={generateMaterialId}
                 />
               </div>
@@ -337,7 +353,7 @@ export default function MaterialPage() {
             onAddNew={handleAddNew}
             onImportExcel={handleImportExcel}
             isAdmin={isAdmin}
-            isManager={isManager}
+            isManager={canManageInventory}
           />
         </CardContent>
       </Card>

@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
+import { canRolePerform } from '@/lib/security/apiGuards';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -15,6 +16,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const supabase = createAdminSupabaseClient();
   if (!supabase) {
     return res.status(503).json({ success: false, error: 'Order service is not configured.' });
+  }
+
+  const roleInfo = await getStaffRole(supabase, staff);
+  if (!canRolePerform('kitchen:clear_stale', roleInfo)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền dọn đơn bếp tồn đọng.',
+    });
   }
 
   try {

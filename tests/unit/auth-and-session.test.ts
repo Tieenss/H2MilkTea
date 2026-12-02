@@ -128,8 +128,15 @@ const mockSupabaseAdmin = {
   removeChannel: vi.fn().mockResolvedValue({}),
 };
 
+const { mockGetAuthenticatedStaff, mockGetStaffRole } = vi.hoisted(() => ({
+  mockGetAuthenticatedStaff: vi.fn(),
+  mockGetStaffRole: vi.fn(),
+}));
+
 vi.mock('@/lib/supabase/server', () => ({
   createAdminSupabaseClient: () => mockSupabaseAdmin,
+  getAuthenticatedStaff: mockGetAuthenticatedStaff,
+  getStaffRole: mockGetStaffRole,
 }));
 
 import { POST as createUserPOST } from '@/app/api/auth/create-user/route';
@@ -146,6 +153,12 @@ describe('Giai đoạn 1: Kiểm thử toàn diện Đăng ký / Tạo tài kho�
     mockDsnvShouldFail = false;
     mockEnforceSingleSessionSetting = undefined;
     mockChannelSend.mockClear();
+    mockGetAuthenticatedStaff.mockResolvedValue({
+      id: 'admin-1',
+      email: 'admin@h2.com',
+      user_metadata: { username: 'admin', role: 'Admin' },
+    });
+    mockGetStaffRole.mockResolvedValue({ role: 'Admin', isAdmin: true });
   });
 
   it('Case 1: Từ chối khi tên đăng nhập để trống hoặc chỉ chứa khoảng trắng', async () => {

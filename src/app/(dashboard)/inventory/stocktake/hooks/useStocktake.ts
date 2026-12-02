@@ -212,7 +212,10 @@ export function useStocktake() {
         ChiTiet: formData.ChiTiet,
       };
 
-      await authUtils.addKiemKeKho(newStocktake);
+      const result = await authUtils.addKiemKeKho(newStocktake);
+      if (result && !Array.isArray(result) && result.success === false) {
+        throw new Error(result.message || 'Không thể lưu phiếu kiểm kê');
+      }
       setStocktakes((prev) => [newStocktake, ...prev]);
       return newStocktake;
     } catch (error) {
@@ -256,7 +259,10 @@ export function useStocktake() {
           ChiTiet: formData.ChiTiet,
         };
 
-        await authUtils.updateKiemKeKho(stocktakeId, updatedStocktake);
+        const result = await authUtils.updateKiemKeKho(stocktakeId, updatedStocktake);
+        if (result && !Array.isArray(result) && result.success === false) {
+          throw new Error(result.message || 'Không thể cập nhật phiếu kiểm kê');
+        }
         setStocktakes((prev) =>
           prev.map((s) => (s.IDKiemKe === stocktakeId ? updatedStocktake : s))
         );
@@ -274,7 +280,10 @@ export function useStocktake() {
   const deleteStocktake = useCallback(async (stocktakeId: string) => {
     setLoading(true);
     try {
-      await authUtils.deleteKiemKeKho(stocktakeId);
+      const result = await authUtils.deleteKiemKeKho(stocktakeId);
+      if (result && !Array.isArray(result) && result.success === false) {
+        throw new Error(result.message || 'Không thể xóa phiếu kiểm kê');
+      }
       setStocktakes((prev) => prev.filter((s) => s.IDKiemKe !== stocktakeId));
     } catch (error) {
       console.error('Error deleting stocktake:', error);

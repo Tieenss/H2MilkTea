@@ -1,13 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
 import { syncPasswordToSupabaseAuth } from '@/lib/supabase/passwordSync';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import dsnvFallback from '@/data/DSNV.json';
+import { createInMemoryRateLimiter, extractClientIp, isAdminRole } from '@/lib/security/apiGuards';
 
 export const dynamic = 'force-dynamic';
 
+const changePasswordLimiter = createInMemoryRateLimiter({
+  name: 'change-password',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 5,
+});
+
 export async function POST(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const username = String(body.username || '').trim();
     const currentPassword = String(body.currentPassword || '');
@@ -19,6 +34,35 @@ export async function POST(request: NextRequest) {
         { success: false, error: 'Thiếu tên đăng nhập tài khoản.' },
         { status: 400 }
       );
+    }
+
+    const cleanUserLower = username.toLowerCase();
+    const rateKey = `${extractClientIp(request.headers)}:${cleanUserLower}`;
+    const rl = changePasswordLimiter.check(rateKey);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn thao tác đổi mật khẩu quá nhiều lần. Vui lòng thử lại sau.' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+      );
+    }
+
+    const admin = createAdminSupabaseClient();
+    const staffUsername = String(staff.user_metadata?.username || '').toLowerCase().trim();
+    const staffEmail = String(staff.email || '').toLowerCase().trim();
+    const staffPrefix = staffEmail.includes('@') ? staffEmail.split('@')[0] : staffEmail;
+    const isSelf =
+      (staffUsername && cleanUserLower === staffUsername) ||
+      (staffEmail && cleanUserLower === staffEmail) ||
+      (staffPrefix && cleanUserLower === staffPrefix);
+
+    if (!isSelf) {
+      const roleInfo = await getStaffRole(admin, staff);
+      if (!isAdminRole(roleInfo)) {
+        return NextResponse.json(
+          { success: false, error: 'Bạn chỉ có quyền đổi mật khẩu tài khoản của chính mình.' },
+          { status: 403 }
+        );
+      }
     }
 
     if (!currentPassword) {
@@ -48,9 +92,6 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-
-    const admin = createAdminSupabaseClient();
-    const cleanUserLower = username.toLowerCase();
 
     // 1. Tìm thông tin nhân viên trong bảng DSNV
     let staffRow: any = null;

@@ -99,7 +99,10 @@ export const useInventoryTransactions = () => {
           })),
         };
 
-        await authUtils.addNhapXuatKho(newTransaction);
+        const result = await authUtils.addNhapXuatKho(newTransaction);
+        if (result && !Array.isArray(result) && result.success === false) {
+          throw new Error(result.message || 'Không thể lưu giao dịch kho');
+        }
 
         setTransactions((prev) => {
           const updated = [newTransaction, ...prev];
@@ -130,7 +133,10 @@ export const useInventoryTransactions = () => {
           })),
         };
 
-        await authUtils.updateNhapXuatKho(transactionId, updatedFields);
+        const result = await authUtils.updateNhapXuatKho(transactionId, updatedFields);
+        if (result && !Array.isArray(result) && result.success === false) {
+          throw new Error(result.message || 'Không thể cập nhật giao dịch kho');
+        }
 
         setTransactions((prev) => {
           const updated = prev.map((t) =>
@@ -150,7 +156,10 @@ export const useInventoryTransactions = () => {
   const deleteTransaction = useCallback(
     async (transactionId: string) => {
       try {
-        await authUtils.deleteNhapXuatKho(transactionId);
+        const result = await authUtils.deleteNhapXuatKho(transactionId);
+        if (result && !Array.isArray(result) && result.success === false) {
+          throw new Error(result.message || 'Không thể xóa giao dịch kho');
+        }
 
         setTransactions((prev) => {
           const updated = prev.filter((t) => t.IDGiaoDich !== transactionId);

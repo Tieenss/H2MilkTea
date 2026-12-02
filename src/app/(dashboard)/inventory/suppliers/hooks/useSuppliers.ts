@@ -66,7 +66,10 @@ export function useSuppliers() {
         LichSuDatHang: []
       };
 
-      await authUtils.apiRequest('NHACUNGCAP', 'create', newSupplier).catch(() => null);
+      const result = await authUtils.apiRequest('NHACUNGCAP', 'create', newSupplier);
+      if (result && !Array.isArray(result) && result.success === false) {
+        throw new Error(result.message || 'Không thể thêm nhà cung cấp');
+      }
 
       const updatedSuppliers = [...suppliers, newSupplier];
       setSuppliers(updatedSuppliers);
@@ -80,9 +83,13 @@ export function useSuppliers() {
   // Update supplier
   const updateSupplier = async (supplierId: string, formData: SupplierFormData) => {
     try {
-      await authUtils
-        .apiRequest('NHACUNGCAP', 'update', { IDNhaCungCap: supplierId, ...formData })
-        .catch(() => null);
+      const result = await authUtils.apiRequest('NHACUNGCAP', 'update', {
+        IDNhaCungCap: supplierId,
+        ...formData,
+      });
+      if (result && !Array.isArray(result) && result.success === false) {
+        throw new Error(result.message || 'Không thể cập nhật nhà cung cấp');
+      }
 
       const updatedSuppliers = suppliers.map(supplier =>
         supplier.IDNhaCungCap === supplierId
@@ -101,9 +108,12 @@ export function useSuppliers() {
   // Delete supplier
   const deleteSupplier = async (supplierId: string) => {
     try {
-      await authUtils
-        .apiRequest('NHACUNGCAP', 'delete', { IDNhaCungCap: supplierId })
-        .catch(() => null);
+      const result = await authUtils.apiRequest('NHACUNGCAP', 'delete', {
+        IDNhaCungCap: supplierId,
+      });
+      if (result && !Array.isArray(result) && result.success === false) {
+        throw new Error(result.message || 'Không thể xóa nhà cung cấp');
+      }
 
       const updatedSuppliers = suppliers.filter(supplier => supplier.IDNhaCungCap !== supplierId);
       setSuppliers(updatedSuppliers);

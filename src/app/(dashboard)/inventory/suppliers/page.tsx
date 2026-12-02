@@ -34,6 +34,7 @@ export default function SuppliersPage() {
   // User permissions
   const [isAdmin, setIsAdmin] = useState(false);
   const [isManager, setIsManager] = useState(false);
+  const [canManageInventory, setCanManageInventory] = useState(false);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -75,10 +76,13 @@ export default function SuppliersPage() {
       return;
     }
 
-    const isAdminUser = userData['Phân quyền'] === 'Admin';
-    const isManagerUser = userData['Phân quyền'] === 'Quản lý';
+    const roleText = String(userData['Phân quyền'] || userData.role || '').trim().toLowerCase();
+    const isAdminUser = roleText === 'admin' || roleText === 'quản trị viên';
+    const isManagerUser = roleText === 'quản lý' || roleText === 'giám đốc' || roleText === 'manager';
+    const isInventoryUser = isAdminUser || isManagerUser || roleText === 'thủ kho' || roleText === 'kho';
     setIsAdmin(isAdminUser);
     setIsManager(isManagerUser);
+    setCanManageInventory(isInventoryUser);
   }, [router]);
 
   // Handle view supplier details
@@ -89,6 +93,10 @@ export default function SuppliersPage() {
 
   // Handle edit supplier
   const handleEditSupplier = (supplier: Supplier) => {
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền chỉnh sửa nhà cung cấp');
+      return;
+    }
     setSelectedSupplier(supplier);
     setIsEditing(true);
     setShowFormModal(true);
@@ -96,6 +104,10 @@ export default function SuppliersPage() {
 
   // Handle add supplier
   const handleAddSupplier = () => {
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền thêm nhà cung cấp');
+      return;
+    }
     setSelectedSupplier(null);
     setIsEditing(false);
     setShowFormModal(true);
@@ -103,8 +115,8 @@ export default function SuppliersPage() {
 
   // Handle delete supplier
   const handleDeleteSupplier = async (supplierId: string) => {
-    if (!isAdmin && !isManager) {
-      toast.error('Bạn không có quyền xóa nhà cung cấp');
+    if (!canManageInventory) {
+      toast.error('Chỉ Thủ kho, Quản lý hoặc Admin mới có quyền xóa nhà cung cấp');
       return;
     }
 
@@ -112,8 +124,8 @@ export default function SuppliersPage() {
       try {
         await deleteSupplier(supplierId);
         toast.success('Xóa nhà cung cấp thành công');
-      } catch (error) {
-        toast.error('Lỗi khi xóa nhà cung cấp');
+      } catch (error: any) {
+        toast.error(error?.message || 'Lỗi khi xóa nhà cung cấp');
       }
     }
   };
@@ -129,8 +141,8 @@ export default function SuppliersPage() {
         toast.success('Thêm nhà cung cấp thành công');
       }
       setShowFormModal(false);
-    } catch (error) {
-      toast.error('Lỗi khi lưu nhà cung cấp');
+    } catch (error: any) {
+      toast.error(error?.message || 'Lỗi khi lưu nhà cung cấp');
     }
   };
 
@@ -203,7 +215,7 @@ export default function SuppliersPage() {
             <Download className="h-4 w-4 mr-2" />
             Xuất dữ liệu
           </Button>
-          {(isAdmin || isManager) && (
+          {canManageInventory && (
             <Button onClick={handleAddSupplier}>
               <Plus className="h-4 w-4 mr-2" />
               Thêm nhà cung cấp
@@ -294,8 +306,8 @@ export default function SuppliersPage() {
             onViewDetails={handleViewDetails}
             onEdit={handleEditSupplier}
             onDelete={handleDeleteSupplier}
-            canEdit={isAdmin || isManager}
-            canDelete={isAdmin || isManager}
+            canEdit={canManageInventory}
+            canDelete={canManageInventory}
           />
         </CardContent>
       </Card>

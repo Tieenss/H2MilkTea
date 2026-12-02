@@ -106,11 +106,11 @@ const LoginPage = () => {
             if (!res.ok || !json.success) {
                 throw new Error(json.error || 'Không thể gửi mã OTP!');
             }
-            setResolvedUsername(json.username);
+            setResolvedUsername(json.username || forgotUsername.trim() || '');
             setDestinationMasked(json.destinationMasked || forgotContact.trim());
             setDeliveryMessage(json.message || '');
             setForgotStep('otp');
-            toast.success(json.message || 'Đã gửi mã xác nhận OTP!');
+            toast.success(json.message || 'Nếu thông tin hợp lệ, mã OTP đã được gửi!');
         } catch (err: any) {
             toast.error(err.message || 'Lỗi khi gửi mã OTP!');
         } finally {
@@ -131,13 +131,18 @@ const LoginPage = () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'verify_otp',
-                    username: resolvedUsername,
+                    method: otpMethod,
+                    contact: forgotContact.trim(),
+                    username: (resolvedUsername || forgotUsername).trim() || undefined,
                     otp: otpCode.trim(),
                 }),
             });
             const json = await res.json();
             if (!res.ok || !json.success) {
                 throw new Error(json.error || 'Mã OTP không chính xác!');
+            }
+            if (json.username) {
+                setResolvedUsername(json.username);
             }
             setForgotStep('reset');
             toast.success('Xác thực OTP thành công! Vui lòng nhập mật khẩu mới.');
@@ -169,7 +174,9 @@ const LoginPage = () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'reset_password',
-                    username: resolvedUsername,
+                    method: otpMethod,
+                    contact: forgotContact.trim(),
+                    username: (resolvedUsername || forgotUsername).trim() || undefined,
                     otp: otpCode.trim(),
                     newPassword,
                     confirmPassword: confirmNewPassword,
@@ -686,7 +693,10 @@ const LoginPage = () => {
                                                             Đã gửi mã xác thực bảo mật:
                                                         </div>
                                                         <p className="mt-1 leading-relaxed">
-                                                            {deliveryMessage || `Mã OTP 6 chữ số đã được gửi tới ${destinationMasked}. Vui lòng kiểm tra hộp thư đến (hoặc mục Thư rác/Spam) và tin nhắn điện thoại của bạn.`}
+                                                            {deliveryMessage || `Nếu thông tin khớp với tài khoản đã đăng ký, mã OTP 6 chữ số đã được gửi tới ${destinationMasked}. Vui lòng kiểm tra hộp thư đến (hoặc mục Thư rác/Spam) và tin nhắn. Nếu chưa nhận được mã, hãy kiểm tra lại thông tin đã nhập hoặc liên hệ Quản lý để được hỗ trợ.`}
+                                                        </p>
+                                                        <p className="mt-1.5 text-[11px] text-blue-700">
+                                                            Chưa nhận được OTP? Kiểm tra lại Email/SĐT vừa nhập hoặc liên hệ Quản lý / Admin để đặt lại trực tiếp.
                                                         </p>
                                                     </div>
 

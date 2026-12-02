@@ -2141,6 +2141,32 @@ class AuthUtils {
         return await this.apiRequest('DSNV', 'getall', {});
     }
 
+    /**
+     * Lấy danh bạ nhân viên tối thiểu (chỉ id, Họ và Tên, Chức vụ)
+     * để dùng cho bộ lọc, hóa đơn và báo cáo mà không lộ PII hay username/Phân quyền với vai trò thấp.
+     */
+    async getStaffDirectory() {
+        if (this.isBrowser()) {
+            try {
+                const res = await fetch('/api/db?table=DSNV&fields=minimal', { cache: 'no-store' });
+                if (res.ok) {
+                    const json = await res.json();
+                    if (Array.isArray(json?.data)) {
+                        return json.data;
+                    }
+                }
+            } catch {
+                // Fallback về bộ nhớ cục bộ nếu offline
+            }
+        }
+        const list = Array.isArray(this.demoData?.['DSNV']) ? this.demoData['DSNV'] : [];
+        return list.map((row: any, idx: number) => ({
+            id: String(row?._RowNumber ?? idx + 1),
+            'Họ và Tên': row?.['Họ và Tên'] || 'Nhân viên',
+            'Chức vụ': row?.['Chức vụ'] || '',
+        }));
+    }
+
     async getNhanVienById(username: string) {
         return await this.apiRequest('DSNV', 'find', { filter: { username } });
     }

@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
+import {
+  isAdminRole,
+  isInventoryAllowedRole,
+  isManagerOrAdminRole,
+} from '@/lib/security/apiGuards';
 
 export const dynamic = 'force-dynamic';
 
@@ -135,11 +140,20 @@ function sanitizePayload(tableName: string, record: any): Record<string, any> {
   return sanitized;
 }
 
-// GET: Lấy danh sách toàn bộ bản ghi của một bảng từ Supabase Cloud
+// GET: Lấy danh sách bản ghi của một bảng từ Supabase Cloud (yêu cầu đăng nhập)
 export async function GET(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn cần đăng nhập để truy cập dữ liệu.' },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const table = searchParams.get('table');
+    const fieldsMode = searchParams.get('fields');
 
     if (!table || !SCHEMAS[table]) {
       return NextResponse.json({ success: false, error: 'Tên bảng không hợp lệ hoặc không được phép' }, { status: 400 });
@@ -157,6 +171,33 @@ export async function GET(request: NextRequest) {
     }
 
     if (table === 'DSNV' && Array.isArray(data)) {
+      // Chế độ minimal chỉ trả danh bạ tên hiển thị cho các màn hình lọc/báo cáo (không lộ PII/password/username/Phân quyền)
+      if (fieldsMode === 'minimal') {
+        const minimalRows = data.map((row: any, idx: number) => ({
+          id: String(row?._RowNumber ?? idx + 1),
+          'Họ và Tên': row?.['Họ và Tên'] || 'Nhân viên',
+          'Chức vụ': row?.['Chức vụ'] || '',
+        }));
+        return NextResponse.json({ success: true, data: minimalRows });
+      }
+
+      const roleInfo = await getStaffRole(supabase, staff);
+      if (!isManagerOrAdminRole(roleInfo)) {
+        const staffUsername = String(staff.user_metadata?.username || '').toLowerCase().trim();
+        const staffEmail = String(staff.email || '').toLowerCase().trim();
+        const staffPrefix = staffEmail.includes('@') ? staffEmail.split('@')[0] : staffEmail;
+
+        data = data.filter((row: any) => {
+          const rowUser = String(row?.username || '').toLowerCase().trim();
+          const rowEmail = String(row?.Email || row?.email || '').toLowerCase().trim();
+          return (
+            (staffUsername && rowUser === staffUsername) ||
+            (staffPrefix && rowUser === staffPrefix) ||
+            (staffEmail && rowEmail === staffEmail)
+          );
+        });
+      }
+
       data = data.map((row: any) => {
         const safeRow = { ...row };
         delete safeRow.password;
@@ -192,34 +233,82 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Chưa cấu hình Supabase Admin' }, { status: 503 });
     }
 
-    // 2. Bảo mật P0-SEC-01: Thao tác trên bảng nhân sự DSNV bắt buộc phải là Admin hoặc Quản lý
-    if (table === 'DSNV') {
-      const staffRole = await getStaffRole(supabase, staff);
-      const roleLower = String(staffRole.role || '').toLowerCase().trim();
-      const canManageStaff =
-        staffRole.isAdmin ||
-        ['admin', 'quản trị viên', 'giám đốc', 'quản lý', 'quan ly', 'manager'].includes(roleLower);
+    // 2. Phân quyền RBAC theo từng bảng & thao tác
+    const act = String(action || '').toLowerCase();
+    const staffRole = await getStaffRole(supabase, staff);
+    const isCreate = ['create', 'add', 'insert'].includes(act);
+    const isUpdate = ['update', 'edit', 'modify'].includes(act);
+    const isDelete = ['delete', 'remove'].includes(act);
 
-      if (!canManageStaff) {
-        return NextResponse.json(
-          { success: false, error: 'Chỉ Quản trị viên (Admin) hoặc Quản lý mới có quyền quản lý nhân sự.' },
-          { status: 403 }
-        );
-      }
+    if (table === 'DSNV' && !isManagerOrAdminRole(staffRole)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản trị viên (Admin) hoặc Quản lý mới có quyền quản lý nhân sự.' },
+        { status: 403 }
+      );
     }
 
-    // 3. Bảo mật chống thất thoát: Chỉ Quản lý hoặc Admin mới có quyền xóa / hủy hóa đơn (HOADON)
-    const act = String(action || '').toLowerCase();
-    if (table === 'HOADON' && ['delete', 'remove'].includes(act)) {
-      const staffRole = await getStaffRole(supabase, staff);
-      const normalizedRole = String(staffRole.role || '').toLowerCase().trim();
-      const canCancel = staffRole.isAdmin || ['quản lý', 'quan ly', 'admin', 'manager', 'giám đốc'].includes(normalizedRole);
+    if ((table === 'DMHH' || table === 'CAUHINH') && !isManagerOrAdminRole(staffRole)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền chỉnh sửa thực đơn và định mức.' },
+        { status: 403 }
+      );
+    }
 
-      if (!canCancel) {
-        return NextResponse.json({
+    if (
+      ['NGUYENLIEU', 'NHACUNGCAP', 'NHAPXUATKHO', 'KIEMKEKHO'].includes(table) &&
+      !isInventoryAllowedRole(staffRole)
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý, Admin hoặc Thủ kho mới có quyền thao tác dữ liệu kho.' },
+        { status: 403 }
+      );
+    }
+
+    if (table === 'DSBAN' && (isCreate || isDelete) && !isManagerOrAdminRole(staffRole)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý hoặc Admin mới có quyền thêm/xóa bàn.' },
+        { status: 403 }
+      );
+    }
+
+    if (
+      (table === 'KHACHHANG' || table === 'HOADONDETAIL') &&
+      isDelete &&
+      !isManagerOrAdminRole(staffRole)
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý hoặc Admin mới có quyền xóa dữ liệu này.' },
+        { status: 403 }
+      );
+    }
+
+    // 3. Bảo mật chống thất thoát: Chỉ Quản lý hoặc Admin mới có quyền hủy/xóa hóa đơn (HOADON)
+    if (table === 'HOADON' && isDelete && !isManagerOrAdminRole(staffRole)) {
+      return NextResponse.json(
+        {
           success: false,
-          error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền hủy hóa đơn.'
-        }, { status: 403 });
+          error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền hủy hóa đơn.',
+        },
+        { status: 403 }
+      );
+    }
+
+    if (table === 'HOADON' && isUpdate) {
+      const nextStatus = String(data?.['Trạng thái'] ?? '').toLowerCase();
+      if (
+        (nextStatus.includes('hủy') ||
+          nextStatus.includes('huy') ||
+          nextStatus.includes('cancel') ||
+          nextStatus.includes('void')) &&
+        !isManagerOrAdminRole(staffRole)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền hủy hóa đơn.',
+          },
+          { status: 403 }
+        );
       }
     }
 
@@ -339,8 +428,7 @@ export async function POST(request: NextRequest) {
       // Chỉ cho phép xóa cứng (forceHardDelete === true) khi người thực hiện là Quản trị viên (Admin) dọn dữ liệu test.
       if (table === 'HOADON') {
         if (data?.forceHardDelete === true) {
-          const staffRole = await getStaffRole(supabase, staff);
-          if (!staffRole.isAdmin) {
+          if (!isAdminRole(staffRole)) {
             return NextResponse.json({
               success: false,
               error: 'Chỉ Quản trị viên (Admin) mới có quyền xóa cứng hóa đơn.'

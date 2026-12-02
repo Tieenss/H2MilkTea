@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
+import { isManagerOrAdminRole } from '@/lib/security/apiGuards';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +45,14 @@ const memoryPrintQueue: QueuedRemotePrintJob[] = [];
  */
 export async function GET(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn cần đăng nhập để truy cập dịch vụ in.' },
+        { status: 401 }
+      );
+    }
+
     const isClaim = request.nextUrl.searchParams.get('claim') === '1';
     const admin = createAdminSupabaseClient();
 
@@ -134,6 +143,14 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Chưa cấu hình SUPABASE_SERVICE_ROLE_KEY' },
         { status: 503 }
+      );
+    }
+
+    const roleInfo = await getStaffRole(admin, staff);
+    if (!isManagerOrAdminRole(roleInfo)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý hoặc Quản trị viên (Admin) mới có quyền cấu hình máy in.' },
+        { status: 403 }
       );
     }
 

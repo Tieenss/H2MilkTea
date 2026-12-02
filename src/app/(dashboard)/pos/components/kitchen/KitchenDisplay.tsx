@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { createClient } from '@/lib/supabase/client';
 import authUtils from '@/utils/authUtils';
+import { getClientRoleFlags } from '@/lib/security/clientRoleUtils';
 import toast from 'react-hot-toast';
 import {
   ChefHat,
@@ -377,6 +378,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
   const [showMobileMoreMenu, setShowMobileMoreMenu] = useState(false);
   const [viewMode, setViewMode] = useState<'cards' | 'batch'>('cards');
   const [currentUser, setCurrentUser] = useState<{ name: string; role: string } | null>(null);
+  const [canClearKitchenStale, setCanClearKitchenStale] = useState(false);
   const isAdmin = currentUser?.role === 'Admin';
 
   // BOM & Recipe Modal state
@@ -397,6 +399,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
         name: userData['Họ và Tên'] || userData.fullName || userData.username || 'Nhân viên Bếp',
         role: userData['Phân quyền'] || userData.role || 'Pha chế',
       });
+      setCanClearKitchenStale(getClientRoleFlags(userData).canClearKitchenStale);
     }
   }, []);
 
@@ -842,28 +845,45 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
   };
 
   const handleClearAllOrders = async () => {
+    if (!canClearKitchenStale) {
+      toast.error('Bạn không có quyền dọn đơn bếp (chỉ Quản lý hoặc Admin).');
+      return;
+    }
+
     const confirmed = window.confirm(
       'Bạn có chắc chắn muốn dọn sạch tất cả đơn tồn đọng trên màn hình bếp? Các đơn này sẽ được cập nhật trạng thái đã phục vụ trên cơ sở dữ liệu hệ thống.'
     );
     if (!confirmed) return;
 
     setIsClearingStale(true);
+    let clearSucceeded = false;
     try {
       const res = await fetch('/api/kitchen/clear-stale', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (data && data.success) {
-        toast.success(data.message || `Đã dọn sạch ${data.clearedCount || 0} đơn bếp trên hệ thống!`);
+      if (!res.ok || !data?.success) {
+        toast.error(
+          data?.error ||
+            (res.status === 403 || res.status === 401
+              ? 'Bạn không có quyền dọn đơn bếp trên hệ thống.'
+              : 'Không thể dọn sạch đơn bếp lúc này.')
+        );
+        return;
       }
+      clearSucceeded = true;
+      toast.success(data.message || `Đã dọn sạch ${data.clearedCount || 0} đơn bếp trên hệ thống!`);
     } catch (err) {
       console.error('Lỗi khi gọi clear-stale:', err);
+      toast.error('Không thể kết nối máy chủ để dọn đơn bếp.');
     } finally {
-      localStorage.removeItem(LOCAL_KDS_ORDERS_KEY);
-      localStorage.removeItem(LOCAL_KDS_STATUS_MAP_KEY);
-      localStorage.removeItem(LOCAL_KDS_COMPLETED_ITEMS_KEY);
-      setCompletedItemsMap({});
-      setOrders([]);
+      if (clearSucceeded) {
+        localStorage.removeItem(LOCAL_KDS_ORDERS_KEY);
+        localStorage.removeItem(LOCAL_KDS_STATUS_MAP_KEY);
+        localStorage.removeItem(LOCAL_KDS_COMPLETED_ITEMS_KEY);
+        setCompletedItemsMap({});
+        setOrders([]);
+        await fetchOrders(false);
+      }
       setIsClearingStale(false);
-      await fetchOrders(false);
     }
   };
 
@@ -1133,18 +1153,20 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMobileMoreMenu(false);
-                        handleClearAllOrders();
-                      }}
-                      disabled={isClearingStale}
-                      className="w-full text-left px-2.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4 shrink-0" />
-                      Làm sạch bếp (Dọn đơn tồn)
-                    </button>
+                    {canClearKitchenStale && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMobileMoreMenu(false);
+                          handleClearAllOrders();
+                        }}
+                        disabled={isClearingStale}
+                        className="w-full text-left px-2.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        Làm sạch bếp (Dọn đơn tồn)
+                      </button>
+                    )}
 
                     {isAdmin && (
                       <div className="pt-1 border-t border-slate-100">
@@ -1248,17 +1270,19 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
               Đồng bộ
             </Button>
 
-            <Button
-              onClick={handleClearAllOrders}
-              variant="outline"
-              size="sm"
-              disabled={isClearingStale}
-              className="border-red-300 text-red-700 hover:bg-red-50 hover:border-red-400 font-medium"
-              title="Dọn sạch các đơn tồn đọng để làm gọn màn hình bếp"
-            >
-              <Trash2 className="w-4 h-4 mr-1.5 text-red-600" />
-              {isClearingStale ? 'Đang dọn...' : 'Làm sạch bếp'}
-            </Button>
+            {canClearKitchenStale && (
+              <Button
+                onClick={handleClearAllOrders}
+                variant="outline"
+                size="sm"
+                disabled={isClearingStale}
+                className="border-red-300 text-red-700 hover:bg-red-50 hover:border-red-400 font-medium"
+                title="Dọn sạch các đơn tồn đọng để làm gọn màn hình bếp"
+              >
+                <Trash2 className="w-4 h-4 mr-1.5 text-red-600" />
+                {isClearingStale ? 'Đang dọn...' : 'Làm sạch bếp'}
+              </Button>
+            )}
 
             <Button
               onClick={() => setSoundEnabled(!soundEnabled)}
