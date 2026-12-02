@@ -153,6 +153,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const table = searchParams.get('table');
+    const fieldsMode = searchParams.get('fields');
 
     if (!table || !SCHEMAS[table]) {
       return NextResponse.json({ success: false, error: 'Tên bảng không hợp lệ hoặc không được phép' }, { status: 400 });
@@ -170,6 +171,16 @@ export async function GET(request: NextRequest) {
     }
 
     if (table === 'DSNV' && Array.isArray(data)) {
+      // Chế độ minimal chỉ trả danh bạ tên hiển thị cho các màn hình lọc/báo cáo (không lộ PII/password/username/Phân quyền)
+      if (fieldsMode === 'minimal') {
+        const minimalRows = data.map((row: any, idx: number) => ({
+          id: String(row?._RowNumber ?? idx + 1),
+          'Họ và Tên': row?.['Họ và Tên'] || 'Nhân viên',
+          'Chức vụ': row?.['Chức vụ'] || '',
+        }));
+        return NextResponse.json({ success: true, data: minimalRows });
+      }
+
       const roleInfo = await getStaffRole(supabase, staff);
       if (!isManagerOrAdminRole(roleInfo)) {
         const staffUsername = String(staff.user_metadata?.username || '').toLowerCase().trim();
