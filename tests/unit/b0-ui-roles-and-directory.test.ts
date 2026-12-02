@@ -4,7 +4,7 @@ import path from 'path';
 import { NextRequest } from 'next/server';
 import { GET as dbGET } from '@/app/api/db/route';
 import { getClientRoleFlags } from '@/lib/security/clientRoleUtils';
-import { ALL_PERMISSION_ACTIONS, canRolePerform, type PermissionAction } from '@/lib/security/rolePermissions';
+import { ALL_PERMISSION_ACTIONS, canRolePerform, resolveCanonicalRole, type PermissionAction } from '@/lib/security/rolePermissions';
 
 const { mockGetAuthenticatedStaff, mockGetStaffRole, mockDsnvRows } = vi.hoisted(() => ({
   mockGetAuthenticatedStaff: vi.fn(),
@@ -143,6 +143,22 @@ describe('B0 UI Role Flags & DSNV Minimal Directory Guard', () => {
         const uiAllow = uiFlags[actionToUiFlag[action]];
         expect(uiAllow, `Mismatch cho role=${role}, action=${action}`).toBe(expectedServerAllow);
       }
+    }
+  });
+
+  it('Giá trị vai trò lạ fallback an toàn về staff (không khóa POS) và ghi log cảnh báo', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(resolveCanonicalRole('Tổ trưởng ca tối')).toBe('staff');
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(String(warnSpy.mock.calls[0][0])).toContain('tổ trưởng ca tối');
+
+      const uiFlags = getClientRoleFlags({ username: 'ca_toi', 'Phân quyền': 'Tổ trưởng ca tối' });
+      expect(uiFlags.canManageStaff).toBe(false);
+      expect(uiFlags.canManageInventory).toBe(false);
+      expect(uiFlags.canClearKitchenStale).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 

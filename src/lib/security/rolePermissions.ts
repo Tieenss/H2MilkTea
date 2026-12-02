@@ -43,6 +43,8 @@ const MANAGER_ALIASES = new Set([
 const WAREHOUSE_ALIASES = new Set(['thủ kho', 'thu kho', 'kho', 'inventory']);
 const KITCHEN_ALIASES = new Set(['pha chế', 'pha che', 'bếp', 'bep', 'barista', 'kitchen']);
 const CASHIER_ALIASES = new Set(['thu ngân', 'thu ngan', 'cashier', 'bán hàng', 'ban hang']);
+const STAFF_LOW_ALIASES = new Set(['', 'nhân viên', 'nhan vien', 'staff', 'khách', 'khach', 'guest']);
+const warnedUnknownRoles = new Set<string>();
 
 export const ROLE_PERMISSION_MATRIX: Record<PermissionAction, readonly CanonicalRole[]> = {
   'staff:create': ['admin'],
@@ -72,6 +74,12 @@ export function resolveCanonicalRole(input?: RoleCheckInput | string | null): Ca
     if (WAREHOUSE_ALIASES.has(norm)) return 'warehouse';
     if (KITCHEN_ALIASES.has(norm)) return 'kitchen';
     if (CASHIER_ALIASES.has(norm)) return 'cashier';
+    if (!STAFF_LOW_ALIASES.has(norm) && !warnedUnknownRoles.has(norm)) {
+      warnedUnknownRoles.add(norm);
+      console.warn(
+        `[RBAC] Vai trò lạ "${norm}" không thuộc bảng ánh xạ chuẩn — tự động gán về quyền thấp nhất "staff".`
+      );
+    }
     return 'staff';
   }
 
