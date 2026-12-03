@@ -21,7 +21,7 @@ const config = {
         TOKEN_KEY: 'authToken',
         USER_DATA_KEY: 'userData',
         TOKEN_EXPIRY_KEY: 'tokenExpiry',
-        TOKEN_DURATION: parseInt(process.env.NEXT_PUBLIC_TOKEN_DURATION || '86400000')
+        TOKEN_DURATION: parseInt(process.env.NEXT_PUBLIC_TOKEN_DURATION || '2592000000') // 30 ngày mặc định
     },
     
     UPLOAD: {
