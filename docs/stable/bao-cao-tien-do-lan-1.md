@@ -1,6 +1,6 @@
 # Báo cáo Tiến độ & Quản lý Rủi ro — Đợt 1 (Bản Ổn định)
 
-> **Ngày chốt báo cáo:** 02/12/2026  
+> **Ngày cập nhật:** 03/12/2026  
 > **Hệ thống:** H2MilkTea POS & Đặt món QR (`https://h2milktea.vercel.app`)
 
 ---
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | `master` / `hotfix-r06` | `d0ce13c` | **Đã deploy Production** | Vá toàn diện bảo mật B0 (R-06): RBAC API + UI 6 vai trò, chống SSRF, webhook fail-closed, bảo mật Quên mật khẩu |
 | `master` / `hotfix-session-431` | `4cba712` | **Đã merge & push Production** | Vá lỗi HTTP `431` bằng cách chuyển `session_history` từ `auth.users.user_metadata` sang bảng `app_settings` |
-| `feature/b1-pos-rpc` | `b25d87d` | **Sẵn sàng trên nhánh (đã rebase lên `master`)** | Chuẩn hóa RPC thanh toán & chuyển bàn nguyên tử (`pos_pay_order`, `pos_transfer_table_cart`), chống thanh toán trùng, timeout realtime broadcast |
+| `feature/b1-pos-rpc` | `3d13e45` | **Đã kiểm chứng PASS 100% trên STAGING (sẵn sàng merge `master`)** | Chuẩn hóa RPC thanh toán & chuyển bàn nguyên tử (`pos_pay_order`, `pos_transfer_table_cart`), xử lý tự thích nghi cột `"Hóa đơn chi tiết"` (`jsonb`/`text`), thêm cột `pos_orders.expires_at` |
 
 ---
 
@@ -46,8 +46,9 @@
 |---|---|---|
 | Unit & Integration Test (`npx vitest run`) | Toàn bộ mã nguồn sau rebase (`feature/b1-pos-rpc`) | **52/52 file — 396/396 tests PASS (`0` lỗi)** |
 | Build Production (`npm run build`) | Next.js 15.3.8 + `verify-integrity.mjs` (`375` file) | **PASS (`68/68` trang tĩnh)** |
-| Kiểm thử trình duyệt theo vai trò (`run-manual-role-checklist.mjs`) | STAGING local (`hotfix/r06-security`) | **29/29 ca phân quyền 6 vai trò PASS**; **`FLOW-01`, `FLOW-02`, `FLOW-04` PASS** (`FLOW-03` ghi nhận chờ gộp migration B1) |
-| Kiểm thử HTTP chỉ đọc sau deploy (`https://h2milktea.vercel.app`) | Production Vercel (`hotfix-r06`) | **18/18 endpoint PASS** (`200` công khai, `401` endpoint nội bộ, `403` SSRF, `503` SePay) |
+| Kiểm thử đồng thời B1 (`test-b1-staging-concurrency.mjs`) | STAGING Supabase (`qhvgvoisewsssoouuinq`) sau migration `202612020001` | **PASS 100%** (chuyển bàn cập nhật đúng `table_name`; 2 request thanh toán đồng thời tạo đúng `1` hóa đơn, đơn thứ 2 nhận `idempotent=true`; `pos_orders` đạt `completed/served/paid`) |
+| Kiểm thử trình duyệt theo vai trò (`run-manual-role-checklist.mjs`) | STAGING (`feature/b1-pos-rpc` + DB STAGING đã migrate B1) | **29/29 ca phân quyền 6 vai trò PASS**; **4/4 luồng (`FLOW-01`, `FLOW-02`, `FLOW-03`, `FLOW-04`) PASS** |
+| Kiểm thử HTTP chỉ đọc sau deploy (`https://h2milktea.vercel.app`) | Vercel (`hotfix-r06` + đã trỏ URL STAGING) | **PASS** (`/`=`200`, `/order/menu`=`200`, `/api/orders?catalog=1`=`200` `99` món, `/api/db`=`401`, `/api/print/dispatch`=`401`, SSRF=`403`, SePay=`503`) |
 | Kiểm thử trình duyệt trên Production (`browser` subagent) | `https://h2milktea.vercel.app` (chỉ đọc) | **PASS** (`0` lỗi console, `29/29` ảnh menu HTTP `200`, đăng nhập Admin & Thu ngân thực tế bình thường) |
 
 ---
@@ -56,8 +57,8 @@
 
 | Mã / Vấn đề | Mức độ hiện tại | Hướng xử lý & Thao tác cần làm |
 |---|---|---|
-| Chưa áp DDL Migration B1 lên DB STAGING/Production (`202612020001_pos_rpc_b1_hardening.sql`) | Trung bình (chưa chạy từ CLI do `.env.local` thiếu `DATABASE_URL` dạng `postgresql://...`) | Chạy nội dung `supabase/migrations/202612020001_pos_rpc_b1_hardening.sql` trên **Supabase SQL Editor** (thử trên STAGING trước, chạy `node scripts/test-b1-staging-concurrency.mjs` + `run-manual-role-checklist.mjs`, rồi mới áp Production ngoài giờ bán). |
-| Log Postgres `42703: column pos_orders.expires_at does not exist` | Thấp (code API đã có self-healing fallback tự bỏ qua nên không gây lỗi UI, nhưng vẫn ghi log đỏ DB) | Chạy `ALTER TABLE public.pos_orders ADD COLUMN IF NOT EXISTS expires_at timestamptz;` (đã có trong `supabase/migrations/202610180005_qr_order_lifecycle.sql`) cùng lúc áp migration B1. |
+| Chưa áp DDL Migration B1 lên DB Production (`202612020001_pos_rpc_b1_hardening.sql`) | Trung bình (STAGING đã chạy & test PASS; còn Production) | Chạy `supabase/migrations/202612020001_pos_rpc_b1_hardening.sql` trên **Supabase SQL Editor Production** (ngoài giờ bán) khi merge & deploy `feature/b1-pos-rpc` vào `master`. |
+| Log Postgres `42703: column pos_orders.expires_at does not exist` | Thấp (STAGING đã thêm cột `expires_at` trong migration B1 mới nhất; Production cần chạy cùng file SQL B1) | Tự động hết khi chạy `202612020001_pos_rpc_b1_hardening.sql` trên Production (`add column if not exists expires_at timestamptz`). |
 | `SEPAY_API_KEY` đang trống trên Production | Thấp (đang fail-closed trả `503`, thu ngân xác nhận thủ công bình thường) | Cấu hình `SEPAY_API_KEY` trong Vercel Environment Variables khi bật lại đối soát chuyển khoản tự động. |
 | Rate Limit hiện dùng RAM Node.js (`in-memory`) | Thấp | Triển khai thiết kế Postgres Rate Limit (khóa `IP + table_id / session_id` tránh nghẽn Wi-Fi quán) theo `docs/stable/postgres-rate-limit-design.md`. |
 | Cột `DSNV.password` legacy (plaintext) | Thấp (đã `delete` khỏi `GET /api/db`, đăng nhập dùng Supabase Auth) | Đồng bộ 100% nhân viên sang `auth.users` rồi gỡ cột `password` ở đợt migration sau (chi tiết trong `docs/stable/known-limitations.md`). |
