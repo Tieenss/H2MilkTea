@@ -31,9 +31,10 @@ npm run dev
 
 ## Phần B — Bảng kiểm thử thủ công theo từng vai trò
 
-> **Kết quả chạy tự động gần nhất bằng Microsoft Edge headless trên STAGING local (`http://127.0.0.1:3102`, DB `qhvgvoisewsssoouuinq`, lệnh `node scripts/run-manual-role-checklist.mjs`) ngày 2026-12-02:**
-> - **Phân quyền 6 vai trò (`ANON-01`..`AD-03`):** **29/29 Pass** (`PC-02`, `QL-04`, và `ANON-05` xác nhận không tạo Auth `@staging.local` đều Pass).
-> - **4 luồng nghiệp vụ đầu cuối (`FLOW-01`..`FLOW-04`):** `FLOW-01` **Pass**, `FLOW-02` **Pass**, `FLOW-04` **Pass đủ chuỗi 4 bước thật** *(gồm `send_otp` -> đọc OTP từ `app_settings` trong script test -> `verify_otp` -> `reset_password` -> đăng nhập mật khẩu mới; lượt trước chỉ mới thử `send_otp=200` nên chưa kiểm chứng đủ)*, `FLOW-03` **Fail có lý do biết trước** *(do RPC `pos_pay_order` hiện hành trên `hotfix/r06-security` chưa cập nhật `order_status='completed'` & `kitchen_status='served'` — phần này nằm ở nhánh `feature/b1-pos-rpc` để không xung đột B0)*.
+> **Kết quả chạy tự động gần nhất bằng Microsoft Edge headless trên STAGING local (`http://127.0.0.1:3102`, DB `qhvgvoisewsssoouuinq`, nhánh `feature/b1-pos-rpc` sau khi áp migration `202612020001_pos_rpc_b1_hardening.sql`, lệnh `node scripts/run-manual-role-checklist.mjs`) ngày 2026-12-03:**
+> - **Phân quyền 6 vai trò (`ANON-01`..`AD-03`):** **29/29 Pass**.
+> - **4 luồng nghiệp vụ đầu cuối (`FLOW-01`..`FLOW-04`):** **4/4 Pass** (`FLOW-01` **Pass**, `FLOW-02` **Pass**, `FLOW-03` **Pass** với trạng thái cuối `(completed/served/paid)`, `FLOW-04` **Pass đủ chuỗi 4 bước thật**).
+> - **Kiểm thử đồng thời B1 (`node scripts/test-b1-staging-concurrency.mjs`):** **PASS** (chuyển bàn cập nhật đúng `table_name`; 2 request thanh toán đồng thời tạo đúng 1 hóa đơn).
 
 ### 1. Khách ẩn danh (chưa đăng nhập, không cookie)
 
@@ -112,5 +113,5 @@ npm run dev
 |---|---|---|---|
 | `FLOW-01` | Thu ngân lập hóa đơn thanh toán Tiền mặt + Chuyển khoản qua `/api/pos/checkout` -> kiểm tra xuất hiện tại `/orders` | **Pass** | Checkout Tiền mặt=`200`, Chuyển khoản=`200`; cả 2 mã hóa đơn hiển thị ở `/orders` (đã dọn sạch dữ liệu sau test). |
 | `FLOW-02` | Pha chế nhận đơn thật trên KDS `/kitchen` và đổi trạng thái (`preparing` -> `ready`) | **Pass** | Tạo đơn=`200`, thấy trên `/api/kitchen/orders`, `preparing=200`, `ready=200`, DB `pos_orders.kitchen_status='ready'` (đã dọn sạch sau test). |
-| `FLOW-03` | Khách ẩn danh đặt QR (`POST /api/orders`) -> Quầy duyệt -> KDS `ready` -> Thanh toán -> Khách xem `/order/status` | **Fail (Lỗi R-01 thuộc nhánh B1)** | QR=`200`, duyệt=`200`, KDS(`seen=true`, `ready=200`), checkout=`200`; tuy nhiên khách xem `/order/status` thấy `(accepted / ready / paid)` thay vì `(completed / served / paid)` do nhánh `hotfix/r06-security` chưa gộp migration RPC `pos_pay_order` của nhánh B1 (`feature/b1-pos-rpc`). |
+| `FLOW-03` | Khách ẩn danh đặt QR (`POST /api/orders`) -> Quầy duyệt -> KDS `ready` -> Thanh toán -> Khách xem `/order/status` | **Pass** | QR=`200`, duyệt=`200`, KDS(`seen=true`, `ready=200`), checkout=`200`, khách xem `/order/status` thấy trạng thái cuối `(completed / served / paid)` sau khi chạy trên `feature/b1-pos-rpc` + migration `202612020001_pos_rpc_b1_hardening.sql`. |
 | `FLOW-04` | Luồng Quên mật khẩu (`POST /api/auth/forgot-password`): `send_otp` -> `verify_otp` -> `reset_password` -> đăng nhập mật khẩu mới | **Pass (Đã kiểm chứng đủ chuỗi)** | *(Lượt trước mới thử `send_otp=200` do thiếu SMS/SMTP nên chưa kiểm chứng đủ).* Nay `scripts/run-manual-role-checklist.mjs` dựng mock HTTP SMS webhook nội bộ (`SMS_WEBHOOK_URL` trong RAM, không sửa mã sản phẩm), chạy thật trên STAGING: `send=200` -> đọc OTP từ `app_settings` (`auth_password_reset_otps`) -> `verify=200` -> `reset=200` -> đăng nhập trình duyệt bằng mật khẩu mới=`true` -> khôi phục mật khẩu test. |

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import menuData from '@/data/DMHH.json';
 import tableData from '@/data/DSBAN.json';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { broadcastWithTimeout } from '@/lib/supabase/broadcast';
 import { checkOrderRateLimit, verifyTableQrToken } from '@/lib/qr/token';
 import { resolveTableFlexible } from '@/lib/tableResolver';
 import { normalizeToppings, extractToppingsFromNote, calculateToppingsPrice } from '@/app/order/types/customer-order';
@@ -368,32 +369,43 @@ export async function PATCH(request: NextRequest) {
     if (body.orderStatus === 'rejected') updates.rejection_reason = String(body.rejectionReason || '').slice(0, 300);
     if (Object.keys(updates).length === 1) return NextResponse.json({ success: false, error: 'Không có trạng thái hợp lệ để cập nhật.' }, { status: 400 });
 
+    const ALLOWED_ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
+      awaiting_confirmation: ['accepted', 'rejected', 'cancelled', 'expired', 'cancelled_by_customer'],
+      accepted: ['completed', 'cancelled'],
+      completed: [],
+      rejected: [],
+      cancelled: [],
+      expired: [],
+      cancelled_by_customer: [],
+    };
     const { data: current, error: currentError } = await supabase.from('pos_orders').select('*').eq('id', id).single();
     if (currentError || !current) {
       return NextResponse.json({ success: true, sampleOrder: true, id });
     }
-    if (body.orderStatus && current.order_status !== 'awaiting_confirmation') {
-      return NextResponse.json({ success: false, error: 'Đơn đã được xử lý bởi nhân viên khác.' }, { status: 409 });
+    if (body.orderStatus && body.orderStatus !== current.order_status) {
+      const allowedNext = ALLOWED_ORDER_STATUS_TRANSITIONS[String(current.order_status || '')] || [];
+      if (!allowedNext.includes(String(body.orderStatus))) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Không thể chuyển trạng thái đơn từ "${current.order_status}" sang "${body.orderStatus}".`,
+          },
+          { status: 409 }
+        );
+      }
     }
     updates.status_version = Number(current.status_version || 0) + 1;
     const { data: updated, error } = await supabase.from('pos_orders').update(updates).eq('id', id).eq('status_version', current.status_version).select('*').maybeSingle();
     if (error || !updated) return NextResponse.json({ success: false, error: 'Đơn vừa được cập nhật ở thiết bị khác. Hãy tải lại danh sách.' }, { status: 409 });
 
     if (updated.tracking_token) {
-      try {
-        const channel = supabase.channel(`qr-order:${updated.tracking_token}`);
-        await new Promise<void>((resolve) => channel.subscribe((status) => { if (status === 'SUBSCRIBED') resolve(); }));
-        await channel.send({ type: 'broadcast', event: 'order-status', payload: {
-          order_status: updated.order_status,
-          kitchen_status: updated.kitchen_status,
-          payment_status: updated.payment_status,
-          rejection_reason: updated.rejection_reason,
-          updated_at: updated.updated_at,
-        } });
-        await supabase.removeChannel(channel);
-      } catch (broadcastError) {
-        console.error('Customer status broadcast failed:', broadcastError);
-      }
+      await broadcastWithTimeout(supabase, `qr-order:${updated.tracking_token}`, 'order-status', {
+        order_status: updated.order_status,
+        kitchen_status: updated.kitchen_status,
+        payment_status: updated.payment_status,
+        rejection_reason: updated.rejection_reason,
+        updated_at: updated.updated_at,
+      });
     }
     return NextResponse.json({ success: true, order: updated });
   } catch (error) {
