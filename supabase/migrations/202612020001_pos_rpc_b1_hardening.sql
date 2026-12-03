@@ -7,6 +7,8 @@
 -- 2. pos_transfer_table_cart:
 --    - Cập nhật cả table_id lẫn table_name từ DSBAN trong pos_orders để KDS hiển thị đúng bàn mới
 
+alter table public.pos_orders add column if not exists expires_at timestamptz;
+
 create or replace function public.pos_pay_order(payload jsonb)
 returns jsonb
 language plpgsql
@@ -29,6 +31,7 @@ declare
   v_has_unpaid_order boolean := false;
   v_recent_invoice_id text;
   v_settled_tokens jsonb := '[]'::jsonb;
+  v_detail_col_type text;
 begin
   v_idempotency_key := nullif(trim(payload->>'idempotency_key'), '');
   v_invoice := payload->'invoice';
@@ -168,7 +171,6 @@ begin
     "Trạng thái",
     "Trạng thái sự dụng bàn",
     "Loại thanh toán",
-    "Hóa đơn chi tiết",
     idempotency_key
   ) values (
     v_invoice_id,
@@ -185,9 +187,27 @@ begin
     coalesce(v_invoice->>'Trạng thái', 'Đã thanh toán'),
     coalesce(v_invoice->>'Trạng thái sự dụng bàn', v_invoice->>'Trạng thái sử dụng bàn', 'Tại bàn'),
     coalesce(v_invoice->>'Loại thanh toán', 'Tiền mặt'),
-    v_invoice->>'Hóa đơn chi tiết',
     v_idempotency_key
   );
+
+  -- Tương thích cả DB định nghĩa cột "Hóa đơn chi tiết" kiểu jsonb, json hoặc text
+  select data_type into v_detail_col_type
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = 'HOADON'
+    and column_name = 'Hóa đơn chi tiết'
+  limit 1;
+
+  if v_detail_col_type = 'jsonb' then
+    execute 'update public."HOADON" set "Hóa đơn chi tiết" = $1 where "IDHOADON" = $2'
+      using coalesce(v_invoice->'Hóa đơn chi tiết', '""'::jsonb), v_invoice_id;
+  elsif v_detail_col_type = 'json' then
+    execute 'update public."HOADON" set "Hóa đơn chi tiết" = $1 where "IDHOADON" = $2'
+      using coalesce(v_invoice->'Hóa đơn chi tiết', '""'::jsonb)::json, v_invoice_id;
+  elsif v_detail_col_type is not null then
+    execute 'update public."HOADON" set "Hóa đơn chi tiết" = $1 where "IDHOADON" = $2'
+      using v_invoice->>'Hóa đơn chi tiết', v_invoice_id;
+  end if;
 
   -- 4. Insert các chi tiết hóa đơn (an toàn idempotent theo PK)
   if v_details is not null and jsonb_typeof(v_details) = 'array' then
