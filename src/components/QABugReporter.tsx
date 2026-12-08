@@ -22,10 +22,10 @@ import {
   Monitor,
   UserCheck,
   MapPin,
-  Minimize2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import authUtils from '@/utils/authUtils';
+import { useDraggableFloatingBubble } from '@/hooks/useDraggableFloatingBubble';
 import {
   QABugEntry,
   QABugSeverity,
@@ -54,8 +54,22 @@ type ChecklistStateMap = Record<string, ChecklistRunRecord>;
 export function QABugReporter() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
-  const [isMinimizedPill, setIsMinimizedPill] = useState(false);
   const [activeTab, setActiveTab] = useState<'capture' | 'checklist' | 'bugs'>('capture');
+
+  const {
+    elementRef: qaBubbleRef,
+    position: qaBubblePos,
+    positionStyle: qaBubbleStyle,
+    isDragging: isDraggingQaBubble,
+    dragHandlers: qaDragHandlers,
+    consumeDragFlag: consumeQaDragFlag,
+  } = useDraggableFloatingBubble<HTMLButtonElement>({
+    storageKey: 'h2_qa_reporter_fab_pos',
+    margin: 10,
+    dragThreshold: 6,
+    fallbackWidth: 44,
+    fallbackHeight: 44,
+  });
 
   // Context state
   const [fullRoute, setFullRoute] = useState<string>(pathname || '/');
@@ -443,101 +457,49 @@ export function QABugReporter() {
     });
   };
 
-  // Ẩn hoàn toàn nút Báo lỗi QA trên trang Khách quét QR (/order) hoặc khi người dùng không phải Admin
-  if ((pathname || '').startsWith('/order') || userRole !== 'Admin') {
+  // Chỉ hiển thị nút Báo lỗi QA khi người dùng là Admin (hỗ trợ cả Dashboard/POS lẫn khi Admin test trang khách /order)
+  if (userRole !== 'Admin') {
     return null;
   }
 
+  const isPOS = pathname === '/pos';
+  const isOrder = (pathname || '').startsWith('/order');
+  const defaultPositionClass = !qaBubblePos
+    ? isOrder
+      ? 'right-3 bottom-52 sm:right-5 sm:bottom-36'
+      : isPOS
+        ? 'right-3 bottom-[8.75rem] lg:right-[calc(390px+1.25rem)] lg:bottom-20'
+        : 'right-3 bottom-20 lg:right-5 lg:bottom-20'
+    : '';
+
   return (
     <>
-      {/* Trên Điện thoại (< 1024px): Đặt gọn ở góc dưới bên trái phía trên thanh đáy để không đè lên chuông/avatar Header */}
-      <div className="fixed bottom-20 left-3 z-[45] lg:hidden print:hidden">
-        <button
-          type="button"
-          onClick={() => {
-            refreshRuntimeContext();
-            setIsOpen(true);
-          }}
-          title="Mở Báo lỗi QA"
-          aria-label="Mở Báo lỗi QA"
-          className="relative flex items-center justify-center w-8 h-8 rounded-full bg-slate-900/90 text-amber-400 shadow-md border border-slate-700 active:scale-95"
-        >
-          <Bug className="w-4 h-4" />
-          {totalActionableIssues > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">
-              {totalActionableIssues}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* Trên Máy tính (>= 1024px): Đặt cạnh Trợ lý AI ở góc dưới bên phải để không đè lên cuối Sidebar trái */}
-      <div
-        className="hidden lg:flex fixed right-20 bottom-5 z-[45] items-center gap-1.5 print:hidden"
+      {/* Bong bóng Báo lỗi QA thu gọn mặc định, hỗ trợ kéo thả tự do bằng chuột & cảm ứng trên cả Desktop và Mobile */}
+      <button
+        ref={qaBubbleRef}
+        type="button"
+        style={qaBubbleStyle}
+        {...qaDragHandlers}
+        onClick={() => {
+          if (consumeQaDragFlag()) return;
+          refreshRuntimeContext();
+          setIsOpen(true);
+        }}
+        title="Báo lỗi QA (Bấm để mở, nhấn giữ để kéo di chuyển — Phím tắt: Alt + B)"
+        aria-label="Mở Báo lỗi QA"
+        className={`h2-floating-bubble fixed z-[45] flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-900/92 hover:bg-slate-800 text-amber-400 border border-slate-700/90 backdrop-blur-sm print:hidden cursor-grab active:cursor-grabbing ${
+          isDraggingQaBubble
+            ? 'scale-105 shadow-2xl ring-2 ring-amber-400/60'
+            : 'shadow-lg hover:scale-105 active:scale-95 transition-transform'
+        } ${defaultPositionClass}`}
       >
-        {isMinimizedPill ? (
-          <button
-            type="button"
-            onClick={() => setIsMinimizedPill(false)}
-            title="Mở lại nút Báo lỗi QA (Phím tắt: Alt + B)"
-            className="flex items-center justify-center w-9 h-9 rounded-full bg-slate-900/90 hover:bg-slate-800 text-amber-400 shadow-lg border border-slate-700 transition-all"
-          >
-            <Bug className="w-4 h-4" />
-            {totalActionableIssues > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
-                {totalActionableIssues}
-              </span>
-            )}
-          </button>
-        ) : (
-          <div className="flex items-center bg-slate-900/95 hover:bg-slate-900 text-white rounded-full shadow-xl border border-slate-700/80 backdrop-blur-sm overflow-hidden transition-all">
-            <button
-              type="button"
-              onClick={() => {
-                refreshRuntimeContext();
-                setIsOpen(true);
-              }}
-              title="Mở công cụ ghi nhận lỗi & Checklist QA màn hình này (Alt + B)"
-              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold tracking-tight hover:text-amber-300 transition-colors"
-            >
-              <Bug className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Báo lỗi QA</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
-                  totalActionableIssues > 0
-                    ? 'bg-red-600 text-white animate-pulse'
-                    : 'bg-slate-700 text-slate-200'
-                }`}
-              >
-                {totalActionableIssues}
-              </span>
-            </button>
-            {totalActionableIssues > 0 && (
-              <button
-                type="button"
-                onClick={handleCopyAllForAI}
-                title="Copy nhanh toàn bộ lỗi chuẩn Prompt để dán cho AI sửa ngay"
-                className="px-2.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 border-l border-slate-700 transition-colors"
-              >
-                {copiedPrompt ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span className="hidden sm:inline">Copy gửi AI</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsMinimizedPill(true)}
-              title="Thu nhỏ nút QA"
-              className="px-2 py-2 text-slate-400 hover:text-white border-l border-slate-800 transition-colors"
-            >
-              <Minimize2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        <Bug className="w-4 h-4 sm:w-[18px] sm:h-[18px] pointer-events-none" />
+        {totalActionableIssues > 0 && (
+          <span className="pointer-events-none absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm ring-2 ring-slate-900">
+            {totalActionableIssues}
+          </span>
         )}
-      </div>
+      </button>
 
       {/* Modal / Drawer QA Bug Reporter */}
       {isOpen && (
