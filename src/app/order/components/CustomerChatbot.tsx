@@ -24,6 +24,7 @@ import { buildMergedToppingNote } from '@/lib/ai/customerDrinkParser';
 import type { Product } from '../types/customer-order';
 import { useCart } from '../context/CartContext';
 import { getSafeImageUrl } from '@/utils/imageUtils';
+import { useDraggableFloatingBubble } from '@/hooks/useDraggableFloatingBubble';
 
 function ChatbotProductThumb({ src, alt }: { src?: string; alt: string }) {
   const [imgError, setImgError] = useState(false);
@@ -157,107 +158,20 @@ export function CustomerChatbot({
   }, []);
 
   const [isRecording, setIsRecording] = useState(false);
-  const [fabPosition, setFabPosition] = useState<{ x: number; y: number } | null>(null);
-  const isDraggingFabRef = useRef(false);
-  const fabStartRef = useRef<{ startX: number; startY: number; startLeft: number; startTop: number }>({
-    startX: 0,
-    startY: 0,
-    startLeft: 0,
-    startTop: 0,
+  const {
+    elementRef: fabRef,
+    position: fabPosition,
+    positionStyle: fabPositionStyle,
+    isDragging: isDraggingFab,
+    dragHandlers: fabDragHandlers,
+    consumeDragFlag: consumeFabDragFlag,
+  } = useDraggableFloatingBubble<HTMLButtonElement>({
+    storageKey: 'h2_customer_chat_fab_pos',
+    margin: 10,
+    dragThreshold: 6,
+    fallbackWidth: 112,
+    fallbackHeight: 40,
   });
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('h2_customer_chat_fab_pos');
-      if (saved) {
-        const p = JSON.parse(saved);
-        if (typeof p.x === 'number' && typeof p.y === 'number') {
-          const safeX = Math.max(10, Math.min(window.innerWidth - 130, p.x));
-          const safeY = Math.max(10, Math.min(window.innerHeight - 60, p.y));
-          setFabPosition({ x: safeX, y: safeY });
-        }
-      }
-    } catch {}
-  }, []);
-
-  const handleFabStart = (clientX: number, clientY: number, target: HTMLElement) => {
-    isDraggingFabRef.current = false;
-    const rect = target.getBoundingClientRect();
-    fabStartRef.current = {
-      startX: clientX,
-      startY: clientY,
-      startLeft: rect.left,
-      startTop: rect.top,
-    };
-
-    target.style.transition = 'none';
-    target.style.willChange = 'left, top';
-
-    let rafId: number | null = null;
-    let latestX = rect.left;
-    let latestY = rect.top;
-
-    const applyDOM = () => {
-      target.style.left = `${latestX}px`;
-      target.style.top = `${latestY}px`;
-      target.style.bottom = 'auto';
-      target.style.right = 'auto';
-      rafId = null;
-    };
-
-    const handleMove = (moveX: number, moveY: number) => {
-      const deltaX = moveX - fabStartRef.current.startX;
-      const deltaY = moveY - fabStartRef.current.startY;
-      if (!isDraggingFabRef.current && Math.hypot(deltaX, deltaY) > 3) {
-        isDraggingFabRef.current = true;
-      }
-      if (isDraggingFabRef.current) {
-        latestX = Math.max(10, Math.min(window.innerWidth - 130, fabStartRef.current.startLeft + deltaX));
-        latestY = Math.max(10, Math.min(window.innerHeight - 60, fabStartRef.current.startTop + deltaY));
-        if (!rafId) {
-          rafId = requestAnimationFrame(applyDOM);
-        }
-      }
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-      e.preventDefault();
-      handleMove(e.clientX, e.clientY);
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        handleMove(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    };
-
-    const handleEnd = () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleEnd);
-      window.removeEventListener('touchmove', handleTouchMove);
-      window.removeEventListener('touchend', handleEnd);
-
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        applyDOM();
-      }
-
-      target.style.transition = '';
-      target.style.willChange = '';
-
-      if (isDraggingFabRef.current) {
-        setFabPosition({ x: latestX, y: latestY });
-        try {
-          localStorage.setItem('h2_customer_chat_fab_pos', JSON.stringify({ x: latestX, y: latestY }));
-        } catch {}
-      }
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleEnd);
-    window.addEventListener('touchmove', handleTouchMove, { passive: false });
-    window.addEventListener('touchend', handleEnd);
-  };
 
   const [addedItemIds, setAddedItemIds] = useState<Record<string, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -547,34 +461,28 @@ export function CustomerChatbot({
 
   return (
     <>
-      {/* Floating Trigger Button - Tự động né thanh giỏ hàng và banner phục vụ */}
+      {/* Floating Trigger Button - Kéo thả độc lập, tự động né thanh giỏ hàng và nằm dưới ProductDetail (z-50) */}
       <button
-        style={
-          fabPosition
-            ? { left: `${fabPosition.x}px`, top: `${fabPosition.y}px`, bottom: 'auto', right: 'auto' }
-            : undefined
-        }
-        onMouseDown={(e) => {
-          if (e.button !== 0) return;
-          handleFabStart(e.clientX, e.clientY, e.currentTarget);
-        }}
-        onTouchStart={(e) => {
-          if (e.touches.length > 0) {
-            handleFabStart(e.touches[0].clientX, e.touches[0].clientY, e.currentTarget);
-          }
-        }}
+        ref={fabRef}
+        type="button"
+        style={fabPositionStyle}
+        {...fabDragHandlers}
         onClick={() => {
-          if (isDraggingFabRef.current) return;
+          if (consumeFabDragFlag()) return;
           setIsOpen(true);
         }}
-        className={`fixed z-45 flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white shadow-lg shadow-orange-600/30 hover:scale-105 active:scale-95 transition-transform select-none cursor-grab active:cursor-grabbing ${
+        className={`h2-floating-bubble fixed z-[45] flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white shadow-orange-600/30 cursor-grab active:cursor-grabbing ${
+          isDraggingFab
+            ? 'scale-105 shadow-2xl ring-2 ring-amber-300/80'
+            : 'shadow-lg hover:scale-105 active:scale-95 transition-transform'
+        } ${
           !fabPosition ? (totalItems > 0 ? 'right-3 bottom-36' : 'right-3 bottom-20') : ''
         }`}
         title="Nhấn giữ để kéo di chuyển nút Trợ lý AI"
         aria-label="Mở Trợ lý AI H2"
       >
-        <Sparkles className="w-4 h-4 text-amber-200" />
-        <span className="text-[11px] sm:text-xs font-bold tracking-tight">AI tư vấn</span>
+        <Sparkles className="w-4 h-4 text-amber-200 pointer-events-none" />
+        <span className="text-[11px] sm:text-xs font-bold tracking-tight pointer-events-none">AI tư vấn</span>
       </button>
 
       {/* Chatbot Dialog / Bottom Sheet */}
