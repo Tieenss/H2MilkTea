@@ -1750,7 +1750,7 @@ class AuthUtils {
             localStorage.setItem(config.AUTH.USER_DATA_KEY, JSON.stringify(userData));
             localStorage.setItem(config.AUTH.TOKEN_EXPIRY_KEY, expiryTime.toISOString());
 
-            const cookieValue = `authToken=${token}; expires=${expiryTime.toUTCString()}; path=/; SameSite=Strict`;
+            const cookieValue = `authToken=${encodeURIComponent(token)}; expires=${expiryTime.toUTCString()}; path=/; SameSite=Lax`;
             document.cookie = cookieValue;
 
             const staffUserCookie = `staffUser=${encodeURIComponent(JSON.stringify({
@@ -1849,6 +1849,24 @@ class AuthUtils {
                     this.saveReturnUrl(currentPath);
                 }
                 return false;
+            }
+
+            // Tự động đồng bộ lại cookie authToken/staffUser nếu localStorage còn hợp lệ nhưng cookie bị trình duyệt dọn hoặc chưa có
+            try {
+                if (typeof document !== 'undefined' && !document.cookie.includes('authToken=')) {
+                    const expiryDate = new Date(expiryTime);
+                    document.cookie = `authToken=${encodeURIComponent(token)}; expires=${expiryDate.toUTCString()}; path=/; SameSite=Lax`;
+                    const parsedUser = JSON.parse(userData);
+                    const displayName = parsedUser['Họ và Tên'] || parsedUser.fullName || parsedUser.name || parsedUser.username || 'Thu ngân';
+                    document.cookie = `staffUser=${encodeURIComponent(JSON.stringify({
+                        username: parsedUser.username || 'staff',
+                        name: displayName,
+                        role: parsedUser['Vai trò'] || parsedUser['Phân quyền'] || 'Thu ngân',
+                        email: parsedUser.Email || parsedUser.email || '',
+                    }))}; expires=${expiryDate.toUTCString()}; path=/; SameSite=Lax`;
+                }
+            } catch {
+                // Bỏ qua nếu môi trường test không hỗ trợ document.cookie
             }
 
             return true;

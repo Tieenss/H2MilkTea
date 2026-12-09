@@ -43,6 +43,7 @@ import {
   evaluateSupportDecision,
 } from '@/lib/ai/supportDiagnostics';
 import { SupportActionCard, type SupportCardPayload } from '@/components/SupportActionCard';
+import { useDraggableFloatingBubble } from '@/hooks/useDraggableFloatingBubble';
 
 async function fetchLiveTableData(
   tableName: 'DSBAN' | 'HOADON' | 'NGUYENLIEU' | 'NHAPXUATKHO'
@@ -379,21 +380,10 @@ export function GlobalAssistant() {
     return () => window.removeEventListener('h2_appearance_settings_updated', handleAppearanceUpdate);
   }, []);
 
-  // Nhận diện màn hình di động (< 640px) và tự động căn chỉnh FAB / Cửa sổ
+  // Nhận diện màn hình di động (< 640px)
   useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth < 640;
-      setIsMobile(mobile);
-      // Tự động bảo vệ nút FAB không bị tràn ra ngoài màn hình khi xoay màn hình hoặc đổi viewport
-      setFabPosition((current) => {
-        if (!current) return current;
-        const clampedX = Math.max(10, Math.min(window.innerWidth - 60, current.x));
-        const clampedY = Math.max(10, Math.min(window.innerHeight - 70, current.y));
-        if (clampedX !== current.x || clampedY !== current.y) {
-          return { x: clampedX, y: clampedY };
-        }
-        return current;
-      });
+      setIsMobile(window.innerWidth < 640);
     };
 
     handleResize();
@@ -401,14 +391,20 @@ export function GlobalAssistant() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Kéo di chuyển nút nổi FAB (Draggable Button)
-  const [fabPosition, setFabPosition] = useState<{ x: number; y: number } | null>(null);
-  const isDraggingFabRef = useRef(false);
-  const fabStartRef = useRef<{ startX: number; startY: number; startLeft: number; startTop: number }>({
-    startX: 0,
-    startY: 0,
-    startLeft: 0,
-    startTop: 0,
+  // Kéo di chuyển nút nổi FAB độc lập hoàn toàn với cuộn nền (Pointer Events + setPointerCapture)
+  const {
+    elementRef: fabRef,
+    position: fabPosition,
+    positionStyle: fabPositionStyle,
+    isDragging: isDraggingFab,
+    dragHandlers: fabDragHandlers,
+    consumeDragFlag: consumeFabDragFlag,
+  } = useDraggableFloatingBubble<HTMLButtonElement>({
+    storageKey: 'h2_global_assistant_fab_pos',
+    margin: 10,
+    dragThreshold: 6,
+    fallbackWidth: 52,
+    fallbackHeight: 52,
   });
 
   // Kéo di chuyển cửa sổ Chat (Draggable Window)
@@ -421,85 +417,6 @@ export function GlobalAssistant() {
     startLeft: 0,
     startTop: 0,
   });
-
-  const handleFabStart = (clientX: number, clientY: number, target: HTMLElement) => {
-    isDraggingFabRef.current = false;
-    const rect = target.getBoundingClientRect();
-    fabStartRef.current = {
-      startX: clientX,
-      startY: clientY,
-      startLeft: rect.left,
-      startTop: rect.top,
-    };
-
-    target.style.transition = 'none';
-    target.style.willChange = 'left, top';
-
-    let rafId: number | null = null;
-    let latestX = rect.left;
-    let latestY = rect.top;
-
-    const applyDOM = () => {
-      target.style.left = `${latestX}px`;
-      target.style.top = `${latestY}px`;
-      target.style.bottom = 'auto';
-      target.style.right = 'auto';
-      rafId = null;
-    };
-
-    const handleMove = (moveX: number, moveY: number) => {
-      const deltaX = moveX - fabStartRef.current.startX;
-      const deltaY = moveY - fabStartRef.current.startY;
-      if (!isDraggingFabRef.current && Math.hypot(deltaX, deltaY) > 3) {
-        isDraggingFabRef.current = true;
-      }
-      if (isDraggingFabRef.current) {
-        latestX = Math.max(10, Math.min(window.innerWidth - 60, fabStartRef.current.startLeft + deltaX));
-        latestY = Math.max(10, Math.min(window.innerHeight - 70, fabStartRef.current.startTop + deltaY));
-        if (!rafId) {
-          rafId = requestAnimationFrame(applyDOM);
-        }
-      }
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-      e.preventDefault();
-      handleMove(e.clientX, e.clientY);
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        handleMove(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    };
-
-    const handleEnd = () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleEnd);
-      window.removeEventListener('touchmove', handleTouchMove);
-      window.removeEventListener('touchend', handleEnd);
-
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        applyDOM();
-      }
-
-      target.style.transition = '';
-      target.style.willChange = '';
-
-      if (isDraggingFabRef.current) {
-        setFabPosition({ x: latestX, y: latestY });
-        try {
-          localStorage.setItem('h2_global_assistant_fab_pos', JSON.stringify({ x: latestX, y: latestY }));
-        } catch {}
-      }
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleEnd);
-    window.addEventListener('touchmove', handleTouchMove, { passive: false });
-    window.addEventListener('touchend', handleEnd);
-  };
 
   const handleWindowDragStart = (clientX: number, clientY: number) => {
     if (isMaximized || isMobile) return;
@@ -604,16 +521,6 @@ export function GlobalAssistant() {
           setDimensions(parsed);
         }
       }
-      const savedFab = localStorage.getItem('h2_global_assistant_fab_pos');
-      if (savedFab) {
-        const p = JSON.parse(savedFab);
-        if (typeof p.x === 'number' && typeof p.y === 'number') {
-          const safeX = Math.max(10, Math.min(window.innerWidth - 60, p.x));
-          const safeY = Math.max(10, Math.min(window.innerHeight - 70, p.y));
-          setFabPosition({ x: safeX, y: safeY });
-        }
-      }
-
       const savedWin = localStorage.getItem('h2_global_assistant_window_pos');
       if (savedWin) {
         const pw = JSON.parse(savedWin);
@@ -2651,40 +2558,28 @@ export function GlobalAssistant() {
 
       {/* Nút FAB nổi góc màn hình để mở Chatbot bất kỳ lúc nào */}
       <button
+        ref={fabRef}
         type="button"
-        style={
-          fabPosition
-            ? {
-                left: `${Math.max(10, Math.min(typeof window !== 'undefined' ? window.innerWidth - 60 : 300, fabPosition.x))}px`,
-                top: `${Math.max(10, Math.min(typeof window !== 'undefined' ? window.innerHeight - 70 : 500, fabPosition.y))}px`,
-                bottom: 'auto',
-                right: 'auto',
-              }
-            : undefined
-        }
-        onMouseDown={(e) => {
-          if (e.button !== 0) return;
-          handleFabStart(e.clientX, e.clientY, e.currentTarget);
-        }}
-        onTouchStart={(e) => {
-          if (e.touches.length > 0) {
-            handleFabStart(e.touches[0].clientX, e.touches[0].clientY, e.currentTarget);
-          }
-        }}
+        style={fabPositionStyle}
+        {...fabDragHandlers}
         onClick={() => {
-          if (isDraggingFabRef.current) return;
+          if (consumeFabDragFlag()) return;
           setIsOpen((prev) => !prev);
         }}
-        className={`fixed z-40 flex h-12 w-12 sm:h-13 sm:w-13 items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/30 hover:scale-105 active:scale-95 transition-all select-none cursor-grab active:cursor-grabbing ${
+        className={`h2-floating-bubble fixed z-40 flex h-12 w-12 sm:h-13 sm:w-13 items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/30 cursor-grab active:cursor-grabbing ${
+          isDraggingFab
+            ? 'scale-105 shadow-2xl ring-2 ring-indigo-300/80'
+            : 'shadow-lg hover:scale-105 active:scale-95 transition-transform'
+        } ${
           !fabPosition ? (isPOS ? 'bottom-[5.25rem] right-3 lg:bottom-5 lg:right-[calc(390px+1.25rem)]' : 'bottom-5 right-5') : ''
         }`}
         title="Nhấn giữ để kéo di chuyển nút Trợ lý AI khắp màn hình"
         aria-label="Trợ lý AI H2"
       >
         {isOpen ? (
-          <X className="h-6 w-6" />
+          <X className="h-6 w-6 pointer-events-none" />
         ) : (
-          <div className="relative">
+          <div className="relative pointer-events-none">
             <Bot className="h-7 w-7" />
             <span className="absolute -top-1 -right-1 flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />

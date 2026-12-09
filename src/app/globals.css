@@ -989,6 +989,28 @@ textarea,
   touch-action: manipulation;
 }
 
+/* Bong bóng nổi (Floating Bubbles: QA Feedback, Agent AI) - Tách biệt hoàn toàn thao tác kéo với cuộn nền */
+.h2-floating-bubble {
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Khóa cứng cuộn & overscroll nền trong lúc đang kéo bong bóng nổi trên điện thoại */
+html.h2-bubble-dragging,
+body.h2-bubble-dragging {
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+}
+
+html.h2-bubble-dragging [data-scroll-container],
+body.h2-bubble-dragging [data-scroll-container] {
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+}
+
 /* Khóa cứng cỡ chữ >= 16px cho mọi ô nhập liệu trên Mobile/Tablet để chặn tuyệt đối lỗi iOS Safari tự zoom khi focus */
 @media (max-width: 1024px), (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
