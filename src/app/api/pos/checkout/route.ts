@@ -397,6 +397,7 @@ export async function POST(request: NextRequest) {
     const discount = discountValidation.value;
 
     let memberDiscountRate = 0;
+    let resolvedCustomerId = customerId;
     if (customer && customer !== 'Khách lẻ' && Array.isArray(liveKhachhang)) {
       const matchedCustomer = liveKhachhang.find((kh: any) => {
         const idMatch = customerId && String(kh?.IDKHACHHANG || '').trim() === customerId;
@@ -408,6 +409,9 @@ export async function POST(request: NextRequest) {
       });
 
       if (matchedCustomer) {
+        if (!resolvedCustomerId && matchedCustomer.IDKHACHHANG) {
+          resolvedCustomerId = String(matchedCustomer.IDKHACHHANG).trim();
+        }
         const tier = String(matchedCustomer['Loại khách hàng'] || '').trim();
         if (tier === 'Khách kim cương') memberDiscountRate = 0.2;
         else if (tier === 'Khách VIP') memberDiscountRate = 0.1;
@@ -466,24 +470,32 @@ export async function POST(request: NextRequest) {
     }
 
     const change = isDebt ? 0 : Math.max(0, paidAmount - finalAmount);
+    const debtAmount = isDebt ? Math.max(0, finalAmount - paidAmount) : 0;
+    const resolvedTableUsageStatus =
+      body.invoice?.['Trạng thái sử dụng bàn'] ||
+      body.invoice?.['Trạng thái sự dụng bàn'] ||
+      (tableName === 'Khách mua về' || resolvedTableId === 'Khách mua về' ? 'Mang về' : 'Đã trả bàn');
 
     // Chuẩn bị payload hóa đơn theo đúng schema bảng HOADON (TUYỆT ĐỐI không spread ...body.invoice)
+    // Đợt 2 (2.4): Tách rõ "Tạm tính" (subtotal) và "Tổng tiền" (thực thu = Tạm tính + VAT - Giảm giá)
     const invoiceRecord: Record<string, any> = {
       IDHOADON: invoiceId,
       IDBAN: resolvedTableId,
       'Nhân viên': resolvedEmployeeName,
       'Khách hàng': customer || 'Khách lẻ',
+      ...(resolvedCustomerId ? { 'Mã khách hàng': resolvedCustomerId } : {}),
       'Ngày': body.invoice?.['Ngày'] || formatDate(new Date()),
-      'Tổng tiền': serverSubtotal,
+      'Tạm tính': serverSubtotal,
+      'Tổng tiền': finalAmount,
       'VAT': serverVat,
       'Giảm giá': discount,
       'Khách trả': paidAmount,
       'Tiền thừa': change,
+      'Tiền nợ': debtAmount,
       'Ghi chú': note,
-      'Trạng thái': body.invoice?.['Trạng thái'] || (isDebt ? 'Ghi nợ' : 'Đã thanh toán'),
-      'Trạng thái sự dụng bàn':
-        body.invoice?.['Trạng thái sự dụng bàn'] ||
-        (tableName === 'Khách mua về' || resolvedTableId === 'Khách mua về' ? 'Mang về' : 'Đã trả bàn'),
+      'Trạng thái': body.invoice?.['Trạng thái'] || (isDebt ? (debtAmount >= finalAmount ? 'Ghi nợ' : 'Nợ một phần') : 'Đã thanh toán'),
+      'Trạng thái sự dụng bàn': resolvedTableUsageStatus,
+      'Trạng thái sử dụng bàn': resolvedTableUsageStatus,
       'Loại thanh toán': paymentType,
       'Hóa đơn chi tiết': detailsRecords.map((d) => d.IDHOADONDETAIL).join(' , '),
     };
@@ -583,7 +595,7 @@ export async function POST(request: NextRequest) {
       warningCount: bomWarnings.length,
     };
 
-    // 1. Thử gọi RPC pos_pay_order trong Postgres (Single-transaction)
+    // 1. Thử gọi RPC pos_pay_order trong Postgres (Single-transaction ACID: HOADON + BOM + KHACHHANG + pos_orders)
     try {
       const { data: rpcData, error: rpcError } = await supabase.rpc('pos_pay_order', {
         payload: {
@@ -592,6 +604,9 @@ export async function POST(request: NextRequest) {
           details: detailsRecords,
           table_id: resolvedTableId,
           linked_order_ids: linkedOrderIds,
+          customer_id: resolvedCustomerId || null,
+          debt_amount: debtAmount,
+          staff_name: resolvedEmployeeName,
         },
       });
 
@@ -606,6 +621,8 @@ export async function POST(request: NextRequest) {
             discount,
             finalAmount,
           },
+          ...(rpcData.bom_deducted_count !== undefined ? { bomDeductedCount: rpcData.bom_deducted_count } : {}),
+          ...(rpcData.customer_update ? { customerUpdate: rpcData.customer_update } : {}),
           ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
         });
       }
@@ -639,6 +656,10 @@ export async function POST(request: NextRequest) {
     if (invoiceError && isMissingColumnError(invoiceError)) {
       const fallbackInvoiceRecord = { ...invoiceRecord };
       delete fallbackInvoiceRecord.idempotency_key;
+      delete fallbackInvoiceRecord['Tạm tính'];
+      delete fallbackInvoiceRecord['Mã khách hàng'];
+      delete fallbackInvoiceRecord['Tiền nợ'];
+      delete fallbackInvoiceRecord['Trạng thái sử dụng bàn'];
       const retryResult = await supabase.from('HOADON').insert(fallbackInvoiceRecord);
       invoiceError = retryResult.error;
     }

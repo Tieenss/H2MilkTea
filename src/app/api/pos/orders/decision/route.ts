@@ -2,6 +2,54 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
 import { getSafeStaffUuid } from '@/lib/supabase/uuid';
 import { canOperatePos, resolveStaffAccess } from '@/lib/auth/rbac';
+import { getLineItemKey } from '@/lib/cart/mergeCart';
+
+function normalizeToppingsList(raw: any): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((t) => (typeof t === 'string' ? t : t?.name))
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+}
+
+function formatQrItemForCart(it: any) {
+  const toppings = normalizeToppingsList(it.toppings);
+  const toppingText = toppings.length > 0 ? `Topping: ${toppings.join(', ')}` : '';
+  const composedNote = [
+    it.size && `Size ${it.size}`,
+    it.sugar && `Đường ${it.sugar}`,
+    it.ice && `Đá ${it.ice}`,
+    toppingText,
+    it.note,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return {
+    id: String(it.productId || it.id || '').trim(),
+    name: String(it.productName || it.name || '').trim(),
+    price: Number(it.unitPrice ?? it.price ?? 0),
+    quantity: Number(it.quantity || 1),
+    unit: it.unit || 'Ly',
+    image: it.image,
+    ...(it.size ? { size: String(it.size) } : {}),
+    ...(it.sugar ? { sugar: String(it.sugar) } : {}),
+    ...(it.ice ? { ice: String(it.ice) } : {}),
+    ...(toppings.length > 0 ? { toppings } : {}),
+    note: composedNote,
+  };
+}
+
+function getCartItemMatchKey(item: any): string {
+  return getLineItemKey({
+    id: String(item.id || item.productId || item.name || item.productName || ''),
+    note: item.note,
+    size: item.size,
+    sugar: item.sugar,
+    ice: item.ice,
+    toppings: normalizeToppingsList(item.toppings),
+  });
+}
 
 function subtractItems(currentCart: any[], itemsToRemove: any[]): any[] {
   if (!Array.isArray(currentCart) || currentCart.length === 0) return [];
@@ -74,7 +122,7 @@ export async function POST(request: NextRequest) {
         const { data: featRow } = await supabase
           .from('app_settings')
           .select('value')
-          .eq('key', 'h2_system_features_config')
+          .eq('key', 'system_features_config')
           .maybeSingle();
         if (featRow?.value && (featRow.value as any)?.flags?.pos_kitchen_print === false) {
           newKitchenStatus = 'served';
@@ -109,32 +157,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Đơn vừa được xử lý ở thiết bị khác. Hãy làm mới danh sách.' }, { status: 409 });
     }
 
-    // Khi chấp nhận đơn QR: Tự động lưu/gộp các món vào pos_cart_drafts để tất cả máy POS và khách đều thấy giỏ thật
+    // Khi chấp nhận đơn QR: Tự động lưu/gộp các món vào pos_cart_drafts theo getLineItemKey() + khóa OCC version
     let savedDraft: any = null;
     if (decision === 'accept' && current.table_id && Array.isArray(current.items)) {
       try {
         const safeStaffUuid = getSafeStaffUuid(staff.id);
-        const { data: existingDraft } = await supabase
-          .from('pos_cart_drafts')
-          .select('*')
-          .eq('table_id', current.table_id)
-          .maybeSingle();
+        const formattedOrderItems = current.items.map(formatQrItemForCart);
 
-        const formattedOrderItems = current.items.map((it: any) => ({
-          id: it.productId || it.id,
-          name: it.productName || it.name,
-          price: Number(it.unitPrice || it.price || 0),
-          quantity: Number(it.quantity || 1),
-          unit: it.unit || 'Ly',
-          image: it.image,
-          note: [it.size && `Size ${it.size}`, it.sugar && `Đường ${it.sugar}`, it.ice && `Đá ${it.ice}`, it.note].filter(Boolean).join(' · '),
-        }));
-
-        if (existingDraft && Array.isArray(existingDraft.cart)) {
-          // Gộp món vào giỏ hàng bàn hiện có
-          const mergedCart = [...existingDraft.cart];
+        const mergeIntoCart = (baseCart: any[]) => {
+          const mergedCart = [...baseCart];
           for (const newItem of formattedOrderItems) {
-            const foundIdx = mergedCart.findIndex((m: any) => (m.id && m.id === newItem.id) || m.name === newItem.name);
+            const newKey = getCartItemMatchKey(newItem);
+            const foundIdx = mergedCart.findIndex((m: any) => getCartItemMatchKey(m) === newKey);
             if (foundIdx >= 0) {
               mergedCart[foundIdx] = {
                 ...mergedCart[foundIdx],
@@ -144,24 +178,54 @@ export async function POST(request: NextRequest) {
               mergedCart.push(newItem);
             }
           }
+          return mergedCart;
+        };
 
-          const { data: updatedDraft } = await supabase.from('pos_cart_drafts').update({
-            cart: mergedCart,
-            version: Number(existingDraft.version || 0) + 1,
-            updated_by: safeStaffUuid,
-            updated_at: now,
-          }).eq('table_id', current.table_id).select('*').maybeSingle();
-          savedDraft = updatedDraft;
-        } else {
-          // Khởi tạo giỏ hàng bàn mới trên DB
-          const { data: insertedDraft } = await supabase.from('pos_cart_drafts').insert({
-            table_id: current.table_id,
-            cart: formattedOrderItems,
-            version: 1,
-            updated_by: safeStaffUuid,
-            updated_at: now,
-          }).select('*').maybeSingle();
-          savedDraft = insertedDraft;
+        // Thử tối đa 2 lần với OCC (.eq('version', existingDraft.version)) để tránh mất món khi 2 máy cùng cập nhật
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const { data: existingDraft } = await supabase
+            .from('pos_cart_drafts')
+            .select('*')
+            .eq('table_id', current.table_id)
+            .maybeSingle();
+
+          if (existingDraft && Array.isArray(existingDraft.cart)) {
+            const mergedCart = mergeIntoCart(existingDraft.cart);
+            const currentVersion = Number(existingDraft.version || 0);
+            const { data: updatedDraft } = await supabase
+              .from('pos_cart_drafts')
+              .update({
+                cart: mergedCart,
+                version: currentVersion + 1,
+                updated_by: safeStaffUuid,
+                updated_at: now,
+              })
+              .eq('table_id', current.table_id)
+              .eq('version', currentVersion)
+              .select('*')
+              .maybeSingle();
+
+            if (updatedDraft) {
+              savedDraft = updatedDraft;
+              break;
+            }
+          } else {
+            const { data: insertedDraft } = await supabase
+              .from('pos_cart_drafts')
+              .insert({
+                table_id: current.table_id,
+                cart: formattedOrderItems,
+                version: 1,
+                updated_by: safeStaffUuid,
+                updated_at: now,
+              })
+              .select('*')
+              .maybeSingle();
+            if (insertedDraft) {
+              savedDraft = insertedDraft;
+              break;
+            }
+          }
         }
       } catch (acceptCartErr) {
         console.warn('Lỗi tự động nạp giỏ hàng bàn khi nhận đơn QR:', acceptCartErr);

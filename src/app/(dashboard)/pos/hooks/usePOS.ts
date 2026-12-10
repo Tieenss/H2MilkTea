@@ -1179,50 +1179,22 @@ export const usePOS = () => {
     }
   }, []);
 
-  // Update customer after purchase
-  const updateCustomerAfterPurchase = useCallback(async (customer: Customer, invoiceTotal: number, invoiceId: string, debtAmount: number = 0) => {
-    try {
-      const newPoints = calculatePointsFromSpending(invoiceTotal, customer['Loại khách hàng']);
-      const currentPoints = Number(customer['Điểm tích lũy']) || 0;
-      const currentSpending = Number(customer['Tổng chi tiêu']) || 0;
-      const currentDebt = Number(customer['Công nợ']) || 0;
-      const newTotalSpending = currentSpending + invoiceTotal;
-      const newTotalDebt = Math.max(0, currentDebt + (Number(debtAmount) || 0));
-      let newCustomerType = customer['Loại khách hàng'];
-
-      if (newTotalSpending >= 50000000 && newCustomerType !== 'Khách kim cương') {
-        newCustomerType = 'Khách kim cương';
-        showNotification(`Khách hàng ${customer['Tên khách hàng']} đã được nâng cấp lên Khách kim cương!`, 'success');
-      } else if (newTotalSpending >= 20000000 && newCustomerType === 'Khách thường') {
-        newCustomerType = 'Khách VIP';
-        showNotification(`Khách hàng ${customer['Tên khách hàng']} đã được nâng cấp lên Khách VIP!`, 'success');
-      }
-
-      const customerId = customer.IDKHACHHANG || customer.IDKH || customer.id;
-      const updatedHistory = customer['Lịch sử mua hàng']
-        ? `${customer['Lịch sử mua hàng']}, ${invoiceId}`
-        : invoiceId;
-
-      await authUtils.apiRequest('KHACHHANG', 'update', {
-        IDKHACHHANG: customerId,
-        IDKH: customerId,
-        'Điểm tích lũy': currentPoints + newPoints,
-        'Tổng chi tiêu': newTotalSpending,
-        'Công nợ': newTotalDebt,
-        'Loại khách hàng': newCustomerType,
-        'Lịch sử mua hàng': updatedHistory,
-        'Lần mua cuối': formatToVietnameseDateTime(new Date())
-      });
-
-      if (debtAmount > 0) {
-        showNotification(`Đã ghi nợ ${new Intl.NumberFormat('vi-VN').format(debtAmount)}đ cho khách ${customer['Tên khách hàng']}. Tổng nợ: ${new Intl.NumberFormat('vi-VN').format(newTotalDebt)}đ`, 'success');
-      } else if (newPoints > 0) {
-        showNotification(`Khách hàng được tích lũy thêm ${newPoints} điểm!`);
-      }
-    } catch (error) {
-      console.error('Lỗi cập nhật thông tin khách hàng:', error);
+  // Đợt 2 (2.7): Đã gỡ cập nhật KHACHHANG rời rạc phía client — điểm tích lũy, hạng thẻ và công nợ
+  // được xử lý nguyên tử trong 1 transaction DB tại RPC pos_pay_order (/api/pos/checkout).
+  const notifyCustomerUpdateFromServer = useCallback((customerUpdate: any, customerName: string, debtAmount: number = 0) => {
+    if (!customerUpdate) return;
+    if (customerUpdate.tier_upgraded && customerUpdate.new_tier) {
+      showNotification(`Khách hàng ${customerName} đã được nâng cấp lên ${customerUpdate.new_tier}!`, 'success');
     }
-  }, [showNotification, isFeatureEnabled]);
+    if (debtAmount > 0) {
+      showNotification(
+        `Đã ghi nợ ${new Intl.NumberFormat('vi-VN').format(debtAmount)}đ cho khách ${customerName}. Tổng nợ: ${new Intl.NumberFormat('vi-VN').format(Number(customerUpdate.new_debt) || debtAmount)}đ`,
+        'success'
+      );
+    } else if (Number(customerUpdate.points_added) > 0) {
+      showNotification(`Khách hàng được tích lũy thêm ${customerUpdate.points_added} điểm!`);
+    }
+  }, [showNotification]);
 
   // Process payment
   const processPayment = useCallback(async (paymentData: any) => {
@@ -1327,6 +1299,7 @@ export const usePOS = () => {
         idempotencyKey: invoiceId,
         paymentForm: {
           customer: selectedCustomer ? selectedCustomer['Tên khách hàng'] : 'Khách lẻ',
+          customerId: selectedCustomer ? (selectedCustomer.IDKHACHHANG || selectedCustomer.IDKH || '') : '',
           discount: totalDiscount,
           paidAmount,
           note: paymentData.note || '',
@@ -1338,6 +1311,7 @@ export const usePOS = () => {
 
       let isOfflineTransaction = false;
       let latestBomWarnings: string[] = [];
+      let serverCustomerUpdate: any = null;
 
       // P0-BIZ-04 & Offline Resilience: Lưu hóa đơn nguyên tử qua API Server hoặc xếp vào Offline Queue khi mất mạng
       try {
@@ -1350,6 +1324,9 @@ export const usePOS = () => {
         const checkoutData = await checkoutRes.json();
         if (!checkoutRes.ok || !checkoutData.success) {
           throw new Error(checkoutData.error || 'Lỗi xử lý thanh toán trên máy chủ!');
+        }
+        if (checkoutData.customerUpdate) {
+          serverCustomerUpdate = checkoutData.customerUpdate;
         }
         if (Array.isArray(checkoutData.bomWarnings) && checkoutData.bomWarnings.length > 0) {
           latestBomWarnings = checkoutData.bomWarnings;
@@ -1397,8 +1374,8 @@ export const usePOS = () => {
         }
       }
 
-      if (selectedCustomer) {
-        await updateCustomerAfterPurchase(selectedCustomer, resolvedTotal, invoiceId, debtAmount);
+      if (selectedCustomer && serverCustomerUpdate) {
+        notifyCustomerUpdateFromServer(serverCustomerUpdate, selectedCustomer['Tên khách hàng'], debtAmount);
       }
 
       try {
@@ -1524,7 +1501,7 @@ export const usePOS = () => {
     } finally {
       setIsProcessingPayment(false);
     }
-  }, [cart, selectedTableId, selectedTableName, nhanvien, selectedCustomer, activePOSOrderIds, saveInvoice, updateCustomerAfterPurchase, clearSharedCartDraft, activeOrders, setActiveOrders, updateTableStatus, clearLocalCart, showNotification, showLoading, cancelPendingAutosave, isVatFeatureEnabled, vatSettings]);
+  }, [cart, selectedTableId, selectedTableName, nhanvien, selectedCustomer, activePOSOrderIds, saveInvoice, notifyCustomerUpdateFromServer, clearSharedCartDraft, activeOrders, setActiveOrders, updateTableStatus, clearLocalCart, showNotification, showLoading, cancelPendingAutosave, isVatFeatureEnabled, vatSettings]);
 
   // Data synchronization (Mục #18 & Tối ưu thông báo số lượng chi tiết)
   const syncData = useCallback(async () => {

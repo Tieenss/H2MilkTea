@@ -130,14 +130,46 @@ export const useInvoices = () => {
     }
   }, []);
 
-  // Update invoice status (hỗ trợ cả các đơn có bàn đã bị xóa và lưu vết kiểm toán khi hủy)
+  // Update invoice status (khi chuyển sang 'Đã hủy' sẽ gọi RPC pos_cancel_invoice để hoàn kho BOM & điểm KH nguyên tử)
   const updateInvoiceStatus = useCallback(async (invoiceId: string, status: string, reason?: string, staffName?: string) => {
     try {
       const invoice = invoices.find(inv => inv.IDHOADON === invoiceId);
-      const auditNote = status === 'Đã hủy' && reason
-        ? `[ĐÃ HỦY] ${reason} (Bởi: ${staffName || 'Quản lý'} lúc ${new Date().toLocaleString('vi-VN')})`
-        : invoice?.['Ghi chú'];
 
+      if (status === 'Đã hủy') {
+        const cancelRes = await fetch('/api/pos/invoices/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            invoiceId,
+            reason: reason || 'Quản lý yêu cầu hủy hóa đơn',
+          }),
+        });
+        const cancelData = await cancelRes.json();
+        if (!cancelRes.ok || !cancelData.success) {
+          throw new Error(cancelData.error || 'Lỗi khi hủy hóa đơn và hoàn kho');
+        }
+
+        const auditNote =
+          cancelData.auditNote ||
+          `[ĐÃ HỦY] ${reason || 'Quản lý yêu cầu hủy hóa đơn'} (Bởi: ${staffName || 'Quản lý'} lúc ${new Date().toLocaleString('vi-VN')})`;
+
+        setInvoices(prev => {
+          const next = prev.map(inv =>
+            inv.IDHOADON === invoiceId ? { ...inv, 'Trạng thái': 'Đã hủy', 'Ghi chú': auditNote } : inv
+          );
+          calculateStats(next);
+          return next;
+        });
+
+        const refundSummary =
+          cancelData.refundedMaterialsCount > 0
+            ? ` (đã hoàn kho ${cancelData.refundedMaterialsCount} nguyên liệu BOM${cancelData.customerReversed ? ' & hoàn điểm khách' : ''})`
+            : '';
+        toast.success(`Hủy hóa đơn thành công${refundSummary}!`);
+        return;
+      }
+
+      const auditNote = invoice?.['Ghi chú'];
       const updatedInvoice = invoice
         ? { ...invoice, 'Trạng thái': status, ...(auditNote ? { 'Ghi chú': auditNote } : {}) }
         : { IDHOADON: invoiceId, 'Trạng thái': status, ...(auditNote ? { 'Ghi chú': auditNote } : {}) };
@@ -182,7 +214,10 @@ export const useInvoices = () => {
         throw new Error('Không tìm thấy hóa đơn');
       }
 
-      const finalTotal = Number(invoice['Tổng tiền']) + Number(invoice['VAT'] || 0) - Number(invoice['Giảm giá'] || 0);
+      const hasSeparateSubtotal = invoice['Tạm tính'] !== undefined && invoice['Tạm tính'] !== null;
+      const finalTotal = hasSeparateSubtotal
+        ? Number(invoice['Tổng tiền']) || 0
+        : Math.max(0, Number(invoice['Tổng tiền']) + Number(invoice['VAT'] || 0) - Number(invoice['Giảm giá'] || 0));
       const remainingDebt = Number(invoice['Tiền nợ']) || Math.max(0, finalTotal - (Number(invoice['Khách trả']) || 0));
 
       const updatedInvoice = {
@@ -234,21 +269,26 @@ export const useInvoices = () => {
     }
   }, [invoices]);
 
-  // Delete invoice -> Chuyển thành Soft Delete có lưu vết kiểm toán chống thất thoát
+  // Delete invoice -> Gọi API nguyên tử pos_cancel_invoice (Soft Delete + hoàn kho BOM + hoàn điểm KH)
   const deleteInvoice = useCallback(async (invoiceId: string, reason?: string, staffName?: string) => {
     try {
-      const toastId = toast.loading('Đang chuyển trạng thái hóa đơn sang Đã hủy...');
+      const toastId = toast.loading('Đang hủy hóa đơn và hoàn kho BOM nguyên tử...');
       const cancelReason = reason || 'Quản lý yêu cầu xóa/hủy';
       const cancelledBy = staffName || 'Quản lý';
 
-      const result = await authUtils.apiRequest('HOADON', 'delete', {
-        IDHOADON: invoiceId,
-        cancel_reason: cancelReason,
-        cancelled_by: cancelledBy
+      const cancelRes = await fetch('/api/pos/invoices/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoiceId,
+          reason: cancelReason,
+        }),
       });
+      const result = await cancelRes.json();
 
-      if (!Array.isArray(result) && result.success) {
-        const auditNote = `[ĐÃ HỦY] ${cancelReason} (Bởi: ${cancelledBy} lúc ${new Date().toLocaleString('vi-VN')})`;
+      if (cancelRes.ok && result.success) {
+        const auditNote =
+          result.auditNote || `[ĐÃ HỦY] ${cancelReason} (Bởi: ${cancelledBy} lúc ${new Date().toLocaleString('vi-VN')})`;
         setInvoices(prev => {
           const next = prev.map(inv =>
             inv.IDHOADON === invoiceId ? { ...inv, 'Trạng thái': 'Đã hủy', 'Ghi chú': auditNote } : inv
@@ -256,9 +296,9 @@ export const useInvoices = () => {
           calculateStats(next);
           return next;
         });
-        toast.success('Hóa đơn đã được chuyển sang Đã hủy (Lưu vết kiểm toán chống thất thoát)', { id: toastId });
+        toast.success('Đã hủy hóa đơn, hoàn kho BOM và lưu vết kiểm toán thành công', { id: toastId });
       } else {
-        throw new Error((!Array.isArray(result) && result.message) || 'Lỗi khi hủy hóa đơn');
+        throw new Error(result.error || result.message || 'Lỗi khi hủy hóa đơn');
       }
     } catch (error: any) {
       console.error('Error soft-deleting invoice:', error);

@@ -825,7 +825,8 @@ describe('Đợt 1 (P0): Bộ kiểm thử hồi quy Bảo mật, Auth SSR & Ph�
       })
     );
     expect(resDiamondOk.status).toBe(200);
-    expect(insertedInvoices[0]['Tổng tiền']).toBe(40000);
+    expect(insertedInvoices[0]['Tạm tính']).toBe(40000);
+    expect(insertedInvoices[0]['Tổng tiền']).toBe(32000);
     expect(insertedInvoices[0]['Giảm giá']).toBe(8000);
 
     vi.restoreAllMocks();

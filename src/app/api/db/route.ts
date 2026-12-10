@@ -14,11 +14,12 @@ const SCHEMAS: Record<string, TableSchema> = {
   HOADON: {
     pk: 'IDHOADON',
     columns: [
-      '_RowNumber', 'IDHOADON', 'IDBAN', 'Nhân viên', 'Khách hàng', 'Ngày',
-      'Tổng tiền', 'VAT', 'Giảm giá', 'Khách trả', 'Tiền thừa',
-      'Ghi chú', 'Trạng thái', 'Trạng thái sự dụng bàn', 'Loại thanh toán', 'Hóa đơn chi tiết'
+      '_RowNumber', 'IDHOADON', 'IDBAN', 'Nhân viên', 'Khách hàng', 'Mã khách hàng', 'Ngày',
+      'Tạm tính', 'Tổng tiền', 'VAT', 'Giảm giá', 'Khách trả', 'Tiền thừa', 'Tiền nợ',
+      'Ghi chú', 'Trạng thái', 'Trạng thái sự dụng bàn', 'Trạng thái sử dụng bàn',
+      'Loại thanh toán', 'Hóa đơn chi tiết', 'Lý do hủy', 'Người hủy', 'Thời gian hủy', 'created_at'
     ],
-    numericCols: ['Tổng tiền', 'VAT', 'Giảm giá', 'Khách trả', 'Tiền thừa']
+    numericCols: ['Tạm tính', 'Tổng tiền', 'VAT', 'Giảm giá', 'Khách trả', 'Tiền thừa', 'Tiền nợ']
   },
   HOADONDETAIL: {
     pk: 'IDHOADONDETAIL',
@@ -33,18 +34,26 @@ const SCHEMAS: Record<string, TableSchema> = {
     columns: [
       '_RowNumber', 'IDKHACHHANG', 'Tên khách hàng', 'Số điện thoại', 'Email',
       'Địa chỉ', 'Ngày sinh', 'Giới tính', 'Loại khách hàng', 'Điểm tích lũy',
-      'Tổng chi tiêu', 'Lần mua cuối', 'Ghi chú', 'Trạng thái', 'Ngày tạo',
-      'Ngày cập nhật', 'Hóa đơn liên quan', 'Ưu đãi hiện tại'
+      'Tổng chi tiêu', 'Công nợ', 'Lịch sử mua hàng', 'Lần mua cuối', 'Ghi chú', 'Trạng thái', 'Ngày tạo',
+      'Ngày cập nhật', 'Hóa đơn liên quan', 'Ưu đãi hiện tại', 'created_at'
     ],
-    numericCols: ['Điểm tích lũy', 'Tổng chi tiêu']
+    numericCols: ['Điểm tích lũy', 'Tổng chi tiêu', 'Công nợ']
   },
   NGUYENLIEU: {
     pk: 'IDNguyenLieu',
     columns: [
       '_RowNumber', 'IDNguyenLieu', 'Tên nguyên liệu', 'Đơn vị tính', 'Ghi chú',
-      'Số lượng cảnh báo', 'Đơn vị cơ sở', 'Hệ số quy đổi'
+      'Số lượng tồn', 'Đơn giá nhập gần nhất', 'Số lượng cảnh báo', 'Đơn vị cơ sở', 'Hệ số quy đổi'
     ],
-    numericCols: ['Số lượng cảnh báo', 'Hệ số quy đổi']
+    numericCols: ['Số lượng tồn', 'Đơn giá nhập gần nhất', 'Số lượng cảnh báo', 'Hệ số quy đổi']
+  },
+  KHO_LEDGER: {
+    pk: 'id',
+    columns: [
+      'id', 'created_at', 'id_nguyen_lieu', 'loai_bien_dong', 'so_luong_thay_doi',
+      'ton_truoc', 'ton_sau', 'don_gia', 'ref_type', 'ref_id', 'ghi_chu', 'nhan_vien'
+    ],
+    numericCols: ['so_luong_thay_doi', 'ton_truoc', 'ton_sau', 'don_gia']
   },
   CAUHINH: {
     pk: 'IDCauHinh',
@@ -68,7 +77,7 @@ const SCHEMAS: Record<string, TableSchema> = {
   DSBAN: {
     pk: 'IDBAN',
     columns: [
-      '_RowNumber', 'IDBAN', 'Tên bàn', 'Sức chứa tối đa', 'Trạng thái', 'Lịch sử  bàn', 'Khu vực'
+      '_RowNumber', 'IDBAN', 'Tên bàn', 'Sức chứa tối đa', 'Trạng thái', 'Lịch sử  bàn', 'Lịch sử bàn', 'Khu vực'
     ],
     numericCols: ['Sức chứa tối đa']
   },

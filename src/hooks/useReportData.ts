@@ -46,13 +46,20 @@ interface SanPham {
 export interface ReportData {
   current: {
     revenue: number;
+    receivables: number;
+    cogs: number;
+    grossProfit: number;
+    grossMargin: number;
     orders: number;
+    debtOrders: number;
     averageOrderValue: number;
     products: Array<{
       id: string;
       name: string;
       quantity: number;
       revenue: number;
+      cogs: number;
+      grossProfit: number;
       category: string;
     }>;
     categories: Array<{
@@ -80,6 +87,9 @@ export interface ReportData {
   };
   previous: {
     revenue: number;
+    receivables: number;
+    cogs: number;
+    grossProfit: number;
     orders: number;
     averageOrderValue: number;
   };
@@ -165,9 +175,64 @@ const getPreviousTimeRange = (from: Date, to: Date, type: string) => {
   }
 };
 
-const isPaidStatus = (statusRaw: any): boolean => {
+export const isPaidStatus = (statusRaw: any): boolean => {
   const s = String(statusRaw || '').trim();
-  return s === 'Đã thanh toán' || s === 'Đã hoàn thành' || s === 'Hoàn thành' || s === 'Ghi nợ' || s === 'Nợ một phần';
+  return s === 'Đã thanh toán' || s === 'Đã hoàn thành' || s === 'Hoàn thành';
+};
+
+export const isDebtStatus = (statusRaw: any): boolean => {
+  const s = String(statusRaw || '').trim();
+  return s === 'Ghi nợ' || s === 'Nợ một phần';
+};
+
+/**
+ * Đợt 2 (2.4 & 2.8): Tính giá trị thực thu thuần của hóa đơn (đã cộng VAT, trừ Giảm giá).
+ * - Hóa đơn chuẩn mới (có cột 'Tạm tính'): 'Tổng tiền' đã là thực thu.
+ * - Hóa đơn cũ (chưa có 'Tạm tính'): tính max(0, Tổng tiền + VAT - Giảm giá).
+ */
+export const computeInvoiceNetAmount = (hd: Record<string, any>): number => {
+  const hasSeparateSubtotal = hd['Tạm tính'] !== undefined && hd['Tạm tính'] !== null && hd['Tạm tính'] !== '';
+  if (hasSeparateSubtotal) {
+    return Math.max(0, Number(hd['Tổng tiền']) || 0);
+  }
+  const gross = Number(hd['Tổng tiền']) || 0;
+  const vat = Number(hd['VAT']) || 0;
+  const discount = Number(hd['Giảm giá'] ?? hd['Ưu đãi'] ?? 0) || 0;
+  return Math.max(0, gross + vat - discount);
+};
+
+/**
+ * Tách bạch Doanh thu thực thu (collected) vs Công nợ phải thu (receivable).
+ * Hóa đơn 'Ghi nợ' không được cộng lẫn vào tiền thực thu.
+ */
+export const computeInvoiceCollectedAndDebt = (hd: Record<string, any>): { collected: number; receivable: number } => {
+  const status = String(hd['Trạng thái'] || '').trim();
+  const netTotal = computeInvoiceNetAmount(hd);
+  if (isPaidStatus(status)) {
+    return { collected: netTotal, receivable: 0 };
+  }
+  if (isDebtStatus(status)) {
+    const explicitDebt = Number(hd['Tiền nợ']);
+    const paidRaw = Number(hd['Khách trả'] ?? hd['Đã thanh toán'] ?? 0) || 0;
+    if (status === 'Ghi nợ' && paidRaw <= 0) {
+      return { collected: 0, receivable: Number.isFinite(explicitDebt) && explicitDebt > 0 ? explicitDebt : netTotal };
+    }
+    const collected = Math.min(netTotal, Math.max(0, paidRaw));
+    const receivable = Number.isFinite(explicitDebt) && explicitDebt >= 0 ? explicitDebt : Math.max(0, netTotal - collected);
+    return { collected, receivable };
+  }
+  return { collected: 0, receivable: 0 };
+};
+
+const resolveInvoiceDate = (hd: Record<string, any>): Date | null => {
+  if (hd.created_at) {
+    const d = new Date(hd.created_at);
+    if (!isNaN(d.getTime())) return d;
+  }
+  const rawDate = hd['Ngày'] || hd['Thời gian'];
+  if (!rawDate) return null;
+  const parsed = AuthUtils.parseFlexibleDate(rawDate);
+  return parsed && !isNaN(parsed.getTime()) ? parsed : null;
 };
 
 export const useReportData = (filters: ReportFilters) => {
@@ -222,41 +287,46 @@ export const useReportData = (filters: ReportFilters) => {
         if (sp?.IDSP) productMap.set(String(sp.IDSP), sp);
       });
 
-      // Filter current period data
-      const currentHoaDons = hoaDons.filter((hd: HoaDon) => {
-        const rawDate = hd['Ngày'] || hd['Thời gian'];
-        if (!rawDate) return false;
-        const hoaDonDate = AuthUtils.parseFlexibleDate(rawDate);
-        if (!hoaDonDate || isNaN(hoaDonDate.getTime())) return false;
+      // Filter current period data (ưu tiên created_at TIMESTAMPTZ, fallback Ngày TEXT)
+      const currentValidHoaDons = hoaDons.filter((hd: HoaDon) => {
+        const hoaDonDate = resolveInvoiceDate(hd);
+        if (!hoaDonDate) return false;
         const interval: Interval = { start: timeRange.current.from, end: timeRange.current.to };
-        const totalAmount = Number(hd['Tổng tiền']) || 0;
+        const netAmount = computeInvoiceNetAmount(hd);
         const payMethod = String(hd['Loại thanh toán'] || hd['Hình thức thanh toán'] || 'Tiền mặt');
+        const validStatus = isPaidStatus(hd['Trạng thái']) || isDebtStatus(hd['Trạng thái']);
 
-        return isWithinInterval(hoaDonDate, interval) && 
-               isPaidStatus(hd['Trạng thái']) &&
-               (!filters.minAmount || totalAmount >= filters.minAmount) &&
-               (!filters.maxAmount || totalAmount <= filters.maxAmount) &&
+        return isWithinInterval(hoaDonDate, interval) &&
+               validStatus &&
+               (!filters.minAmount || netAmount >= filters.minAmount) &&
+               (!filters.maxAmount || netAmount <= filters.maxAmount) &&
                (!filters.paymentMethods?.length || filters.paymentMethods.includes(payMethod));
       });
 
-      // Filter previous period data
-      const previousHoaDons = hoaDons.filter((hd: HoaDon) => {
-        const rawDate = hd['Ngày'] || hd['Thời gian'];
-        if (!rawDate) return false;
-        const hoaDonDate = AuthUtils.parseFlexibleDate(rawDate);
-        if (!hoaDonDate || isNaN(hoaDonDate.getTime())) return false;
-        const interval: Interval = { start: timeRange.previous.from, end: timeRange.previous.to };
-        return isWithinInterval(hoaDonDate, interval) && 
-               isPaidStatus(hd['Trạng thái']);
-      });
+      // Tách hóa đơn có doanh thu thực thu và hóa đơn ghi nợ
+      const currentHoaDons = currentValidHoaDons.filter((hd) => computeInvoiceCollectedAndDebt(hd).collected > 0 || isPaidStatus(hd['Trạng thái']));
+      const currentDebtHoaDons = currentValidHoaDons.filter((hd) => computeInvoiceCollectedAndDebt(hd).receivable > 0);
 
-      // Process current period data
-      const currentRevenue = currentHoaDons.reduce((sum: number, hd: HoaDon) => sum + (Number(hd['Tổng tiền']) || 0), 0);
+      // Filter previous period data
+      const previousValidHoaDons = hoaDons.filter((hd: HoaDon) => {
+        const hoaDonDate = resolveInvoiceDate(hd);
+        if (!hoaDonDate) return false;
+        const interval: Interval = { start: timeRange.previous.from, end: timeRange.previous.to };
+        return isWithinInterval(hoaDonDate, interval) &&
+               (isPaidStatus(hd['Trạng thái']) || isDebtStatus(hd['Trạng thái']));
+      });
+      const previousHoaDons = previousValidHoaDons.filter((hd) => computeInvoiceCollectedAndDebt(hd).collected > 0 || isPaidStatus(hd['Trạng thái']));
+
+      // Process current period data: Doanh thu thuần thực thu + Công nợ phải thu
+      const currentRevenue = currentValidHoaDons.reduce((sum: number, hd: HoaDon) => sum + computeInvoiceCollectedAndDebt(hd).collected, 0);
+      const currentReceivables = currentValidHoaDons.reduce((sum: number, hd: HoaDon) => sum + computeInvoiceCollectedAndDebt(hd).receivable, 0);
       const currentOrders = currentHoaDons.length;
+      const currentDebtOrders = currentDebtHoaDons.length;
       const currentAverageOrderValue = currentOrders > 0 ? currentRevenue / currentOrders : 0;
 
       // Process previous period data
-      const previousRevenue = previousHoaDons.reduce((sum: number, hd: HoaDon) => sum + (Number(hd['Tổng tiền']) || 0), 0);
+      const previousRevenue = previousValidHoaDons.reduce((sum: number, hd: HoaDon) => sum + computeInvoiceCollectedAndDebt(hd).collected, 0);
+      const previousReceivables = previousValidHoaDons.reduce((sum: number, hd: HoaDon) => sum + computeInvoiceCollectedAndDebt(hd).receivable, 0);
       const previousOrders = previousHoaDons.length;
       const previousAverageOrderValue = previousOrders > 0 ? previousRevenue / previousOrders : 0;
 
@@ -273,17 +343,29 @@ export const useReportData = (filters: ReportFilters) => {
       const currentInvoiceIds = new Set(
         currentHoaDons.map((hd) => String(hd.IDHOADON || hd.IDHD || ''))
       );
+      const previousInvoiceIds = new Set(
+        previousHoaDons.map((hd) => String(hd.IDHOADON || hd.IDHD || ''))
+      );
 
-      // Process products & categories data
-      const productStats = new Map<string, { id: string; name: string; quantity: number; revenue: number; category: string }>();
+      // Process products, categories & COGS / Gross Profit
+      const productStats = new Map<string, { id: string; name: string; quantity: number; revenue: number; cogs: number; grossProfit: number; category: string }>();
       const categoryStats = new Map<string, { name: string; revenue: number; orders: number; percentage: number }>();
+      let currentCogs = 0;
+      let previousCogs = 0;
 
       details.forEach((detail: HoaDonDetail) => {
         const invoiceId = String(detail.IDHOADON || detail.IDHD || '');
-        if (!currentInvoiceIds.has(invoiceId)) return;
-
         const productId = String(detail.IDSP || '');
         const product = productMap.get(productId);
+        const quantity = Math.max(1, Number(detail['Số lượng']) || 1);
+        const unitCost = Math.max(0, Number(product?.['Giá vốn']) || 0);
+        const lineCogs = quantity * unitCost;
+
+        if (previousInvoiceIds.has(invoiceId)) {
+          previousCogs += lineCogs;
+        }
+        if (!currentInvoiceIds.has(invoiceId)) return;
+
         const category = String(product?.['Loại sản phẩm'] || detail['Loại sản phẩm'] || 'Đồ uống');
         const productName = String(product?.['Tên sản phẩm'] || detail['Tên sản phẩm'] || `Sản phẩm ${productId}`);
 
@@ -291,20 +373,24 @@ export const useReportData = (filters: ReportFilters) => {
           return;
         }
 
-        const quantity = Math.max(1, Number(detail['Số lượng']) || 1);
         const unitPrice = Number(detail['Đơn giá']) || Number(product?.['Đơn giá']) || 25000;
         const revenue = Number(detail['Thành tiền']) || quantity * unitPrice;
+        currentCogs += lineCogs;
 
         if (productStats.has(productId)) {
           const existing = productStats.get(productId)!;
           existing.quantity += quantity;
           existing.revenue += revenue;
+          existing.cogs += lineCogs;
+          existing.grossProfit = existing.revenue - existing.cogs;
         } else {
           productStats.set(productId, {
             id: productId,
             name: productName,
             quantity,
             revenue,
+            cogs: lineCogs,
+            grossProfit: revenue - lineCogs,
             category
           });
         }
@@ -323,16 +409,20 @@ export const useReportData = (filters: ReportFilters) => {
         }
       });
 
+      const currentGrossProfit = currentRevenue - currentCogs;
+      const currentGrossMargin = currentRevenue > 0 ? (currentGrossProfit / currentRevenue) * 100 : 0;
+      const previousGrossProfit = previousRevenue - previousCogs;
+
       const totalCategoryRevenue = Array.from(categoryStats.values()).reduce((s, c) => s + c.revenue, 0) || currentRevenue;
       categoryStats.forEach(category => {
         category.percentage = totalCategoryRevenue > 0 ? (category.revenue / totalCategoryRevenue) * 100 : 0;
       });
 
-      // Process payment methods
+      // Process payment methods (chỉ tính trên phần thực thu, Ghi nợ tách sang receivables)
       const paymentStats = new Map<string, { method: string; count: number; revenue: number; percentage: number }>();
       currentHoaDons.forEach((hd: HoaDon) => {
         const method = String(hd['Loại thanh toán'] || hd['Hình thức thanh toán'] || 'Tiền mặt');
-        const revenue = Number(hd['Tổng tiền']) || 0;
+        const revenue = computeInvoiceCollectedAndDebt(hd).collected;
         
         if (paymentStats.has(method)) {
           const existing = paymentStats.get(method)!;
@@ -364,13 +454,12 @@ export const useReportData = (filters: ReportFilters) => {
       }
 
       currentHoaDons.forEach((hd: HoaDon) => {
-        const rawDate = hd['Ngày'] || hd['Thời gian'];
-        const hoaDonDate = AuthUtils.parseFlexibleDate(rawDate);
-        if (!hoaDonDate || isNaN(hoaDonDate.getTime())) return;
+        const hoaDonDate = resolveInvoiceDate(hd);
+        if (!hoaDonDate) return;
         const date = format(hoaDonDate, 'dd/MM/yyyy', { locale: vi });
         if (dailyStats.has(date)) {
           const existing = dailyStats.get(date)!;
-          existing.revenue += Number(hd['Tổng tiền']) || 0;
+          existing.revenue += computeInvoiceCollectedAndDebt(hd).collected;
           existing.orders += 1;
         }
       });
@@ -382,21 +471,25 @@ export const useReportData = (filters: ReportFilters) => {
       }
 
       currentHoaDons.forEach((hd: HoaDon) => {
-        const rawDate = hd['Ngày'] || hd['Thời gian'];
-        const hoaDonDate = AuthUtils.parseFlexibleDate(rawDate);
-        if (!hoaDonDate || isNaN(hoaDonDate.getTime())) return;
+        const hoaDonDate = resolveInvoiceDate(hd);
+        if (!hoaDonDate) return;
         const hour = hoaDonDate.getHours();
         const existing = hourlyStats.get(hour);
         if (existing) {
           existing.orders += 1;
-          existing.revenue += Number(hd['Tổng tiền']) || 0;
+          existing.revenue += computeInvoiceCollectedAndDebt(hd).collected;
         }
       });
 
       const reportData: ReportData = {
         current: {
           revenue: currentRevenue,
+          receivables: currentReceivables,
+          cogs: currentCogs,
+          grossProfit: currentGrossProfit,
+          grossMargin: currentGrossMargin,
           orders: currentOrders,
+          debtOrders: currentDebtOrders,
           averageOrderValue: currentAverageOrderValue,
           products: Array.from(productStats.values()).sort((a, b) => b.quantity - a.quantity),
           categories: Array.from(categoryStats.values()).sort((a, b) => b.revenue - a.revenue),
@@ -406,6 +499,9 @@ export const useReportData = (filters: ReportFilters) => {
         },
         previous: {
           revenue: previousRevenue,
+          receivables: previousReceivables,
+          cogs: previousCogs,
+          grossProfit: previousGrossProfit,
           orders: previousOrders,
           averageOrderValue: previousAverageOrderValue
         },
