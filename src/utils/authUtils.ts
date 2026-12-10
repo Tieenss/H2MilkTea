@@ -287,18 +287,9 @@ class AuthUtils {
             };
         });
 
-        // 3. Kiểm tra xem ngày hóa đơn mới nhất có bị cũ quá 10 ngày so với hiện tại không (ví dụ dữ liệu gốc 06/2025)
+        // 3. Đợt 3 (3.9): Tắt cơ chế tự "xào ngày" (shouldShiftDates) để giữ nguyên trung thực ngày chứng từ thật
         const now = new Date();
-        let maxInvoiceTime = 0;
-        hoadon.forEach((hd: any) => {
-            const d = this.parseFlexibleDate(hd['Ngày'] || hd['Thời gian']);
-            if (d && d.getTime() > maxInvoiceTime) {
-                maxInvoiceTime = d.getTime();
-            }
-        });
-
-        const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
-        const shouldShiftDates = maxInvoiceTime > 0 && (now.getTime() - maxInvoiceTime > tenDaysMs);
+        const shouldShiftDates = false;
 
         const staffNames = dsnv.map((nv: any) => nv['Họ và Tên'] || nv.username).filter(Boolean);
         const customerNames = khachhang.map((kh: any) => kh['Tên khách hàng']).filter(Boolean);
@@ -360,33 +351,9 @@ class AuthUtils {
             };
         });
 
-        // 5. Dịch chuyển ngày cho NHAPXUATKHO và KIEMKEKHO nếu là dữ liệu năm 2025
-        nhapxuat = nhapxuat.map((tx: any, idx: number) => {
-            const d = this.parseFlexibleDate(tx.NgayGiaoDich);
-            if (!d || (now.getTime() - d.getTime() > 45 * 86400000)) {
-                const shifted = new Date(now.getTime() - ((idx * 3 + 1) % 25) * 86400000);
-                shifted.setHours(9 + (idx % 8), 15, 0);
-                return {
-                    ...tx,
-                    NgayGiaoDich: this.formatVNDateTime(shifted)
-                };
-            }
-            return tx;
-        });
-
-        kiemke = kiemke.map((kk: any, idx: number) => {
-            const d = this.parseFlexibleDate(kk.NgayKiemKe);
-            if (!d || (now.getTime() - d.getTime() > 60 * 86400000)) {
-                // Giữ 1 kiểm kê > 31 ngày trước để test cảnh báo quá hạn, các kiểm kê còn lại trong tháng này
-                const daysAgo = idx === 0 ? 35 : ((idx * 5 + 2) % 20);
-                const shifted = new Date(now.getTime() - daysAgo * 86400000);
-                return {
-                    ...kk,
-                    NgayKiemKe: this.formatVNDateOnly(shifted)
-                };
-            }
-            return kk;
-        });
+        // 5. Giữ nguyên ngày thật của NHAPXUATKHO và KIEMKEKHO (không tự xào ngày)
+        nhapxuat = nhapxuat.map((tx: any) => ({ ...tx }));
+        kiemke = kiemke.map((kk: any) => ({ ...kk }));
 
         this.demoData = {
             'DSNV': dsnv.map((item: any) => ({ ...item })),

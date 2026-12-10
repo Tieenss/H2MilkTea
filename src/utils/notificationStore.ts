@@ -15,68 +15,9 @@ export interface AppNotification {
 
 const STORAGE_KEY = 'h2_notifications_data';
 
-export const INITIAL_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'notif-1',
-    title: 'Cảnh báo tồn kho',
-    message: 'Nguyên liệu Bột sữa và Trân châu đen sắp chạm ngưỡng an toàn (còn dưới 5kg)',
-    time: '5 phút trước',
-    createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-    type: 'warning',
-    unread: true,
-    route: '/inventory/transactions',
-    actionLabel: 'Kiểm tra kho',
-    category: 'inventory',
-  },
-  {
-    id: 'notif-2',
-    title: 'Đơn hàng mới từ QR bàn',
-    message: 'Bàn 3 vừa gửi đơn order trà sữa qua mã QR cần thu ngân xác nhận',
-    time: '12 phút trước',
-    createdAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
-    type: 'info',
-    unread: true,
-    route: '/pos',
-    actionLabel: 'Mở POS xem bàn',
-    category: 'order',
-  },
-  {
-    id: 'notif-3',
-    title: 'Khu vực bếp KDS',
-    message: 'Có 3 đơn pha chế đang chờ thực hiện quá 15 phút tại quầy bar',
-    time: '25 phút trước',
-    createdAt: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
-    type: 'warning',
-    unread: true,
-    route: '/kitchen',
-    actionLabel: 'Mở Bếp KDS',
-    category: 'kitchen',
-  },
-  {
-    id: 'notif-4',
-    title: 'Cài đặt mẫu in tem & VAT',
-    message: 'Đã kích hoạt tính năng in tem tách món và cấu hình thuế VAT mới',
-    time: '1 giờ trước',
-    createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
-    type: 'success',
-    unread: false,
-    route: '/receipt-settings',
-    actionLabel: 'Cấu hình mẫu in',
-    category: 'system',
-  },
-  {
-    id: 'notif-5',
-    title: 'Đồng bộ Google Drive',
-    message: 'Kiểm tra trạng thái sao lưu dữ liệu tự động lên đám mây',
-    time: '2 giờ trước',
-    createdAt: new Date(Date.now() - 120 * 60 * 1000).toISOString(),
-    type: 'info',
-    unread: false,
-    route: '/settingdata',
-    actionLabel: 'Xem sao lưu',
-    category: 'system',
-  },
-];
+// Đợt 3 (3.8): Bỏ toàn bộ 5 thông báo mẫu giả hardcode (Bàn 3, 3 đơn quá 15p, Google Drive...)
+// Danh sách thông báo chỉ ghi nhận sự kiện & cảnh báo thật từ DB / Realtime.
+export const INITIAL_NOTIFICATIONS: AppNotification[] = [];
 
 export function getStoredNotifications(): AppNotification[] {
   if (typeof window === 'undefined') return INITIAL_NOTIFICATIONS;

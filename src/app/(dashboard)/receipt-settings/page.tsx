@@ -319,7 +319,7 @@ export default function ReceiptSettingsPage() {
       </div>
 
       {/* Navigation Mode Tabs */}
-      <div className="flex items-center gap-2 border-b pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Button
           type="button"
           variant={currentTab === 'pos' ? 'default' : 'outline'}

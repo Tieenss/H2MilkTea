@@ -103,7 +103,7 @@ export const calculateWeekdayFactor = (weekday: number): number => {
   return factors[weekday] || 1.0;
 };
 
-// Generate forecast data
+// Generate forecast data (Đợt 3 - 3.4: dùng đơn giá nhập thật, bỏ hardcode 45000 & hệ số mùa/thứ giả)
 export const generateForecastData = (
   materialId: string,
   materialName: string,
@@ -111,11 +111,13 @@ export const generateForecastData = (
   period: number,
   method: string,
   unit: string = 'Kg',
-  startIndex: number = 1
+  startIndex: number = 1,
+  unitPrice: number = 0
 ): ForecastData[] => {
   const forecasts: ForecastData[] = [];
   const today = new Date();
   const methodLabel = getForecastMethodLabel(method);
+  const safeUnitPrice = Math.max(0, Number(unitPrice) || 0);
   
   for (let i = 1; i <= period; i++) {
     const forecastDate = new Date(today);
@@ -136,10 +138,7 @@ export const generateForecastData = (
         forecastValue = calculateMovingAverage(historicalData, 7);
     }
     
-    // Apply seasonal and weekday adjustments
-    const seasonalFactor = calculateSeasonalFactor(forecastDate.getMonth() + 1);
-    const weekdayFactor = calculateWeekdayFactor(forecastDate.getDay());
-    forecastValue *= seasonalFactor * weekdayFactor;
+    forecastValue = Math.max(0, forecastValue);
     
     const globalIndex = startIndex + i - 1;
     const forecast: ForecastData = {
@@ -153,9 +152,9 @@ export const generateForecastData = (
       TyLeChinhXac: 0,
       PhuongPhapDuBao: method,
       DonViTinh: unit,
-      DonGia: 45000,
-      GiaTriDuBao: Math.round(forecastValue * 45000),
-      GhiChu: `Dự báo ${methodLabel} cho ${materialName}`,
+      DonGia: safeUnitPrice,
+      GiaTriDuBao: Math.round(forecastValue * safeUnitPrice),
+      GhiChu: `Dự báo ${methodLabel} (BOM + Xuất kho) cho ${materialName}`,
       TrangThai: 'Đang thực hiện'
     };
     

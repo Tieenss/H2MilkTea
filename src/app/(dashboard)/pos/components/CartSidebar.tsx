@@ -567,14 +567,33 @@ const CartItemCard: React.FC<CartItemCardProps> = ({
   }, [item.quantity]);
 
   const handleQuantityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newQuantity = parseInt(e.target.value) || 1;
-    setLocalQuantity(newQuantity);
+    const raw = e.target.value;
+    if (raw === '') {
+      setLocalQuantity(1);
+      return;
+    }
+    const parsed = parseInt(raw, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setLocalQuantity(1);
+      if (item.quantity !== 1) {
+        onAdjustQuantity(item.id, 1 - item.quantity);
+      }
+      return;
+    }
+    const clamped = Math.min(99, parsed);
+    setLocalQuantity(clamped);
+    if (clamped !== item.quantity) {
+      onAdjustQuantity(item.id, clamped - item.quantity);
+    }
   };
 
   const handleQuantityBlur = () => {
-    if (localQuantity !== item.quantity) {
-      const diff = localQuantity - item.quantity;
-      onAdjustQuantity(item.id, diff);
+    const safeQty = Math.max(1, Math.min(99, Number(localQuantity) || 1));
+    if (safeQty !== localQuantity) {
+      setLocalQuantity(safeQty);
+    }
+    if (safeQty !== item.quantity) {
+      onAdjustQuantity(item.id, safeQty - item.quantity);
     }
   };
 

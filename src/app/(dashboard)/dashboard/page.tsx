@@ -32,6 +32,51 @@ const DashboardPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [favoriteApps, setFavoriteApps] = useState<string[]>([]);
+  const [liveMetrics, setLiveMetrics] = useState<{
+    tablesCount: number;
+    productsCount: number;
+    bomCount: number;
+    bomProductsCount: number;
+    loaded: boolean;
+  }>({
+    tablesCount: 0,
+    productsCount: 0,
+    bomCount: 0,
+    bomProductsCount: 0,
+    loaded: false,
+  });
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [tablesRes, productsRes, bomRes] = await Promise.all([
+          authUtils.getAllBan(),
+          authUtils.getAllSanPham(),
+          authUtils.getAllCauHinh(),
+        ]);
+        if (cancelled) return;
+        const tables = Array.isArray(tablesRes) ? tablesRes : [];
+        const products = Array.isArray(productsRes) ? productsRes : [];
+        const boms = Array.isArray(bomRes) ? bomRes : [];
+        const activeBoms = boms.filter((b: any) => b?.['Trạng thái'] !== 'Ngừng hoạt động');
+        const bomProductIds = new Set(activeBoms.map((b: any) => String(b?.IDSP || '').trim()).filter(Boolean));
+        setLiveMetrics({
+          tablesCount: tables.length,
+          productsCount: products.length,
+          bomCount: activeBoms.length,
+          bomProductsCount: bomProductIds.size,
+          loaded: true,
+        });
+      } catch {
+        // Giữ trạng thái fallback an toàn nếu chưa tải được
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -344,7 +389,9 @@ const DashboardPage = () => {
               <h3 className="font-bold text-stone-900 dark:text-white">Trung tâm Điều hành Ca (Shift Command Center)</h3>
             </div>
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-              ● ERP ACID &amp; BOM 100%
+              {liveMetrics.loaded
+                ? `● BOM phủ ${liveMetrics.productsCount > 0 ? Math.round((liveMetrics.bomProductsCount / liveMetrics.productsCount) * 100) : 0}% (${liveMetrics.bomProductsCount}/${liveMetrics.productsCount} món)`
+                : '● Đang đồng bộ CSDL...'}
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -364,7 +411,7 @@ const DashboardPage = () => {
               </div>
               <div>
                 <div className="text-xl font-extrabold text-stone-900 dark:text-white num-tabular">
-                  15 Bàn &amp; QR
+                  {liveMetrics.loaded ? `${liveMetrics.tablesCount} Bàn & QR` : '...'}
                 </div>
                 <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
                   Đồng bộ giỏ hàng OCC đa thiết bị &amp; điều phối KDS tức thì
@@ -386,10 +433,10 @@ const DashboardPage = () => {
               </div>
               <div>
                 <div className="text-xl font-extrabold text-[#15803D] dark:text-emerald-400 num-tabular">
-                  53 Món • 129 BOM
+                  {liveMetrics.loaded ? `${liveMetrics.productsCount} Món • ${liveMetrics.bomCount} BOM` : '...'}
                 </div>
                 <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
-                  Khấu trừ kho Non-blocking &amp; phân tích biên lợi nhuận gộp
+                  Trừ kho BOM nguyên tử (ACID) &amp; phân tích biên lợi nhuận gộp
                 </p>
               </div>
             </Link>

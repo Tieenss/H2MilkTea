@@ -66,15 +66,29 @@ describe('Phase 6: UI/UX & System Polish (Items #8, #9, #15, #17)', () => {
   });
 
   describe('Item #15: Top Notification Bell, Green Dot & Management', () => {
-    it('initializes with default notifications containing unread items', () => {
+    it('initializes with empty notifications (no hardcoded fake alerts - Phase 3.8)', () => {
       const notifs = getStoredNotifications();
-      expect(notifs.length).toBeGreaterThan(0);
-      const unread = getUnreadCount(notifs);
-      expect(unread).toBeGreaterThan(0);
+      expect(Array.isArray(notifs)).toBe(true);
+      expect(notifs.length).toBe(0);
+      expect(getUnreadCount(notifs)).toBe(0);
     });
 
     it('marks a single notification as read, removing its unread status and decreasing unread count', () => {
-      const initial = resetDefaultNotifications();
+      saveNotifications([
+        {
+          id: 'real-inv-1',
+          title: 'Cảnh báo tồn kho',
+          message: 'Sữa tươi sắp hết',
+          time: 'Vừa xong',
+          createdAt: new Date().toISOString(),
+          type: 'warning',
+          unread: true,
+          route: '/inventory/transactions',
+          actionLabel: 'Kiểm tra kho',
+          category: 'inventory',
+        },
+      ]);
+      const initial = getStoredNotifications();
       const firstUnread = initial.find((n) => n.unread)!;
       expect(firstUnread).toBeDefined();
 
@@ -98,8 +112,22 @@ describe('Phase 6: UI/UX & System Polish (Items #8, #9, #15, #17)', () => {
       expect(getStoredNotifications().length).toBe(0);
     });
 
-    it('supports functional routing link on each notification', () => {
-      const notifs = resetDefaultNotifications();
+    it('supports functional routing link on stored real notifications', () => {
+      saveNotifications([
+        {
+          id: 'real-inv-2',
+          title: 'Cảnh báo tồn kho',
+          message: 'Trà Oolong sắp hết',
+          time: 'Vừa xong',
+          createdAt: new Date().toISOString(),
+          type: 'warning',
+          unread: true,
+          route: '/inventory/transactions',
+          actionLabel: 'Kiểm tra kho',
+          category: 'inventory',
+        },
+      ]);
+      const notifs = getStoredNotifications();
       const inventoryNotif = notifs.find((n) => n.category === 'inventory')!;
       expect(inventoryNotif.route).toBe('/inventory/transactions');
       expect(inventoryNotif.actionLabel).toBeDefined();

@@ -46,18 +46,31 @@ export const useInventoryTransactions = () => {
       );
     });
 
-    const tongNhap = data
+    // Đợt 3 (3.3): Tách bạch Giá trị nhập/xuất (VNĐ) với Số mã/số dòng hàng, chỉ tính phiếu 'Hoàn thành'
+    const completedTx = data.filter((t) => !t.TrangThai || t.TrangThai === 'Hoàn thành');
+
+    const tongNhap = completedTx
       .filter((t) => t.LoaiGiaoDich === 'Nhập kho')
       .reduce((sum, t) => sum + (Number(t.TongTien) || 0), 0);
 
-    const tongXuat = data
+    const tongXuat = completedTx
       .filter((t) => t.LoaiGiaoDich === 'Xuất kho')
       .reduce((sum, t) => sum + (Number(t.TongTien) || 0), 0);
+
+    const distinctMaterials = new Set<string>();
+    completedTx.forEach((t) => {
+      if (Array.isArray(t.ChiTiet)) {
+        t.ChiTiet.forEach((d) => {
+          if (d?.IDNguyenLieu) distinctMaterials.add(String(d.IDNguyenLieu));
+        });
+      }
+    });
 
     setStats({
       tongNhap,
       tongXuat,
-      tonKho: Math.max(0, tongNhap - tongXuat),
+      // tonKho biểu diễn số mã NVL đang luân chuyển (không nhầm giá trị VNĐ sang số lượng)
+      tonKho: distinctMaterials.size,
       giaTriTonKho: Math.max(0, tongNhap - tongXuat),
       soGiaoDichThang: monthlyTransactions.length,
       soGiaoDichNgay: dailyTransactions.length,

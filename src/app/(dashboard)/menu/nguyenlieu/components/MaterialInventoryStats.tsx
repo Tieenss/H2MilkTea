@@ -29,13 +29,18 @@ export const MaterialInventoryStats: React.FC<MaterialInventoryStatsProps> = ({ 
   }
 
   const totalMaterials = stats.length;
-  const totalNhap = stats.reduce((sum, item) => sum + item['Số lượng nhập'], 0);
-  const totalBan = stats.reduce((sum, item) => sum + item['Số lượng bán'], 0);
-  const totalTon = stats.reduce((sum, item) => sum + item['Số lượng tồn'], 0);
+  const inStockSkus = stats.filter(item => item['Số lượng tồn'] > 0).length;
   const totalGiaTri = stats.reduce((sum, item) => sum + item['Giá trị tồn'], 0);
-  
-  const outOfStockMaterials = stats.filter(item => item['Số lượng tồn'] <= 0);
-  const lowStockMaterials = stats.filter(item => item['Số lượng tồn'] > 0 && item['Số lượng tồn'] <= 10);
+
+  // Đợt 3 (3.3): Cảnh báo "Sắp hết" đúng chuẩn (ton > 0 && ton <= canhBao) & không cộng dồn khác đơn vị (Kg + Lít + Gói)
+  const outOfStockMaterials = stats.filter(item =>
+    item.isOutOfStock !== undefined ? item.isOutOfStock : item['Số lượng tồn'] <= 0
+  );
+  const lowStockMaterials = stats.filter(item => {
+    if (item.isLowStock !== undefined) return item.isLowStock;
+    const threshold = Number(item['Số lượng cảnh báo']) || 0;
+    return item['Số lượng tồn'] > 0 && threshold > 0 && item['Số lượng tồn'] <= threshold;
+  });
 
   return (
     <div className="space-y-6">
@@ -43,58 +48,58 @@ export const MaterialInventoryStats: React.FC<MaterialInventoryStatsProps> = ({ 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tổng NVL</CardTitle>
+            <CardTitle className="text-sm font-medium">Tổng mã NVL</CardTitle>
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatNumber(totalMaterials)}</div>
             <p className="text-xs text-muted-foreground">
-              Loại nguyên vật liệu
+              {formatNumber(inStockSkus)} mã đang còn tồn kho
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tổng nhập</CardTitle>
-            <TrendingUp className="h-4 w-4 text-green-600" />
+            <CardTitle className="text-sm font-medium">Sắp hết hàng</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">
-              {formatNumber(totalNhap)}
+            <div className="text-2xl font-bold text-amber-600">
+              {formatNumber(lowStockMaterials.length)}
             </div>
             <p className="text-xs text-muted-foreground">
-              Số lượng đã nhập
+              Mã NVL có tồn &gt; 0 và ≤ định mức cảnh báo
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tổng bán</CardTitle>
+            <CardTitle className="text-sm font-medium">Đã hết hàng</CardTitle>
             <TrendingDown className="h-4 w-4 text-red-600" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-red-600">
-              {formatNumber(totalBan)}
+              {formatNumber(outOfStockMaterials.length)}
             </div>
             <p className="text-xs text-muted-foreground">
-              Số lượng đã bán
+              Mã NVL có tồn kho = 0 cần nhập bổ sung
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tổng tồn</CardTitle>
-            <Package className="h-4 w-4 text-blue-600" />
+            <CardTitle className="text-sm font-medium">Tổng giá trị tồn</CardTitle>
+            <TrendingUp className="h-4 w-4 text-blue-600" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-blue-600">
-              {formatNumber(totalTon)}
+              {formatNumber(totalGiaTri)} đ
             </div>
             <p className="text-xs text-muted-foreground">
-              Giá trị: {formatNumber(totalGiaTri)} VNĐ
+              Quy đổi thống nhất theo VNĐ (không cộng gộp khác đơn vị)
             </p>
           </CardContent>
         </Card>

@@ -1196,20 +1196,20 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       {/* ============================================================ */}
       {/* 2. DESKTOP FULL HEADER (Screens >= 768px)                     */}
       {/* ============================================================ */}
-      <div className="hidden md:block bg-white shadow-xs border-b border-slate-200 px-6 py-4 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-sm">
-              <ChefHat className="w-6 h-6" />
+      <div className="hidden md:block bg-white shadow-xs border-b border-slate-200 px-4 lg:px-6 py-3.5 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-sm">
+              <ChefHat className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-xl lg:text-2xl font-bold text-slate-900 flex items-center gap-2">
-                Màn Hình Nhà Bếp & Quầy Pha Chế (KDS)
-                <Badge className="bg-orange-100 text-orange-800 border-orange-200 text-xs">
+            <div className="min-w-0">
+              <h1 className="text-lg lg:text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2 leading-tight">
+                <span>Màn Hình Nhà Bếp &amp; Quầy Pha Chế (KDS)</span>
+                <Badge className="bg-orange-100 text-orange-800 border-orange-200 text-xs shrink-0">
                   TRẠM {stationId.toUpperCase()}
                 </Badge>
               </h1>
-              <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5 flex-wrap">
+              <div className="flex items-center gap-2.5 text-xs text-slate-500 mt-0.5 flex-wrap">
                 <span className="flex items-center gap-1 font-medium text-slate-700">
                   <Clock className="w-3.5 h-3.5 text-orange-500" />
                   {currentTime.toLocaleString('vi-VN')}
@@ -1236,7 +1236,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
           </div>
 
           {/* Action Controls */}
-          <div className="flex items-center gap-2 relative">
+          <div className="flex flex-wrap items-center gap-2 relative shrink-0">
             <Button
               onClick={() => fetchOrders(true)}
               variant="outline"

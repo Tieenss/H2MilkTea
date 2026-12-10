@@ -62,10 +62,9 @@ describe('Floating Bubbles UX (QA Feedback & Agent AI)', () => {
       expect(qaSrc).not.toContain('isMinimizedPill');
     });
 
-    it('mounts QABugReporter lazily for Admin in /order layout', () => {
+    it('does not mount QABugReporter in /order layout so customer buttons stay unobstructed (Phase 3 - 3.7)', () => {
       const orderLayoutSrc = readSrc('src/app/order/layout.tsx');
-      expect(orderLayoutSrc).toContain('QABugReporter');
-      expect(orderLayoutSrc).toContain('isAdminUser');
+      expect(orderLayoutSrc).not.toContain('QABugReporter');
     });
 
     it('uses useDraggableFloatingBubble and scroll isolation in both GlobalAssistant and CustomerChatbot', () => {

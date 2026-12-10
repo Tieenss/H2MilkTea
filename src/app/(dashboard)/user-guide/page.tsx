@@ -55,7 +55,7 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
   'erp-bom-cogs': ['bom', 'công thức', 'định lượng', 'giá vốn', 'cogs', 'lợi nhuận', 'chấm đỏ', 'nguyên liệu', 'thứ tự nhập'],
   'print-bridge-1click': ['trạm in', 'máy in', 'in từ xa', '1-click', 'bat', '18181', 'tem ly', 'k80', 'usb'],
   'diagnostics-notifications': ['thông báo', 'tinh tinh', 'chẩn đoán', 'máy tính', 'desktop', 'tài khoản mới', 'sức khỏe'],
-  'admin-defense-guard': ['bảo vệ đồ án', '2026', 'mã pin', 'bật tắt bếp', 'kds', 'sepay', 'webhook', 'khôi phục mẫu'],
+  'admin-defense-guard': ['bảo vệ đồ án', 'mã pin', 'bật tắt bếp', 'kds', 'sepay', 'webhook', 'khôi phục mẫu'],
   orders: ['đơn hàng', 'hóa đơn', 'in hóa đơn', 'chờ xác nhận', 'đã thanh toán', 'hủy đơn'],
   customers: ['khách hàng', 'thành viên', 'vip', 'kim cương', 'tích điểm', 'giảm giá', 'thêm nhanh'],
   menu: ['menu', 'sản phẩm', 'món mới', 'đơn giá', 'đồ uống', 'trà sữa'],
@@ -1532,7 +1532,7 @@ export default function UserGuidePage() {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 lg:ml-0">
+        <div className="flex-1 lg:ml-0">
           <div className="max-w-4xl mx-auto px-6 py-8">
             {filteredSections.length === 0 ? (
               <Card className="border-dashed border-gray-300 bg-gray-50/70">
@@ -1563,7 +1563,7 @@ export default function UserGuidePage() {
               ))
             )}
           </div>
-        </main>
+        </div>
       </div>
     </div>
   );

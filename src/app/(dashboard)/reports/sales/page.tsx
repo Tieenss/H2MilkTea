@@ -198,10 +198,12 @@ const SalesReport = () => {
           <p className="text-sm text-stone-600 dark:text-slate-400">Phân tích chi tiết doanh số và xu hướng bán hàng</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={handleSeedDemo} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50">
-            <Database className="h-4 w-4 mr-2" />
-            Đồng bộ DB Mẫu (Test)
-          </Button>
+          {process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SHOW_DEV_SEED === 'true' && (
+            <Button variant="outline" size="sm" onClick={handleSeedDemo} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50">
+              <Database className="h-4 w-4 mr-2" />
+              Đồng bộ DB Mẫu (Test)
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={refresh}>
             <RefreshCw className="h-4 w-4 mr-2" />
             Làm mới

@@ -701,6 +701,13 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
 
     const pollRemotePrintQueue = async () => {
       if (!pollActive || isLikelyMobileOrTablet()) return;
+      // Đợt 3 (3.6): Chỉ poll hàng đợi in khi tab đang hiển thị tại các trang vận hành POS/Bếp/Đơn hàng
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      const curPath = pathnameRef.current || '';
+      const isPrintRelevantRoute =
+        curPath.startsWith('/pos') || curPath.startsWith('/kitchen') || curPath.startsWith('/orders');
+      if (!isPrintRelevantRoute) return;
+
       try {
         const res = await fetch('/api/print/dispatch?claim=1', { cache: 'no-store' });
         if (!res.ok) return;
@@ -714,7 +721,7 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
       }
     };
 
-    const printPollTimer = setInterval(pollRemotePrintQueue, 2500);
+    const printPollTimer = setInterval(pollRemotePrintQueue, 10000);
 
     return () => {
       pollActive = false;

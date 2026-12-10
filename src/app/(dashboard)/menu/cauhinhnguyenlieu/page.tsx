@@ -188,7 +188,9 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
 
                 configs.forEach((cfg: any) => {
                     const mat = materialMap.get(String(cfg.IDNguyenLieu || '').trim());
-                    const unitCost = Number(mat?.['Giá nhập'] ?? mat?.['Đơn giá'] ?? cfg['Giá vốn'] ?? 0) || 0;
+                    const unitCost = Number(
+                        mat?.['Đơn giá nhập gần nhất'] ?? mat?.['Giá nhập'] ?? mat?.['Đơn giá'] ?? cfg['Giá vốn'] ?? 0
+                    ) || 0;
                     if (unitCost <= 0) return;
 
                     const convertedQty = Number(cfg['Số lượng quy đổi']) || 0;
@@ -211,7 +213,10 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
                     cogs += factor * unitCost;
                 });
 
-                const roundedCogs = Math.round(cogs);
+                // Đợt 3 (3.2): Nếu NVL chưa có đơn giá nhập -> đối chiếu Giá vốn chuẩn của DMHH (tránh hiển thị 0đ / 100% lãi gộp mâu thuẫn)
+                const fallbackProductCost = Math.max(0, Number(prod['Giá vốn']) || 0);
+                const resolvedCogs = cogs > 0 ? cogs : fallbackProductCost;
+                const roundedCogs = Math.round(resolvedCogs);
                 const grossProfit = Math.max(0, sellingPrice - roundedCogs);
                 const marginPercent = sellingPrice > 0 ? Math.round((grossProfit / sellingPrice) * 1000) / 10 : 0;
 

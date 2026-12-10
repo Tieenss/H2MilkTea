@@ -343,7 +343,7 @@ export const InvoiceDataTable: React.FC<InvoiceDataTableProps> = ({
 
       <div className="flex items-center justify-end space-x-2 py-4">
         <div className="text-xs text-muted-foreground">
-          Trang {table.getState().pagination?.pageIndex ?? 0 + 1}
+          Trang {(table.getState().pagination?.pageIndex ?? 0) + 1}
         </div>
       </div>
     </div>
