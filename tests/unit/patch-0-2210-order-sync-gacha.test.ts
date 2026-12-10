@@ -170,7 +170,11 @@ describe('Patch 0.2210: Order Sync, Gacha 60FPS & Cancellation Flow', () => {
   describe('5. POS Order Cancellation Cart Deduction', () => {
     it('correctly deducts cancelled order items from existing cart draft', async () => {
       const { POST: decisionRoute } = await import('@/app/api/pos/orders/decision/route');
-      vi.mocked(getAuthenticatedStaff).mockResolvedValue({ id: 'staff_1', email: 'cashier@h2.vn' } as any);
+      vi.mocked(getAuthenticatedStaff).mockResolvedValue({
+        id: 'staff_1',
+        email: 'cashier@h2.vn',
+        user_metadata: { username: 'cashier', role: 'Thu ngân', viewPermissions: 'POS Bán hàng, Đơn hàng' },
+      } as any);
 
       let draftCart = [
         { productId: 'sp_tra_sua', productName: 'Trà sữa Oolong', quantity: 3, unitPrice: 30000 },

@@ -12,7 +12,7 @@ import {
 async function resolveMiddlewareStaffProfile(
   user: { id: string; email?: string | null; user_metadata?: Record<string, any> },
   supabaseUserClient: ReturnType<typeof createServerClient>
-): Promise<{ username: string; role: string; viewPermissions: string; pendingApproval: boolean }> {
+): Promise<{ username: string; role: string; jobTitle: string; viewPermissions: string; pendingApproval: boolean }> {
   const emailLower = String(user.email || '').toLowerCase().trim();
   const emailPrefix = emailLower.includes('@') ? emailLower.split('@')[0] : emailLower;
   const metaUsername = String(user.user_metadata?.username || '').trim();
@@ -42,7 +42,7 @@ async function resolveMiddlewareStaffProfile(
       if (orFilters) {
         const { data } = await queryClient
           .from('DSNV')
-          .select('"Phân quyền", "Quyền View", username')
+          .select('"Phân quyền", "Quyền View", "Chức vụ", username')
           .or(orFilters)
           .maybeSingle();
         if (data) dsnvRow = data;
@@ -55,6 +55,7 @@ async function resolveMiddlewareStaffProfile(
   return {
     username: String(dsnvRow?.username || metaUsername || emailPrefix || '').trim(),
     role: String(dsnvRow?.['Phân quyền'] || user.user_metadata?.role || 'Nhân viên').trim(),
+    jobTitle: String(dsnvRow?.['Chức vụ'] || user.user_metadata?.jobTitle || '').trim(),
     viewPermissions: String(dsnvRow?.['Quyền View'] || user.user_metadata?.viewPermissions || '').trim(),
     pendingApproval: user.user_metadata?.pending_approval === true,
   };
@@ -213,7 +214,8 @@ export async function middleware(request: NextRequest) {
     pathname,
     staffProfile.role,
     staffProfile.viewPermissions,
-    staffProfile.username
+    staffProfile.username,
+    staffProfile.jobTitle
   );
 
   if (!access.allowed) {

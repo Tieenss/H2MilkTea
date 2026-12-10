@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
 import { getSafeStaffUuid } from '@/lib/supabase/uuid';
-import { isKitchenOnlyRole, isPendingOrGuestRole, resolveStaffAccess } from '@/lib/auth/rbac';
+import { canOperatePos, resolveStaffAccess } from '@/lib/auth/rbac';
 
 function subtractItems(currentCart: any[], itemsToRemove: any[]): any[] {
   if (!Array.isArray(currentCart) || currentCart.length === 0) return [];
@@ -37,16 +37,7 @@ export async function POST(request: NextRequest) {
   if (!supabase) return NextResponse.json({ success: false, error: 'Dịch vụ đơn hàng chưa sẵn sàng.' }, { status: 503 });
 
   const access = await resolveStaffAccess(supabase, staff as any);
-  const canProcessQrOrders =
-    access.isAdmin ||
-    access.isManager ||
-    (!isKitchenOnlyRole(access.role) &&
-      !isPendingOrGuestRole(access.role) &&
-      (access.role.toLowerCase().includes('thu ngân') ||
-        access.permissions.length === 0 ||
-        access.permissions.some((p) => ['pos bán hàng', 'đơn hàng', 'pos'].includes(p.toLowerCase()))));
-
-  if (!canProcessQrOrders) {
+  if (!canOperatePos(access)) {
     return NextResponse.json(
       { success: false, error: 'Chỉ Thu ngân, Quản lý hoặc Quản trị viên mới có quyền duyệt/hủy đơn QR.' },
       { status: 403 }

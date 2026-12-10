@@ -233,9 +233,32 @@ export function isManagerRole(role?: string | null, username?: string | null): b
   return isAdminRole(role, username) || MANAGER_ROLES.includes(r as any);
 }
 
-export function isKitchenOnlyRole(role?: string | null): boolean {
+const KITCHEN_KEYWORDS = ['pha chế', 'pha che', 'barista', 'bếp', 'bep', 'kitchen'] as const;
+const CASHIER_KEYWORDS = ['thu ngân', 'thu ngan', 'cashier'] as const;
+
+export function isKitchenOnlyRole(role?: string | null, jobTitle?: string | null): boolean {
   const r = normalizeRoleName(role);
-  return ['pha chế', 'pha che', 'barista', 'bếp', 'bep', 'kitchen'].includes(r);
+  const j = normalizeRoleName(jobTitle);
+  const roleMatches = Boolean(r) && KITCHEN_KEYWORDS.some((kw) => r === kw || r.includes(kw));
+  const jobMatches = Boolean(j) && KITCHEN_KEYWORDS.some((kw) => j === kw || j.includes(kw));
+  if (roleMatches) return true;
+  // Nếu Phân quyền chỉ ghi chung "Nhân viên" nhưng Chức vụ là Bếp/Pha chế -> vẫn nhận diện là vai trò Bếp
+  if ((r === '' || r === 'nhân viên' || r === 'nhan vien' || r === 'staff') && jobMatches) {
+    return true;
+  }
+  return false;
+}
+
+export function isCashierRole(role?: string | null, jobTitle?: string | null): boolean {
+  const r = normalizeRoleName(role);
+  const j = normalizeRoleName(jobTitle);
+  const roleMatches = Boolean(r) && CASHIER_KEYWORDS.some((kw) => r === kw || r.includes(kw));
+  const jobMatches = Boolean(j) && CASHIER_KEYWORDS.some((kw) => j === kw || j.includes(kw));
+  if (roleMatches) return true;
+  if ((r === '' || r === 'nhân viên' || r === 'nhan vien' || r === 'staff') && jobMatches) {
+    return true;
+  }
+  return false;
 }
 
 export function isPendingOrGuestRole(role?: string | null): boolean {
@@ -269,11 +292,23 @@ export function findRouteGuardRule(pathname: string): RouteGuardRule | null {
   return null;
 }
 
+function matchesAllowedRoles(
+  allowedRoles: readonly string[],
+  normalizedRole: string,
+  jobTitle?: string | null
+): boolean {
+  if (allowedRoles.includes(normalizedRole)) return true;
+  if (allowedRoles.includes('pha chế') && isKitchenOnlyRole(normalizedRole, jobTitle)) return true;
+  if (allowedRoles.includes('thu ngân') && isCashierRole(normalizedRole, jobTitle)) return true;
+  return false;
+}
+
 export function canAccessUiRoute(
   pathname: string,
   role?: string | null,
   rawPermissions?: string | string[] | null,
-  username?: string | null
+  username?: string | null,
+  jobTitle?: string | null
 ): { allowed: boolean; reason?: string } {
   const cleanPath = pathname.split('?')[0];
 
@@ -296,11 +331,11 @@ export function canAccessUiRoute(
   }
 
   const normalizedRole = normalizeRoleName(role);
-  if (rule.denyKitchenOnly && isKitchenOnlyRole(normalizedRole)) {
-    return { allowed: false, reason: `Vai trò "${role}" không được phép truy cập ${cleanPath}.` };
+  if (rule.denyKitchenOnly && isKitchenOnlyRole(normalizedRole, jobTitle)) {
+    return { allowed: false, reason: `Vai trò "${jobTitle || role}" không được phép truy cập ${cleanPath}.` };
   }
 
-  if (!rule.allowedRoles.includes(normalizedRole)) {
+  if (!matchesAllowedRoles(rule.allowedRoles, normalizedRole, jobTitle)) {
     return { allowed: false, reason: `Vai trò "${role}" không có quyền truy cập ${cleanPath}.` };
   }
 
@@ -327,9 +362,21 @@ export function canAccessUiRoute(
 export interface ResolvedStaffAccess {
   username: string;
   role: string;
+  jobTitle: string;
   isAdmin: boolean;
   isManager: boolean;
+  isKitchenOnly: boolean;
   permissions: string[];
+}
+
+export function canOperatePos(access: ResolvedStaffAccess): boolean {
+  if (access.isAdmin || access.isManager) return true;
+  if (access.isKitchenOnly || isPendingOrGuestRole(access.role)) return false;
+
+  const hasPosPerm = access.permissions.some((p) =>
+    ['pos bán hàng', 'bán hàng pos', 'pos', 'đơn hàng'].includes(p.toLowerCase())
+  );
+  return isCashierRole(access.role, access.jobTitle) || hasPosPerm;
 }
 
 export async function resolveStaffAccess(
@@ -337,7 +384,7 @@ export async function resolveStaffAccess(
   staff: { id?: string; email?: string; user_metadata?: Record<string, any>; username?: string } | null
 ): Promise<ResolvedStaffAccess> {
   if (!staff) {
-    return { username: '', role: 'Khách', isAdmin: false, isManager: false, permissions: [] };
+    return { username: '', role: 'Khách', jobTitle: '', isAdmin: false, isManager: false, isKitchenOnly: false, permissions: [] };
   }
 
   const emailLower = String(staff.email || '').toLowerCase().trim();
@@ -358,7 +405,7 @@ export async function resolveStaffAccess(
       if (orFilters) {
         const res = await supabase
           .from('DSNV')
-          .select('"Phân quyền", "Quyền View", username')
+          .select('"Phân quyền", "Quyền View", "Chức vụ", username')
           .or(orFilters)
           .maybeSingle();
         if (res?.data && (res.data['Phân quyền'] || res.data.username)) {
@@ -374,15 +421,23 @@ export async function resolveStaffAccess(
   const resolvedRole = String(
     dsnvRow?.['Phân quyền'] || staff.user_metadata?.role || (isAdminRole(undefined, resolvedUsername) ? 'Admin' : 'Nhân viên')
   ).trim();
+  const resolvedJobTitle = String(
+    dsnvRow?.['Chức vụ'] || staff.user_metadata?.jobTitle || ''
+  ).trim();
   const resolvedPerms = parseViewPermissions(
     dsnvRow?.['Quyền View'] ?? staff.user_metadata?.viewPermissions
   );
+  const isAdmin = isAdminRole(resolvedRole, resolvedUsername);
+  const isManager = isManagerRole(resolvedRole, resolvedUsername);
+  const isKitchenOnly = !isManager && isKitchenOnlyRole(resolvedRole, resolvedJobTitle);
 
   return {
     username: resolvedUsername,
     role: resolvedRole,
-    isAdmin: isAdminRole(resolvedRole, resolvedUsername),
-    isManager: isManagerRole(resolvedRole, resolvedUsername),
+    jobTitle: resolvedJobTitle,
+    isAdmin,
+    isManager,
+    isKitchenOnly,
     permissions: resolvedPerms,
   };
 }

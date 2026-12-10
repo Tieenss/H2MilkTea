@@ -21,12 +21,13 @@ export function createAdminSupabaseClient() {
 interface DsnvStaffRow {
   username?: string;
   'Họ và Tên'?: string;
+  'Chức vụ'?: string;
   'Phân quyền'?: string;
   'Quyền View'?: string;
   Email?: string;
 }
 
-const SAFE_DSNV_SELECT_COLUMNS = '"Phân quyền", "Quyền View", username, "Họ và Tên", Email';
+const SAFE_DSNV_SELECT_COLUMNS = '"Phân quyền", "Quyền View", "Chức vụ", username, "Họ và Tên", Email';
 
 function sanitizeFilterToken(val: string): string {
   return String(val || '').replace(/[,()]/g, '').trim();
@@ -139,6 +140,9 @@ export async function getAuthenticatedStaff(
   const resolvedRole = String(
     dsnvRow?.['Phân quyền'] || user.user_metadata?.role || 'Nhân viên'
   ).trim();
+  const resolvedJobTitle = String(
+    dsnvRow?.['Chức vụ'] || user.user_metadata?.jobTitle || ''
+  ).trim();
   const resolvedViewPermissions = String(dsnvRow?.['Quyền View'] || '').trim();
 
   // Chặn tài khoản đang ở trạng thái chờ duyệt hoặc chưa được kích hoạt quyền nhân sự
@@ -156,6 +160,7 @@ export async function getAuthenticatedStaff(
       name: resolvedName,
       fullName: resolvedName,
       role: resolvedRole,
+      jobTitle: resolvedJobTitle,
       viewPermissions: resolvedViewPermissions,
     },
   };

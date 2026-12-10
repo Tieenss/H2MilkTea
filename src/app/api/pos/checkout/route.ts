@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
 import dmhhData from '@/data/DMHH.json';
 import { parseFlexibleDecimal, validateDiscountInput } from '@/utils/numberValidation';
-import { isKitchenOnlyRole, isPendingOrGuestRole, resolveStaffAccess } from '@/lib/auth/rbac';
+import { canOperatePos, resolveStaffAccess } from '@/lib/auth/rbac';
 
 interface CheckoutBody {
   tableId?: string;
@@ -161,6 +161,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Phiên đăng nhập đã hết hạn.' }, { status: 401 });
     }
 
+    const supabase = createAdminSupabaseClient();
+    if (!supabase) {
+      return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
+    }
+
+    // Kiểm tra quyền nhân sự thanh toán POS ngay trước khi xử lý payload (chặn Pha chế, tài khoản chưa duyệt hoặc không có quyền POS)
+    const staffAccess = await resolveStaffAccess(supabase, staff as any);
+    if (!canOperatePos(staffAccess)) {
+      return NextResponse.json(
+        { success: false, error: 'Tài khoản không có quyền thực hiện thanh toán tại quầy POS.' },
+        { status: 403 }
+      );
+    }
+
     const body: CheckoutBody = await request.json();
     const tableId = body.tableId || body.invoice?.['Mã bàn'] || body.invoice?.IDBAN || '';
     const tableName = body.tableName || body.invoice?.['Bàn'] || '';
@@ -176,20 +190,6 @@ export async function POST(request: NextRequest) {
     }
     if (!Array.isArray(rawCart) || rawCart.length === 0) {
       return NextResponse.json({ success: false, error: 'Giỏ hàng trống.' }, { status: 400 });
-    }
-
-    const supabase = createAdminSupabaseClient();
-    if (!supabase) {
-      return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
-    }
-
-    // Kiểm tra quyền nhân sự thanh toán POS (chặn Pha chế & tài khoản chưa duyệt)
-    const staffAccess = await resolveStaffAccess(supabase, staff as any);
-    if (isKitchenOnlyRole(staffAccess.role) || isPendingOrGuestRole(staffAccess.role)) {
-      return NextResponse.json(
-        { success: false, error: 'Tài khoản không có quyền thực hiện thanh toán tại quầy POS.' },
-        { status: 403 }
-      );
     }
 
     // Truy vấn danh mục DMHH, CAUHINH, NGUYENLIEU, DSNV, KHACHHANG, app_settings từ Supabase trước

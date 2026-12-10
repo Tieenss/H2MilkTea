@@ -921,4 +921,54 @@ describe('Đợt 1 (P0): Bộ kiểm thử hồi quy Bảo mật, Auth SSR & Ph�
 
     vi.restoreAllMocks();
   });
+
+  // 1.17 Regression từ Live QA: Pha chế có Phân quyền="Nhân viên", Chức vụ="Pha chế / Bếp", Quyền View=""
+  it('1.17: Chặn 403 tài khoản Bếp có Phân quyền="Nhân viên" + Chức vụ="Pha chế / Bếp" + Quyền View="" ở orders/decision, checkout và /pos', async () => {
+    const serverMod = await import('@/lib/supabase/server');
+    const adminMock = buildMockAdminSupabase({
+      dsnvRows: [
+        {
+          username: 'bep',
+          'Họ và Tên': 'Nhân Viên Bếp',
+          'Chức vụ': 'Pha chế / Bếp',
+          'Phân quyền': 'Nhân viên',
+          'Quyền View': '',
+          Email: 'bep@h2.com',
+        },
+      ],
+    });
+    vi.spyOn(serverMod, 'createAdminSupabaseClient').mockReturnValue(adminMock as any);
+    mockSsrGetUser.mockResolvedValue({
+      data: { user: { id: 'uid-bep', email: 'bep@h2.com', user_metadata: { username: 'bep' } } },
+      error: null,
+    });
+
+    // 1. POST /api/pos/orders/decision phải trả 403 ngay cả khi Quyền View rỗng
+    const decRes = await decisionPOST(
+      new NextRequest('http://localhost:3000/api/pos/orders/decision', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000000', decision: 'accept' }),
+      })
+    );
+    expect(decRes.status).toBe(403);
+
+    // 2. POST /api/pos/checkout phải trả 403 trước cả bước check thiếu invoiceId / giỏ hàng trống
+    const checkoutRes = await checkoutPOST(
+      new NextRequest('http://localhost:3000/api/pos/checkout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tableId: 'BAN01', cart: [] }),
+      })
+    );
+    expect(checkoutRes.status).toBe(403);
+
+    // 3. UI Guard: kể cả khi bị gán nhầm Quyền View "POS Bán hàng", Chức vụ "Pha chế / Bếp" vẫn bị chặn /pos
+    expect(canAccessUiRoute('/pos', 'Nhân viên', 'POS Bán hàng', 'bep', 'Pha chế / Bếp').allowed).toBe(false);
+    // 4. Khi được cấp đúng Phân quyền "Pha chế / Bếp" và Quyền View "Màn hình Bếp / Pha chế" -> vào được /kitchen, vẫn bị chặn /pos
+    expect(canAccessUiRoute('/kitchen', 'Pha chế / Bếp', 'Màn hình Bếp / Pha chế', 'bep', 'Pha chế / Bếp').allowed).toBe(true);
+    expect(canAccessUiRoute('/pos', 'Pha chế / Bếp', 'Màn hình Bếp / Pha chế', 'bep', 'Pha chế / Bếp').allowed).toBe(false);
+
+    vi.restoreAllMocks();
+  });
 });
