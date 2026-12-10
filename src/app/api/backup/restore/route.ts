@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
 
     const staffRole = await getStaffRole(supabase, staff);
     const roleLower = String(staffRole.role || '').toLowerCase().trim();
-    const isRootFallbackAdmin = String(staff.username || '').toLowerCase() === 'admin';
+    const isRootFallbackAdmin = String(staff.user_metadata?.username || '').toLowerCase() === 'admin';
     const canRestore =
       staffRole.isAdmin ||
       isRootFallbackAdmin ||
@@ -71,17 +71,11 @@ export async function POST(req: NextRequest) {
       if (Array.isArray(rows) && rows.length > 0) {
         try {
           if (table === 'DSNV') {
-            const { data: existingUsers } = await supabase.from('DSNV').select('username, password');
-            const passMap = new Map<string, string>();
-            if (Array.isArray(existingUsers)) {
-              existingUsers.forEach((u: any) => {
-                if (u.username && u.password) passMap.set(String(u.username).toLowerCase(), u.password);
-              });
-            }
-            rows = rows.map((r: any) => ({
-              ...r,
-              password: r.password || passMap.get(String(r.username || '').toLowerCase()) || '123456',
-            }));
+            rows = rows.map((r: any) => {
+              const copy = { ...r };
+              delete copy.password;
+              return copy;
+            });
           }
 
           const { error } = await supabase.from(table).upsert(rows);

@@ -34,18 +34,27 @@ describe('POS Checkout API', () => {
   });
 
   it('validates required fields', async () => {
+    const chain = {
+      select: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
+      maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+    };
+    createAdminSupabaseClient.mockReturnValue({
+      from: vi.fn(() => chain),
+    });
+
     // Thiếu invoiceId
-    const res1 = await POST(makeRequest({ cart: [{ id: 'SP1', price: 20000, quantity: 1 }] }));
+    const res1 = await POST(makeRequest({ cart: [{ id: 'SP001', price: 20000, quantity: 1 }] }));
     expect(res1.status).toBe(400);
 
     // Giỏ hàng trống
     const res2 = await POST(makeRequest({ invoiceId: 'INV1', cart: [] }));
     expect(res2.status).toBe(400);
 
-    // Số tiền khách trả không đủ
+    // Số tiền khách trả không đủ (SP001 = 20.000đ từ DMHH.json)
     const res3 = await POST(makeRequest({
       invoiceId: 'INV1',
-      cart: [{ id: 'SP1', price: 20000, quantity: 1 }], // total=20k + vat 2k = 22k
+      cart: [{ id: 'SP001', price: 20000, quantity: 1 }],
       paymentForm: { paidAmount: 10000 }
     }));
     expect(res3.status).toBe(400);
@@ -196,7 +205,7 @@ describe('POS Checkout API', () => {
     const response = await POST(makeRequest(usePosPayload));
     expect(response.status).toBe(200);
     const data = await response.json();
-    expect(data).toEqual({ success: true, invoiceId: 'HD20261101001' });
+    expect(data).toMatchObject({ success: true, invoiceId: 'HD20261101001' });
 
     expect(insertedInvoices).toHaveLength(1);
     const savedInvoice = insertedInvoices[0];
@@ -213,7 +222,7 @@ describe('POS Checkout API', () => {
     // Đảm bảo các cột hợp lệ của bảng HOADON được ánh xạ chính xác
     expect(savedInvoice.IDHOADON).toBe('HD20261101001');
     expect(savedInvoice.IDBAN).toBe('BAN02');
-    expect(savedInvoice['Nhân viên']).toBe('Thu Ngân Ca Sáng');
+    expect(savedInvoice['Nhân viên']).toBe('Quản trị viên');
     expect(savedInvoice['Khách hàng']).toBe('Nguyễn Văn Khách');
     expect(savedInvoice['Giảm giá']).toBe(5000);
     expect(savedInvoice['Khách trả']).toBe(60000);
@@ -222,7 +231,7 @@ describe('POS Checkout API', () => {
     expect(insertedDetails).toHaveLength(1);
     const savedDetails = insertedDetails[0];
     expect(savedDetails).toHaveLength(2);
-    expect(savedDetails[0]['Tên sản phẩm']).toBe('Ép dưa hấu tươi');
+    expect(savedDetails[0]['Tên sản phẩm']).toBe('Ép dưa hấu');
     expect(savedDetails[0]['Đơn vị tính']).toBe('Ly');
     expect(savedDetails[0]).not.toHaveProperty('IDHD');
     expect(savedDetails[1]['Tên sản phẩm']).toBe('Cafe đen nóng');

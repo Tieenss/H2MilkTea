@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
+import { isAdminRole } from '@/lib/auth/rbac';
 
 const DSNV_COLUMNS = [
   '_RowNumber',
   'username',
-  'password',
   'Họ và Tên',
   'Chức vụ',
   'Phòng',
@@ -19,7 +19,7 @@ const DSNV_COLUMNS = [
   'Ghi chú',
 ];
 
-function sanitizeDsnvRecord(raw: Record<string, any>, cleanUsername: string, cleanPassword: string) {
+function sanitizeDsnvRecord(raw: Record<string, any>, cleanUsername: string) {
   const sanitized: Record<string, any> = {};
   for (const col of DSNV_COLUMNS) {
     if (raw[col] !== undefined) {
@@ -27,7 +27,6 @@ function sanitizeDsnvRecord(raw: Record<string, any>, cleanUsername: string, cle
     }
   }
   sanitized.username = cleanUsername;
-  sanitized.password = cleanPassword;
   sanitized['Họ và Tên'] = String(raw['Họ và Tên'] || raw.fullName || raw.name || cleanUsername).trim();
   sanitized['Phân quyền'] = String(raw['Phân quyền'] || raw.role || 'Nhân viên').trim();
   sanitized['Chức vụ'] = String(raw['Chức vụ'] || '').trim();
@@ -37,11 +36,34 @@ function sanitizeDsnvRecord(raw: Record<string, any>, cleanUsername: string, cle
 }
 
 export async function POST(request: NextRequest) {
+  // 1. Bắt buộc kiểm tra phiên nhân viên đăng nhập (HTTP 401)
+  const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+  if (!staff) {
+    return NextResponse.json(
+      { success: false, error: 'Bạn cần đăng nhập để thực hiện thao tác này.' },
+      { status: 401 }
+    );
+  }
+
   const supabaseAdmin = createAdminSupabaseClient();
   if (!supabaseAdmin) {
     return NextResponse.json(
       { success: false, error: 'Chưa cấu hình SUPABASE_SERVICE_ROLE_KEY trên máy chủ.' },
       { status: 503 }
+    );
+  }
+
+  // 2. Chỉ Quản trị viên (Admin) hoặc Quản lý mới có quyền tạo/cấp lại tài khoản nhân viên (HTTP 403)
+  const staffRole = await getStaffRole(supabaseAdmin, staff);
+  const roleLower = String(staffRole.role || '').toLowerCase().trim();
+  const canManageStaff =
+    staffRole.isAdmin ||
+    ['admin', 'quản trị viên', 'giám đốc', 'quản lý', 'quan ly', 'manager'].includes(roleLower);
+
+  if (!canManageStaff) {
+    return NextResponse.json(
+      { success: false, error: 'Chỉ Quản trị viên (Admin) hoặc Quản lý mới có quyền tạo tài khoản nhân sự.' },
+      { status: 403 }
     );
   }
 
@@ -120,6 +142,13 @@ export async function POST(request: NextRequest) {
     const role = String(
       employeePayload?.['Phân quyền'] || body['Phân quyền'] || 'Nhân viên'
     ).trim();
+
+    if (!staffRole.isAdmin && isAdminRole(role, cleanUsername)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản trị viên (Admin) mới có quyền cấp tài khoản vai trò Admin.' },
+        { status: 403 }
+      );
+    }
 
     let authUser: any = null;
 
@@ -212,7 +241,7 @@ export async function POST(request: NextRequest) {
     // 4. Lưu trực tiếp bản ghi nhân viên vào bảng DSNV trên Supabase để đảm bảo 100% đồng bộ
     let savedEmployee: Record<string, any> | null = null;
     if (employeePayload) {
-      const recordToInsert = sanitizeDsnvRecord(employeePayload, cleanUsername, cleanPassword);
+      const recordToInsert = sanitizeDsnvRecord(employeePayload, cleanUsername);
 
       // Tính _RowNumber tiếp theo nếu chưa có
       if (!recordToInsert._RowNumber) {

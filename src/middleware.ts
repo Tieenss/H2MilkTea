@@ -1,7 +1,66 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { createServerClient } from '@supabase/ssr';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import {
+  VALID_UI_ROUTES,
+  PUBLIC_UI_ROUTES,
+  canAccessUiRoute,
+  isPublicUiRoute,
+} from '@/lib/auth/rbac';
 
-export function middleware(request: NextRequest) {
+async function resolveMiddlewareStaffProfile(
+  user: { id: string; email?: string | null; user_metadata?: Record<string, any> },
+  supabaseUserClient: ReturnType<typeof createServerClient>
+): Promise<{ username: string; role: string; viewPermissions: string; pendingApproval: boolean }> {
+  const emailLower = String(user.email || '').toLowerCase().trim();
+  const emailPrefix = emailLower.includes('@') ? emailLower.split('@')[0] : emailLower;
+  const metaUsername = String(user.user_metadata?.username || '').trim();
+  const lookupUsername = (metaUsername || emailPrefix).replace(/[,()]/g, '').toLowerCase();
+  const cleanEmail = emailLower.replace(/[,()]/g, '');
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  const queryClient =
+    url && serviceRoleKey
+      ? createSupabaseClient(url, serviceRoleKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        })
+      : supabaseUserClient;
+
+  let dsnvRow: any = null;
+  if (lookupUsername || cleanEmail) {
+    try {
+      const orFilters = [
+        lookupUsername ? `username.ilike.${lookupUsername}` : '',
+        cleanEmail ? `Email.ilike.${cleanEmail}` : '',
+      ]
+        .filter(Boolean)
+        .join(',');
+
+      if (orFilters) {
+        const { data } = await queryClient
+          .from('DSNV')
+          .select('"Phân quyền", "Quyền View", username')
+          .or(orFilters)
+          .maybeSingle();
+        if (data) dsnvRow = data;
+      }
+    } catch {
+      // Nếu không truy vấn được DSNV trên Edge -> fallback sang user_metadata đã ký JWT
+    }
+  }
+
+  return {
+    username: String(dsnvRow?.username || metaUsername || emailPrefix || '').trim(),
+    role: String(dsnvRow?.['Phân quyền'] || user.user_metadata?.role || 'Nhân viên').trim(),
+    viewPermissions: String(dsnvRow?.['Quyền View'] || user.user_metadata?.viewPermissions || '').trim(),
+    pendingApproval: user.user_metadata?.pending_approval === true,
+  };
+}
+
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const host = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '').toLowerCase();
   const isDoAnHost = host.includes('doan') || process.env.NEXT_PUBLIC_IS_DOAN === 'true';
@@ -27,7 +86,7 @@ export function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-correlation-id', correlationId);
 
-  // Đối với các API endpoints: chuyển tiếp với correlation-id và bỏ qua route check UI
+  // Đối với các API endpoints: chuyển tiếp với correlation-id (mỗi API route tự kiểm tra getAuthenticatedStaff & RBAC)
   if (pathname.startsWith('/api')) {
     const response = NextResponse.next({
       request: {
@@ -37,132 +96,135 @@ export function middleware(request: NextRequest) {
     response.headers.set('x-correlation-id', correlationId);
     return response;
   }
-  
-  // Các route công khai (không cần đăng nhập)
-  const publicRoutes = [
-    '/',           // Landing Page giới thiệu dự án
-    '/login',      // Trang đăng nhập
-    '/register',   // Trang đăng ký tài khoản
-    '/not-found',  // Trang 404
-    '/order',      // Trang order cho khách hàng (QR)
-  ];
-  
-  // Các route có thực trong hệ thống (dựa trên navigation.ts)
-  const validRoutes = [
-    // Trang chủ và auth
-    '/',
-    '/login',
-    '/register',
-    '/dashboard',
-    '/not-found',
-    '/profile',
-    '/receipt-settings',
-    '/notifications',
-    '/pos-hub',
-    '/menu',
-    '/reports',
-    '/settings',
-    '/settings/appearance',
-    // POS & Bán hàng
-    '/pos',
-    '/orders',
-    '/tables',
-    '/kitchen',
-    // Menu & Sản phẩm
-    '/products',
-    '/menu/products',
-    '/menu/cauhinhnguyenlieu',
-    '/menu/nguyenlieu',
-    '/reports/customers',
-    '/khachhang',
-    // Quản lý kho nâng cao
-    '/inventory',
-    '/inventory/transactions',
-    '/inventory/stocktake',
-    '/inventory/suppliers',
-    '/inventory/forecast',
-    '/inventory/products',
-    '/inventory/categories',
-    '/inventory/customers',
-    '/inventory/orders',
-    '/inventory/reports',
-    
-    // Báo cáo & Thống kê
-    '/reports/dashboard',
-    '/reports/sales',
-    '/reports/bestsellers',
-    '/reports/products',
-    '/reports/comprehensive',
-    '/reports/staff',
-    
-    // Cài đặt hệ thống
-    '/nhanvien',
-    '/settings/store-info',
-    '/settingdata',
-    '/settings/ai',
-    '/settings/features',
-    '/user-guide',
-    // Customer QR Order (public)
-    '/order',
-    '/order/menu',
-    '/order/cart',
-    '/order/status',
-  ];
-  
-  // Kiểm tra token trong cookie
-  const authToken = request.cookies.get('authToken')?.value;
-  
+
   // Kiểm tra route có tồn tại không (ngoại trừ static files)
   const isStaticFile = pathname.startsWith('/_next') || pathname.includes('.');
-  
-  if (!isStaticFile && !validRoutes.includes(pathname)) {
+
+  if (!isStaticFile && !VALID_UI_ROUTES.includes(pathname)) {
     const notFoundRes = NextResponse.rewrite(new URL('/not-found', request.url));
     notFoundRes.headers.set('x-correlation-id', correlationId);
     return notFoundRes;
   }
-  
-  // Kiểm tra nếu đang ở login page với token
-  // LƯU Ý QUAN TRỌNG: Nếu trên URL có ?returnUrl=... hoặc ?logout=1 nghĩa là Client vừa phát hiện
-  // localStorage hết hạn và đẩy về trang Login -> Tuyệt đối KHÔNG redirect ngược lại để tránh vòng lặp quay tròn vô tận trên điện thoại!
+
+  if (isStaticFile) {
+    const staticRes = NextResponse.next({
+      request: { headers: requestHeaders },
+    });
+    staticRes.headers.set('x-correlation-id', correlationId);
+    return staticRes;
+  }
+
+  let response = NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
+
+  // 2. Xác thực phiên thực bằng @supabase/ssr createServerClient (bỏ qua cookie authToken/staffUser giả)
+  let authenticatedUser: { id: string; email?: string | null; user_metadata?: Record<string, any> } | null = null;
+  let supabaseUserClient: ReturnType<typeof createServerClient> | null = null;
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (supabaseUrl && supabaseAnonKey) {
+    supabaseUserClient = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => {
+            request.cookies.set(name, value);
+          });
+          response = NextResponse.next({
+            request: {
+              headers: requestHeaders,
+            },
+          });
+          cookiesToSet.forEach(({ name, value, options }) => {
+            response.cookies.set(name, value, options);
+          });
+        },
+      },
+    });
+
+    try {
+      const {
+        data: { user },
+      } = await supabaseUserClient.auth.getUser();
+      if (user) {
+        authenticatedUser = user;
+      }
+    } catch {
+      authenticatedUser = null;
+    }
+  }
+
+  // 3. Chống redirect loop khi client đẩy về login với ?returnUrl=... / ?logout=1 / ?expired=...
   const hasClientRedirectParam =
     request.nextUrl.searchParams.has('returnUrl') ||
     request.nextUrl.searchParams.has('logout') ||
     request.nextUrl.searchParams.has('expired');
 
-  if ((pathname === '/' || pathname === '/login' || pathname === '/register') && authToken && !hasClientRedirectParam) {
+  if ((pathname === '/' || pathname === '/login' || pathname === '/register') && authenticatedUser && !hasClientRedirectParam) {
     const redirectRes = NextResponse.redirect(new URL('/dashboard', request.url));
     redirectRes.headers.set('x-correlation-id', correlationId);
     return redirectRes;
   }
 
-  if ((pathname === '/login' || pathname === '/') && hasClientRedirectParam && authToken) {
-    const cleanLoginRes = NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    });
-    cleanLoginRes.cookies.delete('authToken');
-    cleanLoginRes.cookies.delete('staffUser');
-    cleanLoginRes.headers.set('x-correlation-id', correlationId);
-    return cleanLoginRes;
+  if ((pathname === '/login' || pathname === '/') && hasClientRedirectParam) {
+    response.cookies.delete('authToken');
+    response.cookies.delete('staffUser');
+    response.headers.set('x-correlation-id', correlationId);
+    return response;
   }
-  
-  // Tự động bảo vệ tất cả route (trừ publicRoutes và static files)
-  const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/order');
-  
-  if (!isStaticFile && !isPublicRoute && !authToken) {
+
+  // 4. Route công khai (Landing, Login, Register, Not-Found, Customer QR /order/*)
+  const isPublic = PUBLIC_UI_ROUTES.includes(pathname) || isPublicUiRoute(pathname);
+  if (isPublic) {
+    response.headers.set('x-correlation-id', correlationId);
+    return response;
+  }
+
+  // 5. Chưa đăng nhập hợp lệ -> chuyển hướng về /login (kèm xóa cookie giả nếu có)
+  if (!authenticatedUser || !supabaseUserClient) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('returnUrl', pathname);
     const loginRes = NextResponse.redirect(loginUrl);
+    loginRes.cookies.delete('authToken');
+    loginRes.cookies.delete('staffUser');
     loginRes.headers.set('x-correlation-id', correlationId);
     return loginRes;
   }
-  
-  const response = NextResponse.next({
-    request: {
-      headers: requestHeaders,
-    },
-  });
+
+  // 6. Kiểm tra Phân quyền RBAC & Quyền View ngay tại Middleware (ROLE_ROUTE_GUARD)
+  const staffProfile = await resolveMiddlewareStaffProfile(authenticatedUser, supabaseUserClient);
+
+  if (staffProfile.pendingApproval) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('pending', '1');
+    const pendingRes = NextResponse.redirect(loginUrl);
+    pendingRes.headers.set('x-correlation-id', correlationId);
+    return pendingRes;
+  }
+
+  const access = canAccessUiRoute(
+    pathname,
+    staffProfile.role,
+    staffProfile.viewPermissions,
+    staffProfile.username
+  );
+
+  if (!access.allowed) {
+    const fallbackUrl = new URL('/dashboard', request.url);
+    fallbackUrl.searchParams.set('forbidden', '1');
+    fallbackUrl.searchParams.set('from', pathname);
+    const forbiddenRes = NextResponse.redirect(fallbackUrl);
+    forbiddenRes.headers.set('x-correlation-id', correlationId);
+    return forbiddenRes;
+  }
+
   response.headers.set('x-correlation-id', correlationId);
   return response;
 }
@@ -171,4 +233,4 @@ export const config = {
   matcher: [
     '/((?!_next/static|_next/image).*)',
   ],
-};
+};

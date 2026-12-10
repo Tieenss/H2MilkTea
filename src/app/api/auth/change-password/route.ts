@@ -1,15 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
 import { syncPasswordToSupabaseAuth } from '@/lib/supabase/passwordSync';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import dsnvFallback from '@/data/DSNV.json';
 
 export const dynamic = 'force-dynamic';
 
+const SAFE_DSNV_COLS = 'username, "Họ và Tên", "Phân quyền", Email';
+
 export async function POST(request: NextRequest) {
   try {
+    // 1. P0-SEC (1.10): Bắt buộc phải có phiên đăng nhập hợp lệ
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn cần đăng nhập hợp lệ để thực hiện đổi mật khẩu.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
-    const username = String(body.username || '').trim();
+    const username = String(body.username || staff.user_metadata?.username || '').trim();
     const currentPassword = String(body.currentPassword || '');
     const newPassword = String(body.newPassword || '');
     const confirmPassword = String(body.confirmPassword || '');
@@ -52,13 +63,33 @@ export async function POST(request: NextRequest) {
     const admin = createAdminSupabaseClient();
     const cleanUserLower = username.toLowerCase();
 
-    // 1. Tìm thông tin nhân viên trong bảng DSNV
+    // 2. Kiểm tra quyền sở hữu hoặc quyền Admin (ngăn nhân viên A đổi mật khẩu nhân viên B)
+    const staffRole = await getStaffRole(admin, staff);
+    const actorUsername = String(
+      staffRole.username || staff.user_metadata?.username || (staff.email || '').split('@')[0] || ''
+    )
+      .toLowerCase()
+      .trim();
+    const actorEmail = String(staff.email || '').toLowerCase().trim();
+    const isSelf =
+      cleanUserLower === actorUsername ||
+      (actorEmail && (cleanUserLower === actorEmail || `${cleanUserLower}@h2.com` === actorEmail));
+
+    if (!isSelf && !staffRole.isAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn chỉ có quyền đổi mật khẩu cho chính tài khoản của mình.' },
+        { status: 403 }
+      );
+    }
+
+    // 3. Tìm thông tin nhân viên (KHÔNG select password plaintext)
     let staffRow: any = null;
     if (admin) {
+      const sanitizedFilter = cleanUserLower.replace(/[,()]/g, '');
       const { data } = await admin
         .from('DSNV')
-        .select('*')
-        .or(`username.ilike.${cleanUserLower},Email.ilike.${cleanUserLower}`)
+        .select(SAFE_DSNV_COLS)
+        .or(`username.ilike.${sanitizedFilter},Email.ilike.${sanitizedFilter}`)
         .maybeSingle();
       if (data) staffRow = data;
     }
@@ -71,43 +102,38 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Kiểm tra mật khẩu hiện tại
+    // 4. Xác thực mật khẩu hiện tại qua Supabase Auth (KHÔNG còn đối chiếu plaintext DSNV.password)
     let isCurrentPasswordValid = false;
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-    // 2a. Kiểm tra với cột password trong bảng DSNV (nếu có)
-    if (staffRow && staffRow.password && String(staffRow.password) === currentPassword) {
-      isCurrentPasswordValid = true;
-    }
-
-    // 2b. Nếu trong DSNV không khớp (hoặc đã đổi trên Supabase Auth), thử xác thực qua Supabase Auth
-    if (!isCurrentPasswordValid) {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-      if (supabaseUrl && anonKey) {
-        try {
-          const tempClient = createSupabaseClient(supabaseUrl, anonKey, {
-            auth: { autoRefreshToken: false, persistSession: false },
-          });
-          const candidateEmails = new Set<string>([
-            cleanUserLower.includes('@') ? cleanUserLower : `${cleanUserLower}@h2.com`,
-          ]);
-          if (staffRow?.Email) {
-            candidateEmails.add(String(staffRow.Email).trim().toLowerCase());
-          }
-
-          for (const email of candidateEmails) {
-            const { data: signInData, error: signInErr } = await tempClient.auth.signInWithPassword({
-              email,
-              password: currentPassword,
-            });
-            if (!signInErr && signInData?.user) {
-              isCurrentPasswordValid = true;
-              break;
-            }
-          }
-        } catch {
-          // Bỏ qua lỗi kết nối Supabase Auth (ví dụ trong môi trường CI không có Supabase thật)
+    if (supabaseUrl && anonKey) {
+      try {
+        const tempClient = createSupabaseClient(supabaseUrl, anonKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+        const candidateEmails = new Set<string>([
+          cleanUserLower.includes('@') ? cleanUserLower : `${cleanUserLower}@h2.com`,
+        ]);
+        if (staffRow?.Email) {
+          candidateEmails.add(String(staffRow.Email).trim().toLowerCase());
         }
+        if (isSelf && actorEmail) {
+          candidateEmails.add(actorEmail);
+        }
+
+        for (const email of candidateEmails) {
+          const { data: signInData, error: signInErr } = await tempClient.auth.signInWithPassword({
+            email,
+            password: currentPassword,
+          });
+          if (!signInErr && signInData?.user) {
+            isCurrentPasswordValid = true;
+            break;
+          }
+        }
+      } catch {
+        isCurrentPasswordValid = false;
       }
     }
 
@@ -118,14 +144,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Cập nhật mật khẩu mới vào bảng DSNV và Supabase Auth
+    // 5. Chỉ cập nhật mật khẩu mới lên Supabase Auth (tuyệt đối không lưu plaintext vào DSNV.password)
     const targetUsername = staffRow?.username || username;
     if (admin) {
-      await admin
-        .from('DSNV')
-        .update({ password: newPassword })
-        .eq('username', targetUsername);
-
       await syncPasswordToSupabaseAuth(
         admin,
         targetUsername,

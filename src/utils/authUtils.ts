@@ -37,6 +37,7 @@ export interface SelectiveClearOptions {
     resetTableStatus?: boolean;
     resetMaterialStock?: boolean;
     clearPrintQueue?: boolean;
+    confirmPin?: string;
 }
 
 class AuthUtils {
@@ -102,9 +103,10 @@ class AuthUtils {
                 'Chức vụ': customAdminRecord?.['Chức vụ'] || existing?.['Chức vụ'] || 'Quản trị viên',
                 'Phân quyền': 'Admin',
                 Email: customAdminRecord?.Email || customAdminRecord?.email || existing?.Email || 'admin@h2.com',
-                fallbackPassword: plainPassword || existing?.fallbackPassword || defaultSeedAdmin.password || '123456',
                 updatedAt: new Date().toISOString(),
             };
+            delete (fallbackAccount as any).password;
+            delete (fallbackAccount as any).fallbackPassword;
 
             localStorage.setItem(ROOT_ADMIN_FALLBACK_KEY, JSON.stringify(fallbackAccount));
         } catch {
@@ -578,6 +580,7 @@ class AuthUtils {
                         action: 'selective_clear',
                         tables: tablesToClear,
                         options,
+                        ...(options.confirmPin ? { confirmPin: options.confirmPin } : {}),
                     }),
                 });
                 const json = await res.json();
@@ -1895,35 +1898,6 @@ class AuthUtils {
         });
 
         if (error || !data.user) {
-            // Cơ chế Root Admin Fallback: Nếu Database hoặc Supabase Auth vừa bị xóa trắng,
-            // kiểm tra xem tài khoản đăng nhập có khớp với tài khoản Admin gốc dự phòng lưu trong localStorage không
-            const rootFallback = this.getRootAdminFallback();
-            const isMatchingFallbackUser =
-                rootFallback &&
-                (emailPrefix.toLowerCase() === String(rootFallback.username || 'admin').toLowerCase() ||
-                    email.toLowerCase() === String(rootFallback.Email || 'admin@h2.com').toLowerCase());
-            const isMatchingFallbackPass =
-                rootFallback &&
-                String(password) === String(rootFallback.fallbackPassword || '123456');
-
-            if (isMatchingFallbackUser && isMatchingFallbackPass) {
-                const emergencyAdmin = {
-                    ...rootFallback,
-                    username: rootFallback.username || 'admin',
-                    email: rootFallback.Email || 'admin@h2.com',
-                    'Phân quyền': 'Admin',
-                    isEmergencyFallback: true,
-                };
-                delete emergencyAdmin.fallbackPassword;
-                const sessionId = 'sess_fallback_' + Date.now();
-                emergencyAdmin.auth_session_id = sessionId;
-                if (this.isClient()) {
-                    localStorage.setItem('h2_session_id', sessionId);
-                }
-                this.saveAuthData(emergencyAdmin);
-                return emergencyAdmin;
-            }
-
             throw new Error('Tên đăng nhập hoặc mật khẩu không đúng!');
         }
 
@@ -1932,7 +1906,7 @@ class AuthUtils {
         try {
             const { data: dsnvData } = await supabase
                 .from('DSNV')
-                .select('*')
+                .select('_RowNumber, username, "Họ và Tên", "Chức vụ", "Phòng", "Phân quyền", Email, Image, "Quyền View", "Số điện thoại", "Địa chỉ", "Ngày sinh", "Ngày vào làm", "Ghi chú"')
                 .or(`username.ilike.${emailPrefix},Email.ilike.${email}`)
                 .maybeSingle();
 
@@ -1941,20 +1915,14 @@ class AuthUtils {
             console.error("Could not fetch DSNV data", e);
         }
 
-        // Fallback qua API /api/db?table=DSNV (bỏ qua RLS) nếu truy vấn client không lấy được hồ sơ DSNV
+        // Fallback qua API /api/auth/me (chỉ trả hồ sơ của chính người dùng đã xác thực JWT) nếu client RLS hạn chế
         if (!resolvedDsnv && this.isBrowser()) {
             try {
-                const res = await fetch('/api/db?table=DSNV', { cache: 'no-store' });
+                const res = await fetch('/api/auth/me', { cache: 'no-store' });
                 if (res.ok) {
                     const json = await res.json();
-                    if (json?.success && Array.isArray(json.data)) {
-                        const targetUser = emailPrefix.toLowerCase();
-                        const targetEmail = email.toLowerCase();
-                        resolvedDsnv = json.data.find(
-                            (u: any) =>
-                                String(u?.username || '').trim().toLowerCase() === targetUser ||
-                                String(u?.Email || u?.email || '').trim().toLowerCase() === targetEmail
-                        ) || null;
+                    if (json?.success && json.user) {
+                        resolvedDsnv = json.user;
                     }
                 }
             } catch {
@@ -1992,8 +1960,9 @@ class AuthUtils {
         // Nếu người đăng nhập là Admin, cập nhật lại hồ sơ Root Admin Fallback vào localStorage để luôn có phao cứu sinh mới nhất
         const roleStr = String(userData['Phân quyền'] || userData['Chức vụ'] || '').toLowerCase();
         if (emailPrefix.toLowerCase() === 'admin' || roleStr.includes('admin') || roleStr.includes('quản trị')) {
-            this.ensureRootAdminFallback(userData, password);
+            this.ensureRootAdminFallback(userData);
         }
+        delete userData.password;
 
         const sessionId = 'sess_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
         (userData as any).auth_session_id = sessionId;
@@ -2191,10 +2160,10 @@ class AuthUtils {
         const normalizedUserData = {
             ...userData,
             username: cleanUsername,
-            password: cleanPassword,
             'Họ và Tên': fullName,
             Email: String(userData?.Email || `${cleanUsername}@h2.com`).trim(),
         };
+        delete normalizedUserData.password;
 
         try {
             const response = await fetch('/api/auth/create-user', {

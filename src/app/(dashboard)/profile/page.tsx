@@ -495,9 +495,9 @@ const ProfilePage: React.FC = () => {
                 ...formData,
                 'Image': imageUrl,
                 username: userData.username,
-                password: userData.password,
                 'Phân quyền': userData['Phân quyền']
             } as UserData;
+            delete (updatedData as any).password;
 
             const result = await authUtils.updateNhanVien(userData.username, updatedData);
 
@@ -562,8 +562,8 @@ const ProfilePage: React.FC = () => {
 
             const updatedUser = {
                 ...userData,
-                password: passwordData.newPassword,
             };
+            delete (updatedUser as any).password;
 
             authUtils.saveAuthData(updatedUser);
             setUserData(updatedUser);

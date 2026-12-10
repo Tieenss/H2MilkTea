@@ -30,6 +30,7 @@ export default function RegisterPage() {
     username: '',
     email: '',
     phone: '',
+    inviteCode: '',
     password: '',
     confirmPassword: '',
   });
@@ -69,6 +70,7 @@ export default function RegisterPage() {
           username: formData.username.trim(),
           email: formData.email.trim(),
           phone: formData.phone.trim(),
+          inviteCode: formData.inviteCode.trim(),
           password: formData.password,
         }),
       });
@@ -86,7 +88,7 @@ export default function RegisterPage() {
         ensureBusinessProfileNotification();
       } catch {}
 
-      toast.success('Đăng ký thành công! Đang chuyển tới trang đăng nhập…');
+      toast.success(data.message || 'Đăng ký thành công! Vui lòng chờ Admin phê duyệt quyền trước khi đăng nhập.');
       setTimeout(() => {
         router.push('/login');
       }, 900);
@@ -149,13 +151,13 @@ export default function RegisterPage() {
               Khởi tạo tài khoản nhân sự trong <span className="text-[#D97706]">30 giây</span>
             </h1>
             <p className="text-stone-300 text-sm leading-relaxed">
-              Tài khoản mới được đồng bộ trực tiếp với Supabase Auth và phân hệ Quản lý Nhân sự (DSNV), sẵn sàng trải nghiệm Quầy POS, Sơ đồ Bàn, Bếp KDS và Trợ lý AI H2.
+              Tài khoản mới được xác thực qua mã mời cửa hàng và đồng bộ Supabase Auth ở trạng thái Chờ duyệt để Quản trị viên cấp đúng quyền vận hành RBAC.
             </p>
             <ul className="space-y-3 text-sm text-stone-200">
               {[
-                'Trải nghiệm trọn vẹn Quầy POS cảm ứng & Mệnh giá tiền VNĐ thông minh',
-                'Đồng bộ thời gian thực giỏ hàng OCC & điều phối màn hình Bếp KDS',
-                'Phân quyền RBAC an toàn tự động (Nhân viên vận hành chuẩn)',
+                'Bảo vệ phân quyền RBAC chặt chẽ ngay từ bước khởi tạo tài khoản',
+                'Yêu cầu mã mời nội bộ từ Quản trị viên hoặc Quản lý cửa hàng',
+                'Admin sẽ cấp đúng vai trò Thu ngân, Pha chế KDS hoặc Quản lý trên /nhanvien',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
@@ -250,6 +252,23 @@ export default function RegisterPage() {
                         onChange={handleChange}
                       />
                     </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reg-inviteCode" className="text-xs sm:text-sm font-bold text-stone-800 flex items-center">
+                      <ShieldCheck className="w-4 h-4 mr-1.5 text-[#9A3412]" />
+                      Mã mời cửa hàng <span className="text-red-500 ml-1">*</span>
+                    </Label>
+                    <Input
+                      id="reg-inviteCode"
+                      name="inviteCode"
+                      type="text"
+                      required
+                      placeholder="Nhập mã mời nội bộ do Admin cung cấp…"
+                      className="h-10 bg-white border-stone-300 rounded-xl text-sm"
+                      value={formData.inviteCode}
+                      onChange={handleChange}
+                    />
                   </div>
 
                   <div className="space-y-1.5">

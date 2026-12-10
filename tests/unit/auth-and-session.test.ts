@@ -11,6 +11,8 @@ const mockDsnvTable: Record<string, any>[] = [];
 const mockAuthUsers: Record<string, any>[] = [];
 let mockDsnvShouldFail = false;
 let mockEnforceSingleSessionSetting: boolean | undefined = undefined;
+let mockAuthStaff: { id: string; email?: string; username?: string } | null = { id: 'admin-1', username: 'admin' };
+let mockAuthRole: { role: string; isAdmin: boolean } = { role: 'Admin', isAdmin: true };
 
 const mockChannelSend = vi.fn().mockResolvedValue({});
 const mockSupabaseAdmin = {
@@ -130,6 +132,8 @@ const mockSupabaseAdmin = {
 
 vi.mock('@/lib/supabase/server', () => ({
   createAdminSupabaseClient: () => mockSupabaseAdmin,
+  getAuthenticatedStaff: vi.fn(async () => mockAuthStaff),
+  getStaffRole: vi.fn(async () => mockAuthRole),
 }));
 
 import { POST as createUserPOST } from '@/app/api/auth/create-user/route';
@@ -145,7 +149,29 @@ describe('Giai đoạn 1: Kiểm thử toàn diện Đăng ký / Tạo tài kho�
     mockAuthUsers.length = 0;
     mockDsnvShouldFail = false;
     mockEnforceSingleSessionSetting = undefined;
+    mockAuthStaff = { id: 'admin-1', username: 'admin' };
+    mockAuthRole = { role: 'Admin', isAdmin: true };
     mockChannelSend.mockClear();
+  });
+
+  it('Case 0A: Từ chối (401) khi chưa đăng nhập phiên nhân viên', async () => {
+    mockAuthStaff = null;
+    const req = new NextRequest('http://localhost:3000/api/auth/create-user', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'staff01', password: 'password123' }),
+    });
+    const res = await createUserPOST(req);
+    expect(res.status).toBe(401);
+  });
+
+  it('Case 0B: Từ chối (403) khi nhân viên không phải Admin/Quản lý gọi API tạo tài khoản', async () => {
+    mockAuthRole = { role: 'Thu ngân', isAdmin: false };
+    const req = new NextRequest('http://localhost:3000/api/auth/create-user', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'staff01', password: 'password123' }),
+    });
+    const res = await createUserPOST(req);
+    expect(res.status).toBe(403);
   });
 
   it('Case 1: Từ chối khi tên đăng nhập để trống hoặc chỉ chứa khoảng trắng', async () => {

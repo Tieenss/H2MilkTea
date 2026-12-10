@@ -2,6 +2,27 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import config from '@/config/config';
 import authUtils from '@/utils/authUtils';
+
+const { mockGetUser } = vi.hoisted(() => ({
+  mockGetUser: vi.fn(),
+}));
+
+vi.mock('@supabase/ssr', () => ({
+  createBrowserClient: vi.fn(() => ({})),
+  createServerClient: vi.fn(() => ({
+    auth: {
+      getUser: mockGetUser,
+    },
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        or: vi.fn(() => ({
+          maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+        })),
+      })),
+    })),
+  })),
+}));
+
 import { middleware } from '@/middleware';
 
 function createMockStorage() {
@@ -22,6 +43,10 @@ describe('Auth Persistence & Root (/) Redirect to /dashboard', () => {
   let cookieJar: string[];
 
   beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key';
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     cookieJar = [];
     const storage = createMockStorage();
     vi.stubGlobal('localStorage', storage);
@@ -65,7 +90,6 @@ describe('Auth Persistence & Root (/) Redirect to /dashboard', () => {
       JSON.stringify({ username: 'Admin', 'Phân quyền': 'Admin' })
     );
 
-    // Cookie jar initially empty (simulating browser drop or cross-site arrival)
     expect(document.cookie).toBe('');
 
     const authed = authUtils.isAuthenticated();
@@ -74,18 +98,42 @@ describe('Auth Persistence & Root (/) Redirect to /dashboard', () => {
     expect(cookieJar.some((c) => c.startsWith('staffUser=') && c.includes('SameSite=Lax'))).toBe(true);
   });
 
-  it('middleware redirects authenticated GET / directly to /dashboard unless logout/returnUrl is present', () => {
-    const authedRootReq = new NextRequest('https://h2milktea-doan.vercel.app/', {
-      headers: { cookie: 'authToken=Bearer%20abc123' },
+  it('middleware redirects authenticated GET / (verified via Supabase SSR) to /dashboard and rejects forged authToken cookie', async () => {
+    // 1. Cookie giả authToken nhưng Supabase getUser() trả null -> KHÔNG redirect sang /dashboard
+    mockGetUser.mockResolvedValueOnce({ data: { user: null }, error: null });
+    const forgedReq = new NextRequest('https://h2milktea-doan.vercel.app/', {
+      headers: { cookie: 'authToken=Bearer%20fake_cookie' },
     });
-    const res = middleware(authedRootReq);
+    const forgedRes = await middleware(forgedReq);
+    expect(forgedRes.status).toBe(200);
+
+    // 2. Phiên Supabase Auth hợp lệ -> redirect GET / sang /dashboard
+    mockGetUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: 'uid-admin',
+          email: 'admin@h2.com',
+          user_metadata: { username: 'admin', role: 'Admin' },
+        },
+      },
+      error: null,
+    });
+    const authedRootReq = new NextRequest('https://h2milktea-doan.vercel.app/', {
+      headers: { cookie: 'sb-project-auth-token=valid-jwt' },
+    });
+    const res = await middleware(authedRootReq);
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toContain('/dashboard');
 
-    const logoutReq = new NextRequest('https://h2milktea-doan.vercel.app/?logout=1', {
-      headers: { cookie: 'authToken=Bearer%20abc123' },
+    // 3. Có ?logout=1 -> giữ tại landing để tránh redirect loop
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: 'uid-admin', email: 'admin@h2.com' } },
+      error: null,
     });
-    const logoutRes = middleware(logoutReq);
+    const logoutReq = new NextRequest('https://h2milktea-doan.vercel.app/?logout=1', {
+      headers: { cookie: 'sb-project-auth-token=valid-jwt' },
+    });
+    const logoutRes = await middleware(logoutReq);
     expect(logoutRes.status).toBe(200);
   });
 });

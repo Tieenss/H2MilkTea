@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,6 +85,28 @@ function getClientIp(request: NextRequest): string {
   return '127.0.0.1';
 }
 
+function isSameAuthIdentity(
+  staff: { id?: string; email?: string; user_metadata?: Record<string, any>; username?: string },
+  targetUser: { id?: string; email?: string; user_metadata?: Record<string, any> }
+): boolean {
+  if (staff.id && targetUser.id && staff.id === targetUser.id) return true;
+  const staffUsername = String(
+    staff.user_metadata?.username || (staff as any).username || (staff.email || '').split('@')[0] || ''
+  )
+    .toLowerCase()
+    .trim();
+  const targetUsername = String(
+    targetUser.user_metadata?.username || (targetUser.email || '').split('@')[0] || ''
+  )
+    .toLowerCase()
+    .trim();
+  if (staffUsername && targetUsername && staffUsername === targetUsername) return true;
+
+  const staffEmail = String(staff.email || '').toLowerCase().trim();
+  const targetEmail = String(targetUser.email || '').toLowerCase().trim();
+  return Boolean(staffEmail && targetEmail && staffEmail === targetEmail);
+}
+
 async function getServerEnforceSingleSessionFlag(
   admin: NonNullable<ReturnType<typeof createAdminSupabaseClient>>,
   clientFallback?: boolean
@@ -116,13 +138,11 @@ async function resolveAuthUser(
   const cleanUserId = String(userId || '').trim();
   const cleanUsername = String(username || '').trim().toLowerCase();
 
-  // Nếu userId trông giống UUID chuẩn, thử getUserById trước
   if (cleanUserId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanUserId)) {
     const { data } = await admin.auth.admin.getUserById(cleanUserId);
     if (data?.user) return data.user;
   }
 
-  // Nếu tìm theo username hoặc userId không phải UUID
   const lookupKey = cleanUsername || cleanUserId.toLowerCase();
   if (!lookupKey) return null;
 
@@ -151,7 +171,6 @@ function normalizeUserSessionHistory(user: any): SessionHistoryItem[] {
     ? [...meta.session_history]
     : [];
 
-  // Tương thích ngược: nếu user có active_session_id cũ nhưng chưa có trong session_history
   if (meta.active_session_id && !rawHistory.some((s) => s.sessionId === meta.active_session_id)) {
     const parsed = parseUserAgentToVietnameseDevice(meta.active_device || '');
     const emailPrefix = String(user.email || '').split('@')[0];
@@ -174,6 +193,14 @@ function normalizeUserSessionHistory(user: any): SessionHistoryItem[] {
 
 export async function POST(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn cần đăng nhập hợp lệ để đăng ký phiên làm việc.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { userId, username, sessionId, deviceInfo, enforceSingleSession } = body;
 
@@ -197,6 +224,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Không tìm thấy người dùng' }, { status: 404 });
     }
 
+    const staffRole = await getStaffRole(admin, staff);
+    if (!staffRole.isAdmin && !isSameAuthIdentity(staff, targetUser)) {
+      return NextResponse.json(
+        { success: false, error: 'Không được phép thao tác phiên đăng nhập của tài khoản khác.' },
+        { status: 403 }
+      );
+    }
+
     const enforceSingle = await getServerEnforceSingleSessionFlag(admin, enforceSingleSession);
     const now = Date.now();
     const ipAddress = getClientIp(request);
@@ -208,7 +243,6 @@ export async function POST(request: NextRequest) {
     let history = normalizeUserSessionHistory(targetUser);
 
     if (enforceSingle) {
-      // Đánh dấu mọi phiên active cũ khác sessionId hiện tại là revoked_by_new_login
       history = history.map((item) => {
         if (item.status === 'active' && item.sessionId !== sessionId) {
           return {
@@ -222,7 +256,6 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Kiểm tra xem sessionId này đã có trong history chưa
     const existingIdx = history.findIndex((item) => item.sessionId === sessionId);
     const newSessionItem: SessionHistoryItem = {
       sessionId,
@@ -263,7 +296,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: updateError.message }, { status: 500 });
     }
 
-    // Chỉ phát sóng broadcast đá thiết bị cũ khi chế độ enforce_single_device_session đang BẬT
     if (enforceSingle) {
       try {
         const channel = admin.channel(`user-session:${targetUser.id}`);
@@ -303,6 +335,14 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, valid: false, error: 'Bạn cần đăng nhập để truy cập thông tin phiên.' },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const action = searchParams.get('action');
     const userId = searchParams.get('userId');
@@ -310,9 +350,17 @@ export async function GET(request: NextRequest) {
     const sessionId = searchParams.get('sessionId');
 
     const admin = createAdminSupabaseClient();
+    const staffRole = await getStaffRole(admin, staff);
 
     // CHẾ ĐỘ 2: Admin xem danh sách phiên & lịch sử thiết bị (?action=list)
     if (action === 'list') {
+      if (!staffRole.isAdmin) {
+        return NextResponse.json(
+          { success: false, error: 'Chỉ Quản trị viên (Admin) mới có quyền xem lịch sử phiên toàn hệ thống.' },
+          { status: 403 }
+        );
+      }
+
       if (!admin) {
         return NextResponse.json({
           success: true,
@@ -377,12 +425,19 @@ export async function GET(request: NextRequest) {
     }
 
     if (!admin) {
-      return NextResponse.json({ valid: true }); // Fallback an toàn nếu không có service key
+      return NextResponse.json({ valid: true });
     }
 
     const targetUser = await resolveAuthUser(admin, userId, username);
     if (!targetUser) {
       return NextResponse.json({ valid: false, error: 'Không tìm thấy người dùng' }, { status: 404 });
+    }
+
+    if (!staffRole.isAdmin && !isSameAuthIdentity(staff, targetUser)) {
+      return NextResponse.json(
+        { valid: false, error: 'Không có quyền kiểm tra phiên của tài khoản khác.' },
+        { status: 403 }
+      );
     }
 
     const enforceSingle = await getServerEnforceSingleSessionFlag(admin, true);
@@ -421,7 +476,6 @@ export async function GET(request: NextRequest) {
           });
         }
 
-        // Nếu chế độ giới hạn 1 thiết bị đang BẬT và active_session_id khác sessionId
         if (enforceSingle && activeSessionId && activeSessionId !== sessionId) {
           return NextResponse.json({
             valid: false,
@@ -431,7 +485,6 @@ export async function GET(request: NextRequest) {
           });
         }
 
-        // Cập nhật lastActiveAt nếu đã qua > 60 giây để tránh ghi quá nhiều
         const now = Date.now();
         if (now - (matchedSession.lastActiveAt || 0) > 60000) {
           matchedSession.lastActiveAt = now;
@@ -450,7 +503,6 @@ export async function GET(request: NextRequest) {
         });
       }
 
-      // Tương thích ngược nếu sessionId chưa có trong mảng history
       if (enforceSingle && activeSessionId && activeSessionId !== sessionId) {
         return NextResponse.json({
           valid: false,
@@ -468,12 +520,20 @@ export async function GET(request: NextRequest) {
     });
   } catch (err: any) {
     console.error('Lỗi API session GET:', err);
-    return NextResponse.json({ valid: true }); // Fallback an toàn tránh chặn người dùng nếu mạng lỗi
+    return NextResponse.json({ valid: false, error: 'Lỗi kiểm tra phiên đăng nhập' }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
+    const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
+    if (!staff) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn cần đăng nhập để thu hồi phiên đăng nhập.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { userId, username, targetSessionId, revokeAll, revokedByAdmin } = body;
 
@@ -497,6 +557,16 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Không tìm thấy tài khoản trên hệ thống Auth' },
         { status: 404 }
+      );
+    }
+
+    const staffRole = await getStaffRole(admin, staff);
+    const isSelf = isSameAuthIdentity(staff, targetUser);
+
+    if (!staffRole.isAdmin && (!isSelf || Boolean(revokedByAdmin))) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản trị viên (Admin) mới có quyền đăng xuất tài khoản hoặc thiết bị khác.' },
+        { status: 403 }
       );
     }
 
@@ -556,7 +626,6 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, error: updateErr.message }, { status: 500 });
     }
 
-    // Phát sóng Realtime Broadcast để thiết bị bị thu hồi tự động đăng xuất ngay lập tức
     try {
       const channel = admin.channel(`user-session:${targetUser.id}`);
       await channel.subscribe();

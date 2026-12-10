@@ -427,8 +427,8 @@ const SettingDataPage = () => {
 
   // Thực thi xóa các phần đã tick chọn trên Supabase Cloud
   const handleExecuteSelectiveClear = async () => {
-    if (thesisDefenseLock && defensePinInput.trim() !== '2026') {
-      toast.error('Đang bật Khóa Bảo vệ Đồ án! Vui lòng nhập đúng mã PIN xác nhận (2026) để thực hiện xóa dữ liệu.');
+    if (thesisDefenseLock && !defensePinInput.trim()) {
+      toast.error('Đang bật Khóa Bảo vệ Dữ liệu! Vui lòng nhập mã PIN xác nhận quản trị để tiếp tục.');
       return;
     }
     try {
@@ -448,6 +448,7 @@ const SettingDataPage = () => {
         resetTableStatus: resetTableStatusOpt,
         resetMaterialStock: resetMaterialStockOpt,
         clearPrintQueue: selectedClearIds.includes('pos_live_orders') || selectedClearIds.includes('orders_invoices'),
+        confirmPin: thesisDefenseLock ? defensePinInput.trim() : undefined,
       });
 
       if (result.success) {
@@ -926,11 +927,11 @@ const SettingDataPage = () => {
                 Lá Chắn Bảo Vệ Dữ Liệu Đồ Án Tốt Nghiệp (Thesis Defense Guard)
               </h2>
               <Badge className={thesisDefenseLock ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}>
-                {thesisDefenseLock ? 'Đang Khóa Bảo Vệ (Mã PIN: 2026)' : 'Đã Mở Khóa Tạm Thời'}
+                {thesisDefenseLock ? 'Đang Bật Khóa Bảo Vệ Server' : 'Đã Mở Khóa Tạm Thời'}
               </Badge>
             </div>
             <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-              Ngăn chặn rủi ro bấm nhầm nút xóa trắng Database lúc thuyết trình trước Hội đồng. Khi cần test tính năng xóa, hãy nhập mã PIN <strong>2026</strong>, sau đó bấm nút <strong>&quot;Khôi phục Dữ liệu Mẫu Chuẩn Đồ Án (1-Click)&quot;</strong> để lấy lại 100% thực đơn, công thức BOM và hóa đơn mẫu.
+              Ngăn chặn rủi ro bấm nhầm nút xóa trắng Database khi vận hành thực tế hoặc demo. Khi cần dọn dữ liệu, vui lòng nhập mã PIN quản trị (cấu hình qua biến môi trường <code>DATA_RESET_PIN</code> phía server), sau đó có thể bấm <strong>&quot;Khôi phục Dữ liệu Mẫu (1-Click)&quot;</strong> nếu cần.
             </p>
           </div>
         </div>
@@ -945,8 +946,8 @@ const SettingDataPage = () => {
               setThesisDefenseLock(checked);
               toast.success(
                 checked
-                  ? 'Đã BẬT Khóa Bảo vệ Đồ án (Yêu cầu mã PIN 2026 khi xóa dữ liệu).'
-                  : 'Đã TẮT tạm thời Khóa Bảo vệ Đồ án.'
+                  ? 'Đã BẬT Khóa Bảo vệ Dữ liệu (Yêu cầu mã PIN quản trị khi xóa dữ liệu).'
+                  : 'Đã TẮT tạm thời Khóa Bảo vệ Dữ liệu.'
               );
             }}
           />
@@ -1993,14 +1994,15 @@ const SettingDataPage = () => {
                   <div className="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">
                     <Label htmlFor="defense-pin-input" className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
                       <ShieldCheck className="h-4 w-4 text-amber-700" />
-                      Xác nhận kép Bảo vệ Đồ án: Nhập mã PIN &quot;2026&quot; để mở khóa nút Xóa
+                      Xác nhận kép Bảo vệ Dữ liệu: Nhập mã PIN quản trị để mở khóa nút Xóa
                     </Label>
                     <Input
                       id="defense-pin-input"
-                      type="text"
+                      type="password"
+                      autoComplete="off"
                       value={defensePinInput}
                       onChange={(e) => setDefensePinInput(e.target.value)}
-                      placeholder="Nhập 2026 để xác nhận bạn thực sự muốn xóa dữ liệu..."
+                      placeholder="Nhập mã PIN quản trị (DATA_RESET_PIN)..."
                       className="h-9 bg-white border-amber-300 text-sm font-mono"
                     />
                   </div>
@@ -2018,7 +2020,7 @@ const SettingDataPage = () => {
               onClick={handleExecuteSelectiveClear}
               disabled={
                 loading ||
-                (thesisDefenseLock && defensePinInput.trim() !== '2026') ||
+                (thesisDefenseLock && !defensePinInput.trim()) ||
                 (selectedClearIds.length === 0 && !resetTableStatusOpt && !resetMaterialStockOpt)
               }
               className="bg-rose-600 hover:bg-rose-700"

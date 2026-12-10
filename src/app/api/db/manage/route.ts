@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
 
@@ -58,7 +59,7 @@ const SCHEMAS: Record<string, TableSchema> = {
   DSNV: {
     pk: 'username',
     columns: [
-      '_RowNumber', 'username', 'password', 'Họ và Tên', 'Chức vụ', 'Phòng',
+      '_RowNumber', 'username', 'Họ và Tên', 'Chức vụ', 'Phòng',
       'Phân quyền', 'Email', 'Image', 'Quyền View', 'Số điện thoại', 'Địa chỉ',
       'Ngày sinh', 'Ngày vào làm', 'Ghi chú'
     ],
@@ -238,7 +239,8 @@ export async function POST(request: NextRequest) {
 
     const staffRole = await getStaffRole(supabase, staff);
     const roleLower = String(staffRole.role || '').toLowerCase().trim();
-    const isRootFallbackAdmin = String(staff.username || '').toLowerCase() === 'admin';
+    const staffUsername = String(staff.user_metadata?.username || '').trim();
+    const isRootFallbackAdmin = staffUsername.toLowerCase() === 'admin';
     const canManageData =
       staffRole.isAdmin ||
       isRootFallbackAdmin ||
@@ -258,6 +260,18 @@ export async function POST(request: NextRequest) {
     // 1. SELECTIVE CLEAR: Xóa dữ liệu tùy chọn theo các mục người dùng tick chọn
     // ============================================================================
     if (action === 'selective_clear') {
+      const expectedResetPin = String(process.env.DATA_RESET_PIN || '').trim();
+      if (expectedResetPin) {
+        const providedPin = String(body.confirmPin || '').trim();
+        const a = Buffer.from(providedPin, 'utf8');
+        const b = Buffer.from(expectedResetPin, 'utf8');
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          return NextResponse.json(
+            { success: false, error: 'Mã PIN xác thực dọn dẹp dữ liệu không chính xác!' },
+            { status: 403 }
+          );
+        }
+      }
       const tablesToClear: string[] = Array.isArray(body.tables) ? body.tables : [];
       const options = body.options || {};
       const resetTableStatus = Boolean(options.resetTableStatus);
@@ -288,7 +302,7 @@ export async function POST(request: NextRequest) {
       for (const table of orderedTables) {
         if (table === 'DSNV') {
           // Luôn bảo vệ tài khoản admin đang đăng nhập và tài khoản 'admin' gốc
-          const preserveUsers = Array.from(new Set(['admin', String(staff.username || 'admin').trim()])).filter(Boolean);
+          const preserveUsers = Array.from(new Set(['admin', staffUsername || 'admin'])).filter(Boolean);
           const res = await clearSupabaseTable(supabase, 'DSNV', preserveUsers);
           if (res.success) {
             clearedSummary['DSNV'] = `Đã xóa nhân viên (giữ lại tài khoản quản trị: ${preserveUsers.join(', ')})`;
@@ -430,22 +444,12 @@ export async function POST(request: NextRequest) {
       for (const table of insertOrder) {
         let rows = Array.isArray(tablesData[table]) ? tablesData[table] : [];
 
-        // Nếu là bảng DSNV và password bị trống, lấy password hiện có trên DB để không làm mất mật khẩu đăng nhập
+        // Không ghi mật khẩu plaintext vào bảng DSNV (Supabase Auth quản lý xác thực mật khẩu)
         if (table === 'DSNV' && rows.length > 0) {
-          const { data: existingUsers } = await supabase.from('DSNV').select('username, password');
-          const passMap = new Map<string, string>();
-          if (Array.isArray(existingUsers)) {
-            existingUsers.forEach((u: any) => {
-              if (u.username && u.password) passMap.set(String(u.username).toLowerCase(), u.password);
-            });
-          }
           rows = rows.map((r: any) => {
-            const uname = String(r.username || '').trim();
-            const existingPass = passMap.get(uname.toLowerCase());
-            return {
-              ...r,
-              password: r.password || existingPass || '123456',
-            };
+            const copy = { ...r };
+            delete copy.password;
+            return copy;
           });
         }
 

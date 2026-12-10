@@ -2,7 +2,6 @@
     {
         "_RowNumber": "2",
         "username": "maillo",
-        "password": "123123",
         "Họ và Tên": "Trần Tiến",
         "Chức vụ": "RND",
         "Phòng": "RND",
@@ -19,7 +18,6 @@
     {
         "_RowNumber": "3",
         "username": "admin",
-        "password": "admin",
         "Họ và Tên": "Admin",
         "Chức vụ": "RND",
         "Phòng": "RND",

@@ -1,8 +1,12 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import {
+  OTP_MAX_ATTEMPTS,
+  hashOtpCode,
+  verifyOtpHash,
   syncPasswordToSupabaseAuth,
   memoryOtpStore,
   type OtpRecord,
@@ -11,8 +15,8 @@ import dsnvFallback from '@/data/DSNV.json';
 
 export const dynamic = 'force-dynamic';
 
-const OTP_SETTINGS_KEY = 'auth_password_reset_otps';
 const OTP_TTL_MS = 5 * 60 * 1000; // 5 phút
+const SAFE_DSNV_COLS = 'username, "Họ và Tên", "Phân quyền", Email, "Số điện thoại"';
 
 function normalizePhone(phone?: string | null): string {
   if (!phone) return '';
@@ -44,61 +48,99 @@ function maskPhone(phone: string): string {
   return `${clean.slice(0, 3)}****${clean.slice(-3)}`;
 }
 
-async function loadOtpMap(
-  admin: ReturnType<typeof createAdminSupabaseClient>
-): Promise<Record<string, OtpRecord>> {
+async function loadOtpRecord(
+  admin: ReturnType<typeof createAdminSupabaseClient>,
+  usernameKey: string
+): Promise<OtpRecord | null> {
   const now = Date.now();
-  const map: Record<string, OtpRecord> = {};
-
-  for (const [k, v] of memoryOtpStore.entries()) {
-    if (v.expiresAt > now) map[k] = v;
-  }
+  const cleanKey = usernameKey.toLowerCase().trim();
 
   if (admin) {
     try {
-      const { data } = await admin
-        .from('app_settings')
-        .select('value')
-        .eq('key', OTP_SETTINGS_KEY)
+      const { data, error } = await admin
+        .from('auth_otp_codes')
+        .select('*')
+        .eq('username', cleanKey)
         .maybeSingle();
 
-      if (data?.value && typeof data.value === 'object') {
-        for (const [k, v] of Object.entries(data.value as Record<string, OtpRecord>)) {
-          if (v && v.expiresAt > now) {
-            map[k] = v;
-            memoryOtpStore.set(k, v);
-          }
+      if (!error && data) {
+        const expiresAt = data.expires_at ? new Date(data.expires_at).getTime() : 0;
+        if (expiresAt > now) {
+          const rec: OtpRecord = {
+            username: String(data.username || cleanKey),
+            email: String(data.email || ''),
+            phone: String(data.phone || ''),
+            method: data.method === 'phone' ? 'phone' : 'email',
+            contact: String(data.email || data.phone || ''),
+            otpHash: String(data.otp_hash || ''),
+            usedSupabaseOtp: Boolean(data.used_supabase_otp),
+            verified: Boolean(data.verified),
+            attempts: Number(data.failed_attempts || 0),
+            maxAttempts: Number(data.max_attempts || OTP_MAX_ATTEMPTS),
+            expiresAt,
+            createdAt: data.created_at ? new Date(data.created_at).getTime() : now,
+          };
+          memoryOtpStore.set(cleanKey, rec);
+          return rec;
         }
+        await admin.from('auth_otp_codes').delete().eq('username', cleanKey);
+        memoryOtpStore.delete(cleanKey);
+        return null;
       }
     } catch {
-      // fallback memoryOtpStore
+      // Fallback sang memoryOtpStore khi test hoặc bảng auth_otp_codes chưa tồn tại
     }
   }
-  return map;
+
+  const mem = memoryOtpStore.get(cleanKey);
+  if (!mem || mem.expiresAt <= now) {
+    memoryOtpStore.delete(cleanKey);
+    return null;
+  }
+  return mem;
 }
 
-async function saveOtpMap(
+async function saveOtpRecord(
   admin: ReturnType<typeof createAdminSupabaseClient>,
-  map: Record<string, OtpRecord>
-) {
-  const now = Date.now();
-  const cleanMap: Record<string, OtpRecord> = {};
-  for (const [k, v] of Object.entries(map)) {
-    if (v && v.expiresAt > now) {
-      cleanMap[k] = v;
-      memoryOtpStore.set(k, v);
-    } else {
-      memoryOtpStore.delete(k);
-    }
-  }
+  usernameKey: string,
+  record: OtpRecord
+): Promise<void> {
+  const cleanKey = usernameKey.toLowerCase().trim();
+  memoryOtpStore.set(cleanKey, record);
 
   if (admin) {
     try {
-      await admin.from('app_settings').upsert({
-        key: OTP_SETTINGS_KEY,
-        value: cleanMap,
-        updated_at: new Date().toISOString(),
-      });
+      await admin.from('auth_otp_codes').upsert(
+        {
+          username: cleanKey,
+          email: record.email,
+          phone: record.phone,
+          method: record.method,
+          otp_hash: record.otpHash,
+          used_supabase_otp: Boolean(record.usedSupabaseOtp),
+          verified: Boolean(record.verified),
+          failed_attempts: record.attempts,
+          max_attempts: record.maxAttempts,
+          expires_at: new Date(record.expiresAt).toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'username' }
+      );
+    } catch {
+      // Giữ fallback memoryOtpStore nếu môi trường test mock đơn giản
+    }
+  }
+}
+
+async function deleteOtpRecord(
+  admin: ReturnType<typeof createAdminSupabaseClient>,
+  usernameKey: string
+): Promise<void> {
+  const cleanKey = usernameKey.toLowerCase().trim();
+  memoryOtpStore.delete(cleanKey);
+  if (admin) {
+    try {
+      await admin.from('auth_otp_codes').delete().eq('username', cleanKey);
     } catch {
       // ignore
     }
@@ -113,7 +155,7 @@ async function findStaffByContact(
 ) {
   let allStaff: any[] = [];
   if (admin) {
-    const { data } = await admin.from('DSNV').select('*');
+    const { data } = await admin.from('DSNV').select(SAFE_DSNV_COLS);
     if (Array.isArray(data) && data.length > 0) {
       allStaff = data;
     }
@@ -141,12 +183,11 @@ async function findStaffByContact(
         rowUser === cleanInput ||
         `${rowUser}@h2.com` === cleanInput
       );
-    } else {
-      return (
-        (cleanPhoneInput.length >= 8 && rowPhone === cleanPhoneInput) ||
-        rowUser === cleanInput
-      );
     }
+    return (
+      (cleanPhoneInput.length >= 8 && rowPhone === cleanPhoneInput) ||
+      rowUser === cleanInput
+    );
   });
 }
 
@@ -169,12 +210,6 @@ function buildOtpHtmlEmail(fullName: string, username: string, otpCode: string):
   `;
 }
 
-/**
- * Gửi Email OTP thực tế qua:
- * 1. Gmail SMTP (Nodemailer) nếu cấu hình SMTP_EMAIL/GMAIL_USER + SMTP_APP_PASSWORD/GMAIL_APP_PASSWORD
- * 2. Resend API nếu cấu hình RESEND_API_KEY
- * 3. Supabase Auth Built-in Email OTP (`signInWithOtp`) nếu chưa cấu hình SMTP riêng
- */
 async function sendRealEmailOtp(
   admin: ReturnType<typeof createAdminSupabaseClient>,
   targetEmail: string,
@@ -187,17 +222,13 @@ async function sendRealEmailOtp(
   const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
   const smtpPort = Number(process.env.SMTP_PORT || 465);
 
-  // 1. Ưu tiên Gmail SMTP / Custom SMTP qua Nodemailer
   if (smtpUser && smtpPass) {
     try {
       const transporter = nodemailer.createTransport({
         host: smtpHost,
         port: smtpPort,
         secure: smtpPort === 465,
-        auth: {
-          user: smtpUser,
-          pass: smtpPass,
-        },
+        auth: { user: smtpUser, pass: smtpPass },
       });
 
       await transporter.sendMail({
@@ -213,7 +244,6 @@ async function sendRealEmailOtp(
     }
   }
 
-  // 2. Thử Resend API nếu có RESEND_API_KEY
   const resendApiKey = process.env.RESEND_API_KEY;
   if (resendApiKey) {
     try {
@@ -238,12 +268,10 @@ async function sendRealEmailOtp(
     }
   }
 
-  // 3. Sử dụng Supabase Auth Email OTP có sẵn của project Supabase
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (supabaseUrl && anonKey && !process.env.VITEST) {
     try {
-      // Đảm bảo email này đã có user trên Supabase Auth để Supabase gửi được OTP
       if (admin) {
         const { data: listData } = await admin.auth.admin.listUsers({ perPage: 1000 });
         const exists = listData?.users?.some(
@@ -252,7 +280,7 @@ async function sendRealEmailOtp(
         if (!exists) {
           await admin.auth.admin.createUser({
             email: targetEmail,
-            password: 'TempPassword123!',
+            password: crypto.randomBytes(18).toString('base64url'),
             email_confirm: true,
             user_metadata: { username, full_name: fullName },
           });
@@ -265,9 +293,7 @@ async function sendRealEmailOtp(
 
       const { error: otpError } = await publicClient.auth.signInWithOtp({
         email: targetEmail,
-        options: {
-          shouldCreateUser: true,
-        },
+        options: { shouldCreateUser: true },
       });
 
       if (!otpError) {
@@ -282,12 +308,6 @@ async function sendRealEmailOtp(
   return { sent: true, provider: 'none' };
 }
 
-/**
- * Gửi SMS OTP thực tế qua:
- * 1. SpeedSMS API (SPEEDSMS_ACCESS_TOKEN)
- * 2. Twilio SMS API (TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_FROM_NUMBER)
- * 3. Custom SMS Webhook (SMS_WEBHOOK_URL - hỗ trợ TextBee / eSMS / Zalo ZNS Webhook)
- */
 async function sendRealSmsOtp(
   phone: string,
   otpCode: string,
@@ -297,7 +317,6 @@ async function sendRealSmsOtp(
   const cleanPhone = normalizePhone(phone);
   const intlPhone = toInternationalPhone(phone);
 
-  // 1. SpeedSMS.vn
   const speedSmsToken = process.env.SPEEDSMS_ACCESS_TOKEN;
   if (speedSmsToken) {
     try {
@@ -324,18 +343,13 @@ async function sendRealSmsOtp(
     }
   }
 
-  // 2. Twilio SMS
   const twilioSid = process.env.TWILIO_ACCOUNT_SID;
   const twilioToken = process.env.TWILIO_AUTH_TOKEN;
   const twilioFrom = process.env.TWILIO_FROM_NUMBER;
   if (twilioSid && twilioToken && twilioFrom) {
     try {
       const authHeader = 'Basic ' + Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64');
-      const params = new URLSearchParams({
-        To: intlPhone,
-        From: twilioFrom,
-        Body: smsContent,
-      });
+      const params = new URLSearchParams({ To: intlPhone, From: twilioFrom, Body: smsContent });
       const res = await fetch(
         `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Messages.json`,
         {
@@ -355,7 +369,6 @@ async function sendRealSmsOtp(
     }
   }
 
-  // 3. Generic SMS Webhook (TextBee / eSMS / n8n / Telegram / Zalo Gateway)
   const smsWebhookUrl = process.env.SMS_WEBHOOK_URL;
   if (smsWebhookUrl) {
     try {
@@ -393,7 +406,7 @@ export async function POST(request: NextRequest) {
     const admin = createAdminSupabaseClient();
 
     // =========================================================================
-    // BƯỚC 1: GỬI MÃ OTP THỰC TẾ TỚI EMAIL HOẶC SỐ ĐIỆN THOẠI ĐĂNG KÝ
+    // BƯỚC 1: SINH OTP BẰNG CRYPTO.RANDOMINT & LƯU HASH SHA-256 VÀO auth_otp_codes
     // =========================================================================
     if (action === 'send_otp') {
       const method: 'email' | 'phone' = body.method === 'phone' ? 'phone' : 'email';
@@ -428,12 +441,13 @@ export async function POST(request: NextRequest) {
       }
 
       const username = String(staff.username).trim();
+      const recordKey = username.toLowerCase();
       const fullName = String(staff['Họ và Tên'] || username).trim();
       const staffEmail = String(staff.Email || `${username}@h2.com`).trim();
       const staffPhone = String(staff['Số điện thoại'] || contact).trim();
 
-      // Tạo mã OTP 6 chữ số ngẫu nhiên
-      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+      // P0-SEC-04 (1.10): Sinh OTP bằng CSPRNG crypto.randomInt
+      const otpCode = String(crypto.randomInt(100000, 1000000));
       const now = Date.now();
 
       let usedSupabaseOtp = false;
@@ -453,11 +467,8 @@ export async function POST(request: NextRequest) {
         usedSupabaseOtp = emailResult.provider === 'supabase_auth';
         deliveryNotice = `Đã gửi mã xác nhận OTP (6 số) tới hộp thư ${maskEmail(staffEmail)}. Vui lòng kiểm tra Hộp thư đến (và mục Thư rác/Spam).`;
       } else {
-        // Khi chọn nhận qua Số điện thoại:
-        // 1. Bắn qua cổng SMS Gateway nếu đã cấu hình (SpeedSMS / Twilio / Webhook)
         const smsResult = await sendRealSmsOtp(staffPhone, otpCode, username);
 
-        // 2. Nếu có Email liên kết với SĐT trong hồ sơ DSNV, tự động chuyển tiếp OTP về Email đó luôn
         let emailForwarded = false;
         if (staffEmail && staffEmail.includes('@')) {
           const emailResult = await sendRealEmailOtp(
@@ -493,21 +504,21 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const otpMap = await loadOtpMap(admin);
-      const recordKey = username.toLowerCase();
-      otpMap[recordKey] = {
+      const newRecord: OtpRecord = {
         username,
         email: staffEmail,
         phone: staffPhone,
         method,
         contact,
-        otp: otpCode,
+        otpHash: hashOtpCode(recordKey, otpCode),
         usedSupabaseOtp,
         verified: false,
+        attempts: 0,
+        maxAttempts: OTP_MAX_ATTEMPTS,
         createdAt: now,
         expiresAt: now + OTP_TTL_MS,
       };
-      await saveOtpMap(admin, otpMap);
+      await saveOtpRecord(admin, recordKey, newRecord);
 
       const destinationMasked =
         method === 'email'
@@ -526,7 +537,7 @@ export async function POST(request: NextRequest) {
     }
 
     // =========================================================================
-    // BƯỚC 2: KIỂM TRA MÃ OTP (HỖ TRỢ CẢ MÃ OTP SMTP/SMS LẪN MÃ OTP SUPABASE AUTH)
+    // BƯỚC 2: KIỂM TRA MÃ OTP (HASH SHA-256 + GIỚI HẠN 5 LẦN NHẬP SAI)
     // =========================================================================
     if (action === 'verify_otp') {
       const username = String(body.username || '').trim().toLowerCase();
@@ -539,8 +550,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const otpMap = await loadOtpMap(admin);
-      const record = otpMap[username];
+      const record = await loadOtpRecord(admin, username);
 
       if (!record || record.expiresAt < Date.now()) {
         return NextResponse.json(
@@ -552,9 +562,20 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      let isOtpValid = record.otp === otpInput;
+      const maxAttempts = record.maxAttempts || OTP_MAX_ATTEMPTS;
+      if (record.attempts >= maxAttempts) {
+        await deleteOtpRecord(admin, username);
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Bạn đã nhập sai OTP vượt quá 5 lần cho phép. Vui lòng yêu cầu gửi lại mã mới!',
+          },
+          { status: 429 }
+        );
+      }
 
-      // Nếu người dùng dán đường link xác nhận từ trong email Supabase (chứa token_hash hoặc token) hoặc nhập mã 6 số từ email Supabase
+      let isOtpValid = verifyOtpHash(username, otpInput, record.otpHash);
+
       if (!isOtpValid && record.usedSupabaseOtp) {
         const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
         const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -563,7 +584,6 @@ export async function POST(request: NextRequest) {
             auth: { autoRefreshToken: false, persistSession: false },
           });
 
-          // Kiểm tra nếu người dùng dán URL xác nhận từ email Supabase (có chứa token_hash=... hoặc token=...)
           let extractedTokenHash = '';
           let extractedToken = otpInput;
           if (otpInput.includes('token_hash=') || otpInput.includes('token=')) {
@@ -589,7 +609,7 @@ export async function POST(request: NextRequest) {
               });
               if (!error && data?.user) {
                 isOtpValid = true;
-                record.otp = otpInput;
+                record.otpHash = hashOtpCode(username, otpInput);
                 break;
               }
             }
@@ -600,7 +620,7 @@ export async function POST(request: NextRequest) {
             });
             if (!error && data?.user) {
               isOtpValid = true;
-              record.otp = otpInput;
+              record.otpHash = hashOtpCode(username, otpInput);
               break;
             }
           }
@@ -608,15 +628,30 @@ export async function POST(request: NextRequest) {
       }
 
       if (!isOtpValid) {
+        const nextAttempts = record.attempts + 1;
+        if (nextAttempts >= maxAttempts) {
+          await deleteOtpRecord(admin, username);
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Bạn đã nhập sai OTP 5 lần. Mã OTP đã bị hủy, vui lòng yêu cầu gửi lại mã mới!',
+            },
+            { status: 429 }
+          );
+        }
+        record.attempts = nextAttempts;
+        await saveOtpRecord(admin, username, record);
         return NextResponse.json(
-          { success: false, error: 'Mã xác nhận OTP không chính xác!' },
+          {
+            success: false,
+            error: `Mã xác nhận OTP không chính xác! Bạn còn ${maxAttempts - nextAttempts} lần thử.`,
+          },
           { status: 400 }
         );
       }
 
       record.verified = true;
-      otpMap[username] = record;
-      await saveOtpMap(admin, otpMap);
+      await saveOtpRecord(admin, username, record);
 
       return NextResponse.json({
         success: true,
@@ -626,7 +661,7 @@ export async function POST(request: NextRequest) {
     }
 
     // =========================================================================
-    // BƯỚC 3: ĐẶT LẠI MẬT KHẨU MỚI (NHẬP 2 LẦN) SAU KHI ĐÃ XÁC THỰC OTP
+    // BƯỚC 3: ĐẶT LẠI MẬT KHẨU MỚI CHỈ TRÊN SUPABASE AUTH (KHÔNG GHI PLAINTEXT DSNV)
     // =========================================================================
     if (action === 'reset_password') {
       const username = String(body.username || '').trim();
@@ -663,10 +698,15 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const otpMap = await loadOtpMap(admin);
-      const record = otpMap[usernameKey];
+      const record = await loadOtpRecord(admin, usernameKey);
 
-      if (!record || !record.verified || record.expiresAt < Date.now() || record.otp !== otpInput) {
+      if (
+        !record ||
+        !record.verified ||
+        record.expiresAt < Date.now() ||
+        record.attempts >= (record.maxAttempts || OTP_MAX_ATTEMPTS) ||
+        !verifyOtpHash(usernameKey, otpInput, record.otpHash)
+      ) {
         return NextResponse.json(
           {
             success: false,
@@ -679,14 +719,9 @@ export async function POST(request: NextRequest) {
       if (admin) {
         const { data: staffRow } = await admin
           .from('DSNV')
-          .select('*')
+          .select(SAFE_DSNV_COLS)
           .eq('username', record.username)
           .maybeSingle();
-
-        await admin
-          .from('DSNV')
-          .update({ password: newPassword })
-          .eq('username', record.username);
 
         await syncPasswordToSupabaseAuth(
           admin,
@@ -698,9 +733,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Xóa OTP ngay sau khi đã đổi mật khẩu thành công
-      delete otpMap[usernameKey];
-      await saveOtpMap(admin, otpMap);
+      await deleteOtpRecord(admin, usernameKey);
 
       return NextResponse.json({
         success: true,

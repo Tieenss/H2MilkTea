@@ -1,19 +1,13 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 
-const DEFAULT_TRIAL_PERMISSIONS = [
-  'Tổng quan',
-  'Bán hàng POS',
-  'Bán hàng',
-  'Quản lý bàn',
-  'Đơn hàng',
-  'Nhà bếp KDS',
-  'Thực đơn',
-  'Sản phẩm',
-  'Khách hàng',
-  'Giao diện & Font chữ',
-  'Hướng dẫn sử dụng',
-].join(', ');
+function verifyInviteCode(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 export async function POST(request: NextRequest) {
   const supabaseAdmin = createAdminSupabaseClient();
@@ -31,6 +25,31 @@ export async function POST(request: NextRequest) {
     const fullName = String(body.fullName || '').trim() || cleanUsername;
     const emailInput = String(body.email || '').trim();
     const phoneInput = String(body.phone || '').trim();
+    const inviteCode = String(body.inviteCode || request.headers.get('x-invite-code') || '').trim();
+
+    // P0-SEC-04 (1.8): Khóa tự đăng ký công khai nếu chưa có mã mời hợp lệ từ Admin
+    const configuredInviteCode = String(process.env.STAFF_INVITE_CODE || '').trim();
+    const allowPublicReg = process.env.ALLOW_PUBLIC_REGISTRATION === 'true';
+
+    if (configuredInviteCode) {
+      if (!inviteCode || !verifyInviteCode(inviteCode, configuredInviteCode)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Mã mời cửa hàng không hợp lệ hoặc đã hết hạn. Vui lòng liên hệ Quản trị viên.',
+          },
+          { status: 403 }
+        );
+      }
+    } else if (!allowPublicReg) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Chức năng tự đăng ký tài khoản công khai đã bị khóa. Vui lòng liên hệ Quản trị viên để được cấp tài khoản.',
+        },
+        { status: 403 }
+      );
+    }
 
     if (!cleanUsername || cleanUsername.length < 3 || cleanUsername.length > 30) {
       return NextResponse.json(
@@ -74,7 +93,7 @@ export async function POST(request: NextRequest) {
     const authEmail = `${cleanUsername.toLowerCase()}@h2.com`;
     const contactEmail = emailInput || authEmail;
 
-    // 2. Tạo tài khoản trên Supabase Auth (luôn gán role = 'Nhân viên' để bảo mật RBAC)
+    // 2. Tạo tài khoản trên Supabase Auth ở trạng thái CHỜ DUYỆT (tuyệt đối không cấp sẵn quyền POS/KDS)
     const { data: createdAuth, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: authEmail,
       password: cleanPassword,
@@ -83,7 +102,8 @@ export async function POST(request: NextRequest) {
         username: cleanUsername,
         name: fullName,
         full_name: fullName,
-        role: 'Nhân viên',
+        role: 'Chờ duyệt',
+        pending_approval: true,
       },
     });
 
@@ -101,25 +121,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Lưu hồ sơ nhân viên mới vào bảng DSNV
+    // 3. Lưu hồ sơ vào bảng DSNV (KHÔNG lưu password plaintext, KHÔNG cấp sẵn Quyền View)
     const todayIso = new Date().toISOString().split('T')[0];
     const dsnvRecord = {
       username: cleanUsername,
-      password: cleanPassword,
       'Họ và Tên': fullName,
-      'Chức vụ': 'Nhân viên trải nghiệm',
-      'Phòng': 'Quầy phục vụ',
-      'Phân quyền': 'Nhân viên',
+      'Chức vụ': 'Chờ phê duyệt',
+      'Phòng': 'Chờ phân công',
+      'Phân quyền': 'Chờ duyệt',
       Email: contactEmail,
       'Số điện thoại': phoneInput,
-      'Quyền View': DEFAULT_TRIAL_PERMISSIONS,
+      'Quyền View': '',
       'Ngày vào làm': todayIso,
-      'Ghi chú': 'Tự đăng ký qua Landing Page H2MilkTea',
+      'Ghi chú': 'Đăng ký với mã mời - Đang chờ Admin phê duyệt quyền RBAC',
     };
 
     const { error: insertErr } = await supabaseAdmin.from('DSNV').insert([dsnvRecord]);
     if (insertErr) {
-      // Rollback Supabase Auth nếu ghi DSNV thất bại
       if (createdAuth?.user?.id) {
         await supabaseAdmin.auth.admin.deleteUser(createdAuth.user.id).catch(() => {});
       }
@@ -131,11 +149,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Đăng ký tài khoản thành công! Bạn có thể đăng nhập ngay.',
+      pendingApproval: true,
+      message: 'Đăng ký thành công! Tài khoản đang ở trạng thái Chờ duyệt — vui lòng liên hệ Quản trị viên để được cấp quyền truy cập.',
       user: {
         username: cleanUsername,
         fullName,
-        role: 'Nhân viên',
+        role: 'Chờ duyệt',
       },
     });
   } catch (error: any) {

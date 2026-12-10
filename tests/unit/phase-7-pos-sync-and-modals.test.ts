@@ -6,14 +6,16 @@ describe('Phase 7: POS Sync, Cart State, and Modal Robustness', () => {
     it('verifies /notifications and new hub routes exist in the middleware route allowlist', async () => {
       const fs = await import('fs');
       const middlewareContent = fs.readFileSync('src/middleware.ts', 'utf8');
+      const { VALID_UI_ROUTES } = await import('@/lib/auth/rbac');
 
-      expect(middlewareContent).toContain("'/notifications'");
-      expect(middlewareContent).toContain("'/menu'");
-      expect(middlewareContent).toContain("'/reports'");
-      expect(middlewareContent).toContain("'/settings'");
-      expect(middlewareContent).toContain("'/pos-hub'");
-      expect(middlewareContent).toContain("'/reports/products'");
-      expect(middlewareContent).toContain("'/reports/comprehensive'");
+      expect(middlewareContent).toContain('VALID_UI_ROUTES');
+      expect(VALID_UI_ROUTES).toContain('/notifications');
+      expect(VALID_UI_ROUTES).toContain('/menu');
+      expect(VALID_UI_ROUTES).toContain('/reports');
+      expect(VALID_UI_ROUTES).toContain('/settings');
+      expect(VALID_UI_ROUTES).toContain('/pos-hub');
+      expect(VALID_UI_ROUTES).toContain('/reports/products');
+      expect(VALID_UI_ROUTES).toContain('/reports/comprehensive');
     });
   });
 
