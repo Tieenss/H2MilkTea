@@ -112,11 +112,11 @@ export async function POST(request: NextRequest) {
 
     if (tables.length === 0) {
       const { data: liveTables } = supabase
-        ? await supabase.from('DSBAN').select('IDBAN, Tên bàn, Trạng thái, Sức chứa tối đa')
+        ? await supabase.from('DSBAN').select('IDBAN, "Tên bàn", "Trạng thái", "Sức chứa tối đa", "Khu vực"')
         : { data: null };
       const rawTables = liveTables?.length ? liveTables : tableData;
       tables = (rawTables as Array<{ IDBAN?: string; 'Tên bàn'?: string; 'Trạng thái'?: string }>)
-        .filter((t) => t['Trạng thái'] === 'Đang hoạt động' || !t['Trạng thái'])
+        .filter((t) => !['Bảo trì', 'Ngừng hoạt động'].includes(String(t['Trạng thái'] || '').trim()))
         .map((t) => ({
           id: String(t.IDBAN || ''),
           name: String(t['Tên bàn'] || ''),

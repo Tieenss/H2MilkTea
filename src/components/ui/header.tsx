@@ -41,10 +41,12 @@ import {
     markAllAsRead,
     clearAllNotifications,
     getUnreadCount,
+    filterNotificationsByFeatures,
     type AppNotification,
 } from '@/utils/notificationStore';
 import { getAppearanceSettings, saveAppearanceSettings } from '@/utils/appearanceSettings';
 import { findActiveNavigationContext } from '@/lib/navigation';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import { TodayOrdersBadge } from '@/components/TodayOrdersBadge';
 
 interface HeaderProps {
@@ -75,6 +77,11 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
     });
 
     const activeNav = useMemo(() => findActiveNavigationContext(pathname), [pathname]);
+    const { isFeatureEnabled } = useFeatureFlags();
+    const visibleNotifications = useMemo(
+        () => filterNotificationsByFeatures(notifications, isFeatureEnabled),
+        [notifications, isFeatureEnabled]
+    );
 
     // Dark Mode & Elderly Accessibility Mode Toggle Logic
     const [colorMode, setColorMode] = useState<'light' | 'dark' | 'system'>('light');
@@ -175,8 +182,14 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
         };
 
         checkGoogleDriveStatus();
+        window.addEventListener('h2_google_drive_updated', checkGoogleDriveStatus);
+        window.addEventListener('storage', checkGoogleDriveStatus);
         const statusTimer = setInterval(checkGoogleDriveStatus, 30000);
-        return () => clearInterval(statusTimer);
+        return () => {
+            clearInterval(statusTimer);
+            window.removeEventListener('h2_google_drive_updated', checkGoogleDriveStatus);
+            window.removeEventListener('storage', checkGoogleDriveStatus);
+        };
     }, []);
 
     const handleLogout = async () => {
@@ -277,7 +290,7 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
         return 'text-blue-600';
     };
 
-    const unreadCount = getUnreadCount(notifications);
+    const unreadCount = getUnreadCount(visibleNotifications);
 
     return (
         <div className="h-14 sm:h-16 bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 fixed top-0 left-0 right-0 z-40">
@@ -493,12 +506,12 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
 
                             {/* Notifications list */}
                             <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
-                                {notifications.length === 0 ? (
+                                {visibleNotifications.length === 0 ? (
                                     <div className="p-8 text-center text-gray-400 text-sm">
                                         Không có thông báo nào
                                     </div>
                                 ) : (
-                                    notifications.map((notification) => {
+                                    visibleNotifications.map((notification) => {
                                         const Icon = notification.type === 'warning' ? AlertCircle : notification.type === 'success' ? CheckCircle : Package;
                                         return (
                                             <div

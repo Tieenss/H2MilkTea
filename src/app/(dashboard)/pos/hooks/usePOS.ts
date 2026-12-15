@@ -74,6 +74,7 @@ import { useTablePresence } from '@/hooks/useTablePresence';
 import { createClient } from '@/lib/supabase/client';
 import { getVatSettings } from '@/utils/vatSettings';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
+import { generateStandardInvoiceId } from '@/utils/invoiceId';
 
 function resolveStaffDisplayName(user: any): string {
   if (!user || typeof user !== 'object') return 'Thu ngân';
@@ -154,6 +155,8 @@ export const usePOS = () => {
   const { isFeatureEnabled } = useFeatureFlags();
   const [vatSettings, setVatSettings] = useState(() => getVatSettings());
   const isVatFeatureEnabled = isFeatureEnabled('enableVat');
+  const isBomFeatureEnabled =
+    isFeatureEnabled('module_inventory') && isFeatureEnabled('module_bom_recipe');
 
   useEffect(() => {
     const syncAuthAndSettings = () => {
@@ -1236,7 +1239,7 @@ export const usePOS = () => {
       );
       const resolvedTotal = Math.max(0, Number(paymentData.total ?? (resolvedSubtotal + resolvedVat - totalDiscount)) || 0);
 
-      const invoiceId = paymentData.id || generateId('INV');
+      const invoiceId = paymentData.id || generateStandardInvoiceId();
       const payType = paymentData.paymentType || paymentData.paymentMethod || 'Tiền mặt';
       const isDebt = payType === 'Ghi nợ' || (paymentData.debtAmount && paymentData.debtAmount > 0);
       const paidAmount = isDebt ? (Number(paymentData.paidAmount) || 0) : (Number(paymentData.paidAmount) || resolvedTotal);
@@ -1328,21 +1331,25 @@ export const usePOS = () => {
         if (checkoutData.customerUpdate) {
           serverCustomerUpdate = checkoutData.customerUpdate;
         }
-        if (Array.isArray(checkoutData.bomWarnings) && checkoutData.bomWarnings.length > 0) {
+        if (isBomFeatureEnabled && Array.isArray(checkoutData.bomWarnings) && checkoutData.bomWarnings.length > 0) {
           latestBomWarnings = checkoutData.bomWarnings;
         }
         if (typeof window !== 'undefined') {
           try {
-            localStorage.setItem(
-              'h2_last_erp_bom_audit',
-              JSON.stringify({
-                invoiceId,
-                timestamp: new Date().toISOString(),
-                fullyDeducted: latestBomWarnings.length === 0,
-                warnings: latestBomWarnings,
-                audit: checkoutData.bomAudit || null,
-              })
-            );
+            if (isBomFeatureEnabled) {
+              localStorage.setItem(
+                'h2_last_erp_bom_audit',
+                JSON.stringify({
+                  invoiceId,
+                  timestamp: new Date().toISOString(),
+                  fullyDeducted: latestBomWarnings.length === 0,
+                  warnings: latestBomWarnings,
+                  audit: checkoutData.bomAudit || null,
+                })
+              );
+            } else {
+              localStorage.removeItem('h2_last_erp_bom_audit');
+            }
             window.dispatchEvent(new CustomEvent('h2_erp_audit_updated'));
           } catch {
             // ignore storage error
@@ -1467,7 +1474,7 @@ export const usePOS = () => {
         );
       } else {
         showNotification(isDebt ? `Ghi nợ đơn hàng thành công! (Nợ: ${new Intl.NumberFormat('vi-VN').format(debtAmount)}đ)` : 'Thanh toán thành công!');
-        if (latestBomWarnings.length > 0) {
+        if (isBomFeatureEnabled && latestBomWarnings.length > 0) {
           const warnSummary = latestBomWarnings.join(' | ');
           toast(
             `⚠️ Đơn ${invoiceId} đã thanh toán an toàn, nhưng lưu ý định mức kho BOM: ${warnSummary}`,
@@ -1502,7 +1509,7 @@ export const usePOS = () => {
     } finally {
       setIsProcessingPayment(false);
     }
-  }, [cart, selectedTableId, selectedTableName, nhanvien, selectedCustomer, activePOSOrderIds, saveInvoice, notifyCustomerUpdateFromServer, clearSharedCartDraft, activeOrders, setActiveOrders, updateTableStatus, clearLocalCart, showNotification, showLoading, cancelPendingAutosave, isVatFeatureEnabled, vatSettings]);
+  }, [cart, selectedTableId, selectedTableName, nhanvien, selectedCustomer, activePOSOrderIds, saveInvoice, notifyCustomerUpdateFromServer, clearSharedCartDraft, activeOrders, setActiveOrders, updateTableStatus, clearLocalCart, showNotification, showLoading, cancelPendingAutosave, isVatFeatureEnabled, isBomFeatureEnabled, vatSettings]);
 
   // Data synchronization (Mục #18 & Tối ưu thông báo số lượng chi tiết)
   const syncData = useCallback(async () => {

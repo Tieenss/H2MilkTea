@@ -237,16 +237,21 @@ class GoogleDriveUtils {
             }
           } catch {}
 
+          const previousAuth = this.getAuthInfo();
           const authInfo: GoogleDriveAuthInfo = {
             accessToken: this.accessToken!,
             expiresAt,
-            userEmail: userInfo.email,
-            userName: userInfo.name,
-            userPicture: userInfo.picture,
-            autoSyncEnabled: true,
+            userEmail: userInfo.email || previousAuth?.userEmail,
+            userName: userInfo.name || previousAuth?.userName,
+            userPicture: userInfo.picture || previousAuth?.userPicture,
+            autoSyncEnabled: previousAuth?.autoSyncEnabled ?? true,
+            lastSync: previousAuth?.lastSync,
           };
 
           this.saveAuthInfo(authInfo);
+          if (authInfo.autoSyncEnabled) {
+            this.startAutoBackupTimer();
+          }
           resolve({ success: true, user: userInfo });
         };
 
@@ -299,14 +304,84 @@ class GoogleDriveUtils {
     if (typeof window === 'undefined') return;
     try {
       localStorage.setItem('googleDriveAuth', JSON.stringify(info));
+      window.dispatchEvent(new Event('h2_google_drive_updated'));
     } catch {}
+  }
+
+  /**
+   * Âm thầm làm mới access token khi người dùng đăng nhập lại phiên mới hoặc token 1 giờ vừa hết hạn.
+   */
+  async trySilentRefreshToken(loginHint?: string): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+    try {
+      const ok = await this.initializeGoogleAPI();
+      if (!ok || !this.tokenClient) return false;
+
+      return await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const timeoutId = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(false);
+          }
+        }, 4000);
+
+        this.tokenClient.callback = (response: any) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+
+          if (response?.error || !response?.access_token) {
+            resolve(false);
+            return;
+          }
+
+          this.accessToken = response.access_token;
+          const expiresIn = response.expires_in || 3599;
+          const expiresAt = Date.now() + expiresIn * 1000;
+          const prev = this.getAuthInfo();
+          this.saveAuthInfo({
+            ...(prev || { autoSyncEnabled: true }),
+            accessToken: this.accessToken!,
+            expiresAt,
+          });
+          resolve(true);
+        };
+
+        this.tokenClient.error_callback = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          resolve(false);
+        };
+
+        try {
+          this.tokenClient.requestAccessToken({
+            prompt: '',
+            ...(loginHint ? { hint: loginHint } : {}),
+          });
+        } catch {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeoutId);
+            resolve(false);
+          }
+        }
+      });
+    } catch {
+      return false;
+    }
   }
 
   async restoreAuthFromStorage(): Promise<boolean> {
     const auth = this.getAuthInfo();
-    if (auth && auth.accessToken && auth.expiresAt > Date.now()) {
+    if (!auth) return false;
+    if (auth.accessToken && auth.expiresAt > Date.now()) {
       this.accessToken = auth.accessToken;
       return true;
+    }
+    if (auth.userEmail || auth.autoSyncEnabled) {
+      return await this.trySilentRefreshToken(auth.userEmail);
     }
     return false;
   }
@@ -323,7 +398,14 @@ class GoogleDriveUtils {
       return this.accessToken;
     }
 
-    throw new Error('Chưa đăng nhập hoặc phiên làm việc Google Drive đã hết hạn.');
+    if (auth) {
+      const refreshed = await this.trySilentRefreshToken(auth.userEmail);
+      if (refreshed && this.accessToken) {
+        return this.accessToken;
+      }
+    }
+
+    throw new Error('Phiên Google Drive đã hết hạn. Vui lòng bấm kết nối lại Google Drive.');
   }
 
   // 3. Quản lý Thư mục Backup trên Google Drive

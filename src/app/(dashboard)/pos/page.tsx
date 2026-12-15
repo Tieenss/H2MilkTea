@@ -121,6 +121,7 @@ export default function POSPage() {
   } = usePOS();
 
   const { isFeatureEnabled } = useFeatureFlags();
+  const isBomEnabled = isFeatureEnabled('module_inventory') && isFeatureEnabled('module_bom_recipe');
   const canUseBarcodeScanner = isFeatureEnabled('pos_barcode_scanner');
   const canUseToppingModal = isFeatureEnabled('pos_topping_modal');
   const canUseTransferTable = isFeatureEnabled('pos_transfer_table');
@@ -373,13 +374,17 @@ export default function POSPage() {
             type="button"
             onClick={() => setShowErpSyncModal(true)}
             className={`h-6 px-2.5 rounded-full font-bold text-[11px] inline-flex items-center gap-1 shadow-2xs transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
-              lastBomAudit && !lastBomAudit.fullyDeducted
+              isBomEnabled && lastBomAudit && !lastBomAudit.fullyDeducted
                 ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
                 : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border-emerald-300'
             }`}
-            title="Nhấn để kiểm tra đối soát dữ liệu ERP (Hóa đơn - Chi tiết - Trừ kho BOM)"
+            title={
+              isBomEnabled
+                ? 'Nhấn để kiểm tra đối soát dữ liệu ERP (Hóa đơn - Chi tiết - Trừ kho BOM)'
+                : 'Nhấn để kiểm tra đối soát dữ liệu Core POS'
+            }
           >
-            {lastBomAudit && !lastBomAudit.fullyDeducted ? (
+            {isBomEnabled && lastBomAudit && !lastBomAudit.fullyDeducted ? (
               <>
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 <span>ERP Synced · Lưu ý BOM ({lastBomAudit.warnings.length})</span>
@@ -387,8 +392,8 @@ export default function POSPage() {
             ) : (
               <>
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>ERP Data Synced 100%</span>
-                {unconfiguredBomCount > 0 && (
+                <span>{isBomEnabled ? 'ERP Data Synced 100%' : 'Core POS Synced 100%'}</span>
+                {isBomEnabled && unconfiguredBomCount > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[9.5px]">
                     {unconfiguredBomCount} thiếu BOM
                   </span>
@@ -1145,9 +1150,13 @@ export default function POSPage() {
                     </div>
                   </div>
                   <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
-                    <div className="font-bold">✅ Trừ kho BOM An toàn</div>
+                    <div className="font-bold">
+                      {isBomEnabled ? '✅ Trừ kho BOM An toàn' : '✅ Bán hàng Core POS Tinh gọn'}
+                    </div>
                     <div className="text-[11px] text-emerald-700 mt-0.5">
-                      Tự động trừ định lượng, cảnh báo mềm không chặn bán hàng
+                      {isBomEnabled
+                        ? 'Tự động trừ định lượng, cảnh báo mềm không chặn bán hàng'
+                        : 'Đang tạm tắt Kho & BOM, tập trung xử lý đơn và thanh toán nhanh'}
                     </div>
                   </div>
                   <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
@@ -1165,57 +1174,61 @@ export default function POSPage() {
                 </div>
               </div>
 
-              <div className="space-y-2 pt-2 border-t">
-                <div className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
-                  2. Trạng Thái Định Mức Công Thức Pha Chế (BOM)
-                </div>
-                {unconfiguredBomCount > 0 ? (
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="font-bold text-amber-950">
-                        ⚠️ Phát hiện {unconfiguredBomCount} món trong thực đơn chưa gán công thức BOM
-                      </div>
-                      <p className="text-[11px] text-amber-800 mt-0.5">
-                        Thu ngân vẫn bán hàng và thanh toán bình thường trên POS. Hệ thống sẽ ghi chú cảnh báo BOM cho các món này.
-                      </p>
+              {isBomEnabled && (
+                <>
+                  <div className="space-y-2 pt-2 border-t">
+                    <div className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
+                      2. Trạng Thái Định Mức Công Thức Pha Chế (BOM)
                     </div>
-                    <Link
-                      href="/menu/cauhinhnguyenlieu"
-                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0"
-                    >
-                      Cấu hình ngay
-                    </Link>
+                    {unconfiguredBomCount > 0 ? (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-bold text-amber-950">
+                            ⚠️ Phát hiện {unconfiguredBomCount} món trong thực đơn chưa gán công thức BOM
+                          </div>
+                          <p className="text-[11px] text-amber-800 mt-0.5">
+                            Thu ngân vẫn bán hàng và thanh toán bình thường trên POS. Hệ thống sẽ ghi chú cảnh báo BOM cho các món này.
+                          </p>
+                        </div>
+                        <Link
+                          href="/menu/cauhinhnguyenlieu"
+                          className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0"
+                        >
+                          Cấu hình ngay
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold">
+                        ✅ 100% sản phẩm đang kinh doanh trên POS đã có đầy đủ công thức định lượng nguyên liệu (BOM).
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold">
-                    ✅ 100% sản phẩm đang kinh doanh trên POS đã có đầy đủ công thức định lượng nguyên liệu (BOM).
-                  </div>
-                )}
-              </div>
 
-              {lastBomAudit && (
-                <div className="space-y-1.5 pt-2 border-t">
-                  <div className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
-                    3. Kiểm Toán Khấu Trừ Kho Đơn Gần Nhất ({lastBomAudit.invoiceId})
-                  </div>
-                  {lastBomAudit.fullyDeducted ? (
-                    <div className="p-2.5 rounded-lg bg-slate-100 text-slate-800">
-                      ✅ Đã trừ kho nguyên liệu BOM đầy đủ 100% lúc{' '}
-                      {new Date(lastBomAudit.timestamp).toLocaleTimeString('vi-VN')}.
-                    </div>
-                  ) : (
-                    <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
-                      <div className="font-bold">
-                        ⚠️ Đơn {lastBomAudit.invoiceId} đã thanh toán thành công kèm cảnh báo BOM:
+                  {lastBomAudit && (
+                    <div className="space-y-1.5 pt-2 border-t">
+                      <div className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
+                        3. Kiểm Toán Khấu Trừ Kho Đơn Gần Nhất ({lastBomAudit.invoiceId})
                       </div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
-                        {lastBomAudit.warnings.map((w, idx) => (
-                          <li key={idx}>{w}</li>
-                        ))}
-                      </ul>
+                      {lastBomAudit.fullyDeducted ? (
+                        <div className="p-2.5 rounded-lg bg-slate-100 text-slate-800">
+                          ✅ Đã trừ kho nguyên liệu BOM đầy đủ 100% lúc{' '}
+                          {new Date(lastBomAudit.timestamp).toLocaleTimeString('vi-VN')}.
+                        </div>
+                      ) : (
+                        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+                          <div className="font-bold">
+                            ⚠️ Đơn {lastBomAudit.invoiceId} đã thanh toán thành công kèm cảnh báo BOM:
+                          </div>
+                          <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                            {lastBomAudit.warnings.map((w, idx) => (
+                              <li key={idx}>{w}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
+                </>
               )}
             </div>
 

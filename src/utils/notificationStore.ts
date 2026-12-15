@@ -1,5 +1,7 @@
 'use client';
 
+import type { SystemFeatureKey } from '@/lib/settings/featureFlags';
+
 export interface AppNotification {
   id: string | number;
   title: string;
@@ -224,4 +226,55 @@ export function resolveBusinessProfileNotification(): void {
     n.id === BUSINESS_PROFILE_NOTIF_ID ? { ...n, unread: false } : n
   );
   saveNotifications(updated);
+}
+
+const INVENTORY_BOM_PATTERN = /\b(bom|định mức|nguyên liệu|tồn kho|nhập\/xuất kho|kiểm kê)\b/i;
+const QR_ORDER_PATTERN = /\b(đơn qr|quét qr|mã qr)\b/i;
+
+/**
+ * Lọc danh sách thông báo theo cấu hình Feature Flags hiện tại.
+ * Ẩn toàn bộ cảnh báo BOM/Kho khi `module_bom_recipe` hoặc `module_inventory` đang tắt,
+ * và ẩn thông báo đơn QR khi `module_qr_order` đang tắt.
+ */
+export function filterNotificationsByFeatures(
+  notifications: AppNotification[],
+  isFeatureEnabled: (key: SystemFeatureKey) => boolean
+): AppNotification[] {
+  const isInventoryEnabled = isFeatureEnabled('module_inventory');
+  const isBomEnabled = isInventoryEnabled && isFeatureEnabled('module_bom_recipe');
+  const isQrEnabled = isFeatureEnabled('module_qr_order');
+  const isKitchenEnabled = isFeatureEnabled('pos_kitchen_print');
+
+  return notifications.filter((n) => {
+    const route = String(n.route || '').trim();
+    const title = String(n.title || '');
+    const message = String(n.message || '');
+    const category = String(n.category || '').toLowerCase();
+
+    if (!isInventoryEnabled || !isBomEnabled) {
+      if (category === 'inventory') return false;
+      if (
+        route.startsWith('/menu/cauhinhnguyenlieu') ||
+        route.startsWith('/menu/nguyenlieu') ||
+        route.startsWith('/inventory')
+      ) {
+        return false;
+      }
+      if (INVENTORY_BOM_PATTERN.test(title) || INVENTORY_BOM_PATTERN.test(message)) {
+        return false;
+      }
+    }
+
+    if (!isQrEnabled) {
+      if (route.startsWith('/order') || QR_ORDER_PATTERN.test(title) || QR_ORDER_PATTERN.test(message)) {
+        return false;
+      }
+    }
+
+    if (!isKitchenEnabled && (category === 'kitchen' || route.startsWith('/kitchen'))) {
+      return false;
+    }
+
+    return true;
+  });
 }

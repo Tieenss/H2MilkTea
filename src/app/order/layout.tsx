@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Coffee, QrCode, UtensilsCrossed } from 'lucide-react';
 import { CartProvider } from './context/CartContext';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
@@ -10,7 +10,21 @@ export default function OrderLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const [mounted, setMounted] = useState(false);
   const { isGlobalEnabled, isLoading } = useFeatureFlags();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-orange-50 via-white to-orange-50/30">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-500" />
+      </div>
+    );
+  }
+
   const isQrOrderEnabled = isGlobalEnabled('module_qr_order');
 
   if (isLoading && !isQrOrderEnabled) {

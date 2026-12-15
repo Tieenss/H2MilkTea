@@ -26,8 +26,8 @@ export interface SePayWebhookBody {
 export function extractPaymentKeywords(content: string = '') {
   const normalized = content.toUpperCase();
 
-  // 1. Tìm mã hóa đơn (ví dụ: H2 HD1024, H2 HD 1024, HD1024, INV-1234, INV 1234, H2-INV1024)
-  const invoiceMatch = normalized.match(/(?:H2[_\s-]?)?((?:HD|INV)[-_\s]?[A-Z0-9]+)/i);
+  // 1. Tìm mã hóa đơn (ví dụ: H2 HD1024, H2 HD 1024, HD261215-0905-412, INV-1234, INV 1234)
+  const invoiceMatch = normalized.match(/(?:H2[_\s-]?)?((?:HD|INV)[-_\s]?[A-Z0-9]+(?:-[A-Z0-9]+)*)/i);
   const matchedInvoiceCode = invoiceMatch ? invoiceMatch[1].replace(/\s+/g, '') : null;
 
   // 2. Tìm mã bàn (ví dụ: BAN01, BAN 01, BÀN 01, BAN-1)

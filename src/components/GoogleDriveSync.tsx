@@ -60,23 +60,74 @@ export const GoogleDriveSync: React.FC<GoogleDriveSyncProps> = ({ onSyncComplete
   const [copiedOrigin, setCopiedOrigin] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
+  const [savedDriveAccount, setSavedDriveAccount] = useState<{
+    email?: string;
+    name?: string;
+    lastSync?: string;
+  } | null>(null);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setCustomClientId(localStorage.getItem('h2_custom_google_client_id') || '');
       setCurrentOrigin(window.location.origin);
     }
-    checkAuthStatus();
-    loadBackupFiles();
 
-    const authInfo = GoogleDriveUtils.getAuthInfo();
-    if (authInfo?.autoSyncEnabled) {
-      GoogleDriveUtils.startAutoBackupTimer();
-    }
+    const initDrive = async () => {
+      const existingAuth = GoogleDriveUtils.getAuthInfo();
+      if (existingAuth) {
+        setSavedDriveAccount({
+          email: existingAuth.userEmail,
+          name: existingAuth.userName,
+          lastSync: existingAuth.lastSync,
+        });
+        setAutoSyncEnabled(Boolean(existingAuth.autoSyncEnabled));
+      }
+      await checkAuthStatus();
+      await loadBackupFiles();
 
-    return () => {
-      GoogleDriveUtils.stopAutoBackupTimer();
+      const freshAuth = GoogleDriveUtils.getAuthInfo();
+      if (freshAuth?.autoSyncEnabled && GoogleDriveUtils.isSignedIn()) {
+        GoogleDriveUtils.startAutoBackupTimer();
+        if (GoogleDriveUtils.shouldAutoSync()) {
+          await handleSilentAutoBackup();
+        }
+      }
     };
+
+    void initDrive();
+    // Giữ nguyên bộ đếm auto-backup nền nếu người dùng đang bật autoSyncEnabled
+    return () => {
+      const auth = GoogleDriveUtils.getAuthInfo();
+      if (!auth?.autoSyncEnabled) {
+        GoogleDriveUtils.stopAutoBackupTimer();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleSilentAutoBackup = async () => {
+    try {
+      const exportRes = await fetch('/api/backup/export');
+      if (!exportRes.ok) return;
+      const exportData = await exportRes.json();
+      if (!exportData?.success || !exportData?.backup) return;
+      const up = await GoogleDriveUtils.uploadBackup(exportData.backup);
+      if (up.success) {
+        await GoogleDriveUtils.deleteOldBackups(10);
+        const latestAuth = GoogleDriveUtils.getAuthInfo();
+        if (latestAuth) {
+          setSavedDriveAccount({
+            email: latestAuth.userEmail,
+            name: latestAuth.userName,
+            lastSync: latestAuth.lastSync,
+          });
+        }
+        await loadBackupFiles();
+      }
+    } catch (err) {
+      console.warn('Silent auto backup warning:', err);
+    }
+  };
 
   const checkAuthStatus = async () => {
     try {
@@ -96,10 +147,24 @@ export const GoogleDriveSync: React.FC<GoogleDriveSyncProps> = ({ onSyncComplete
           name: authInfo?.userName,
           picture: authInfo?.userPicture,
         });
+        setSavedDriveAccount({
+          email: authInfo?.userEmail,
+          name: authInfo?.userName,
+          lastSync: authInfo?.lastSync,
+        });
         setAutoSyncEnabled(authInfo?.autoSyncEnabled || false);
       } else {
         setSignedIn(false);
         setUserInfo(null);
+        const cachedAuth = GoogleDriveUtils.getAuthInfo();
+        if (cachedAuth) {
+          setSavedDriveAccount({
+            email: cachedAuth.userEmail,
+            name: cachedAuth.userName,
+            lastSync: cachedAuth.lastSync,
+          });
+          setAutoSyncEnabled(Boolean(cachedAuth.autoSyncEnabled));
+        }
       }
     } catch (err: any) {
       console.error('Check auth status error:', err);
@@ -147,9 +212,18 @@ export const GoogleDriveSync: React.FC<GoogleDriveSyncProps> = ({ onSyncComplete
         setSignedIn(true);
         setUserInfo(result.user);
         setAutoSyncEnabled(true);
+        const authInfo = GoogleDriveUtils.getAuthInfo();
+        setSavedDriveAccount({
+          email: authInfo?.userEmail || result.user?.email,
+          name: authInfo?.userName || result.user?.name,
+          lastSync: authInfo?.lastSync,
+        });
         setMessage({ type: 'success', text: 'Đã kết nối tài khoản Google Drive thành công!' });
         toast.success('Kết nối Google Drive thành công!');
         await loadBackupFiles();
+        if (GoogleDriveUtils.shouldAutoSync()) {
+          await handleSilentAutoBackup();
+        }
       } else {
         setMessage({ type: 'error', text: result.error || 'Đăng nhập Google thất bại' });
         toast.error(result.error || 'Đăng nhập Google thất bại');
@@ -168,6 +242,7 @@ export const GoogleDriveSync: React.FC<GoogleDriveSyncProps> = ({ onSyncComplete
       await GoogleDriveUtils.signOut();
       setSignedIn(false);
       setUserInfo(null);
+      setSavedDriveAccount(null);
       setAutoSyncEnabled(false);
       setBackupFiles([]);
       setMessage({ type: 'info', text: 'Đã ngắt kết nối với Google Drive' });
@@ -440,7 +515,7 @@ export const GoogleDriveSync: React.FC<GoogleDriveSyncProps> = ({ onSyncComplete
           )}
 
           {/* User Info Bar */}
-          {signedIn && userInfo && (
+          {signedIn && userInfo ? (
             <div className="flex items-center justify-between p-3.5 bg-gray-50 rounded-xl border border-gray-200 text-xs">
               <div className="flex items-center space-x-3">
                 {userInfo.picture ? (
@@ -456,7 +531,14 @@ export const GoogleDriveSync: React.FC<GoogleDriveSyncProps> = ({ onSyncComplete
                 )}
                 <div>
                   <div className="font-semibold text-gray-900">{userInfo.name || 'Tài khoản Google'}</div>
-                  <div className="text-gray-500 text-[11px]">{userInfo.email}</div>
+                  <div className="text-gray-500 text-[11px]">
+                    {userInfo.email}
+                    {savedDriveAccount?.lastSync && (
+                      <span className="ml-2 text-emerald-700 font-medium">
+                        · Đồng bộ gần nhất: {new Date(savedDriveAccount.lastSync).toLocaleString('vi-VN')}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               <Button
@@ -469,7 +551,20 @@ export const GoogleDriveSync: React.FC<GoogleDriveSyncProps> = ({ onSyncComplete
                 Đăng xuất
               </Button>
             </div>
-          )}
+          ) : savedDriveAccount?.email ? (
+            <div className="flex items-center justify-between p-3 bg-indigo-50/70 rounded-xl border border-indigo-200 text-xs">
+              <div>
+                <div className="font-semibold text-indigo-950">
+                  Đã ghi nhớ tài khoản Google Drive: {savedDriveAccount.name || savedDriveAccount.email}
+                </div>
+                <div className="text-indigo-700 text-[11px]">
+                  {savedDriveAccount.email}
+                  {savedDriveAccount.lastSync &&
+                    ` · Đồng bộ gần nhất: ${new Date(savedDriveAccount.lastSync).toLocaleString('vi-VN')}`}
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {/* Hộp hướng dẫn Authorized JavaScript origin 1-chạm */}
           <div className="p-3.5 bg-amber-50/90 rounded-xl border border-amber-200 text-amber-950 text-xs space-y-2">

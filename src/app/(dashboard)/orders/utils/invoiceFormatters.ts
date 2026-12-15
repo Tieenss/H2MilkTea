@@ -181,14 +181,10 @@ export const formatTableName = (tableId: string): string => {
   return tableId;
 };
 
+import { generateStandardInvoiceId } from '@/utils/invoiceId';
+
 export const generateInvoiceId = (): string => {
-  const now = new Date();
-  const year = now.getFullYear().toString().slice(-2);
-  const month = (now.getMonth() + 1).toString().padStart(2, '0');
-  const day = now.getDate().toString().padStart(2, '0');
-  const timestamp = now.getTime().toString().slice(-6);
-  
-  return `HD${year}${month}${day}${timestamp}`;
+  return generateStandardInvoiceId();
 };
 
 export const parseInvoiceDate = (dateString: string): Date | null => {

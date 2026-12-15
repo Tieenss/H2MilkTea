@@ -32,10 +32,12 @@ import {
   requestDesktopNotificationPermission,
   sendDesktopNotification,
   playDesktopChime,
+  filterNotificationsByFeatures,
   type AppNotification,
 } from '@/utils/notificationStore';
 import authUtils from '@/utils/authUtils';
 import { getPrintDeviceConfig } from '@/utils/printBridgeClient';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 function isStaffCallNotification(n: AppNotification): boolean {
   const cat = String((n as any).category || '').toLowerCase();
@@ -56,6 +58,9 @@ function isStaffCallNotification(n: AppNotification): boolean {
 
 export default function NotificationsPage() {
   const router = useRouter();
+  const { isFeatureEnabled, isLoading: isFeatureLoading } = useFeatureFlags();
+  const isInventoryEnabled = isFeatureEnabled('module_inventory');
+  const isBomEnabled = isInventoryEnabled && isFeatureEnabled('module_bom_recipe');
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [filterType, setFilterType] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -140,62 +145,95 @@ export default function NotificationsPage() {
       });
     }
 
-    // 3. Kiểm tra dữ liệu Database & Thứ tự nhập dữ liệu vận hành (Bàn -> Nguyên liệu -> Thực đơn -> Công thức BOM)
+    // 3. Kiểm tra dữ liệu Database & Thứ tự nhập dữ liệu vận hành
     try {
       const [banRes, nvlRes, dmhhRes, bomRes] = await Promise.all([
         authUtils.apiRequest('DSBAN', 'getall', {}).catch(() => []),
-        authUtils.apiRequest('NGUYENLIEU', 'getall', {}).catch(() => []),
+        isInventoryEnabled ? authUtils.apiRequest('NGUYENLIEU', 'getall', {}).catch(() => []) : Promise.resolve([]),
         authUtils.apiRequest('DMHH', 'getall', {}).catch(() => []),
-        authUtils.apiRequest('CAUHINH', 'getall', {}).catch(() => []),
+        isBomEnabled ? authUtils.apiRequest('CAUHINH', 'getall', {}).catch(() => []) : Promise.resolve([]),
       ]);
       const bans = Array.isArray(banRes) ? banRes : [];
       const nvls = Array.isArray(nvlRes) ? nvlRes : [];
       const prods = Array.isArray(dmhhRes) ? dmhhRes : [];
       const boms = Array.isArray(bomRes) ? bomRes : [];
 
-      const configuredIds = new Set(boms.map((b: any) => String(b.IDSP || '').trim()));
-      const unconfiguredProds = prods.filter((p: any) => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
-      try {
-        localStorage.setItem('h2_unconfigured_bom_count', String(unconfiguredProds.length));
-        window.dispatchEvent(new Event('h2_feature_state_updated'));
-      } catch {}
+      if (!isBomEnabled) {
+        try {
+          localStorage.setItem('h2_unconfigured_bom_count', '0');
+          window.dispatchEvent(new Event('h2_feature_state_updated'));
+        } catch {}
 
-      if (prods.length === 0 || nvls.length === 0 || bans.length === 0) {
-        const missingSteps: string[] = [];
-        if (bans.length === 0) missingSteps.push('Bước 1: Sơ đồ bàn (/tables)');
-        if (nvls.length === 0) missingSteps.push('Bước 2: Nguyên vật liệu kho (/menu/nguyenlieu)');
-        if (prods.length === 0) missingSteps.push('Bước 3: Danh mục Thực đơn (/menu/products)');
-        missingSteps.push('Bước 4: Công thức pha chế BOM (/menu/cauhinhnguyenlieu)');
+        if (prods.length === 0 || bans.length === 0) {
+          const missingSteps: string[] = [];
+          if (bans.length === 0) missingSteps.push('Bước 1: Sơ đồ bàn (/tables)');
+          if (prods.length === 0) missingSteps.push('Bước 2: Danh mục Thực đơn (/menu/products)');
 
-        checks.push({
-          id: 'chk-db-order',
-          title: 'Cơ sở dữ liệu trống hoặc chưa nhập đủ sau khi làm mới quán!',
-          status: 'error',
-          detail: `Cần nhập dữ liệu theo đúng thứ tự trước khi bán hàng: ${missingSteps.join(' → ')}.`,
-          actionLabel: nvls.length === 0 ? 'Nhập Nguyên liệu trước' : prods.length === 0 ? 'Nhập Thực đơn' : 'Thiết lập Bàn',
-          route: nvls.length === 0 ? '/menu/nguyenlieu' : prods.length === 0 ? '/menu/products' : '/tables',
-          guideRoute: '/user-guide',
-        });
-      } else if (unconfiguredProds.length > 0) {
-        checks.push({
-          id: 'chk-bom-missing',
-          title: `Còn ${unconfiguredProds.length}/${prods.length} món thực đơn chưa cấu hình công thức pha chế (BOM)`,
-          status: 'warning',
-          detail: `Đã có ${bans.length} bàn, ${nvls.length} nguyên liệu và ${prods.length} món, nhưng còn ${unconfiguredProds.length} món (VD: ${unconfiguredProds.slice(0, 3).map((p: any) => p['Tên sản phẩm']).join(', ')}...) có chấm đỏ chưa gắn công thức trừ kho.`,
-          actionLabel: 'Cấu hình công thức (Chấm đỏ)',
-          route: '/menu/cauhinhnguyenlieu',
-          guideRoute: '/user-guide',
-        });
+          checks.push({
+            id: 'chk-db-order',
+            title: 'Cơ sở dữ liệu Bàn hoặc Thực đơn đang trống!',
+            status: 'error',
+            detail: `Cần nhập dữ liệu cốt lõi trước khi bán hàng: ${missingSteps.join(' → ')}.`,
+            actionLabel: prods.length === 0 ? 'Nhập Thực đơn' : 'Thiết lập Bàn',
+            route: prods.length === 0 ? '/menu/products' : '/tables',
+            guideRoute: '/user-guide',
+          });
+        } else {
+          checks.push({
+            id: 'chk-core-pos-ok',
+            title: 'Dữ liệu Bàn & Thực đơn (Core POS) đã sẵn sàng 100%',
+            status: 'ok',
+            detail: `Hệ thống đã có ${bans.length} bàn và ${prods.length} món phục vụ bán hàng (Module Kho/BOM đang tạm tắt).`,
+            actionLabel: 'Mở POS Bán hàng',
+            route: '/pos',
+            guideRoute: '/user-guide',
+          });
+        }
       } else {
-        checks.push({
-          id: 'chk-bom-ok',
-          title: 'Dữ liệu Bàn, Nguyên liệu, Thực đơn & Công thức BOM đã đồng bộ 100%',
-          status: 'ok',
-          detail: `Hệ thống đã có ${bans.length} bàn, ${nvls.length} nguyên liệu, ${prods.length} món và 100% món đã có công thức pha chế.`,
-          actionLabel: 'Xem cấu hình BOM',
-          route: '/menu/cauhinhnguyenlieu',
-          guideRoute: '/user-guide',
-        });
+        const configuredIds = new Set(boms.map((b: any) => String(b.IDSP || '').trim()));
+        const unconfiguredProds = prods.filter((p: any) => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
+        try {
+          localStorage.setItem('h2_unconfigured_bom_count', String(unconfiguredProds.length));
+          window.dispatchEvent(new Event('h2_feature_state_updated'));
+        } catch {}
+
+        if (prods.length === 0 || nvls.length === 0 || bans.length === 0) {
+          const missingSteps: string[] = [];
+          if (bans.length === 0) missingSteps.push('Bước 1: Sơ đồ bàn (/tables)');
+          if (nvls.length === 0) missingSteps.push('Bước 2: Nguyên vật liệu kho (/menu/nguyenlieu)');
+          if (prods.length === 0) missingSteps.push('Bước 3: Danh mục Thực đơn (/menu/products)');
+          missingSteps.push('Bước 4: Công thức pha chế BOM (/menu/cauhinhnguyenlieu)');
+
+          checks.push({
+            id: 'chk-db-order',
+            title: 'Cơ sở dữ liệu trống hoặc chưa nhập đủ sau khi làm mới quán!',
+            status: 'error',
+            detail: `Cần nhập dữ liệu theo đúng thứ tự trước khi bán hàng: ${missingSteps.join(' → ')}.`,
+            actionLabel: nvls.length === 0 ? 'Nhập Nguyên liệu trước' : prods.length === 0 ? 'Nhập Thực đơn' : 'Thiết lập Bàn',
+            route: nvls.length === 0 ? '/menu/nguyenlieu' : prods.length === 0 ? '/menu/products' : '/tables',
+            guideRoute: '/user-guide',
+          });
+        } else if (unconfiguredProds.length > 0) {
+          checks.push({
+            id: 'chk-bom-missing',
+            title: `Còn ${unconfiguredProds.length}/${prods.length} món thực đơn chưa cấu hình công thức pha chế (BOM)`,
+            status: 'warning',
+            detail: `Đã có ${bans.length} bàn, ${nvls.length} nguyên liệu và ${prods.length} món, nhưng còn ${unconfiguredProds.length} món (VD: ${unconfiguredProds.slice(0, 3).map((p: any) => p['Tên sản phẩm']).join(', ')}...) có chấm đỏ chưa gắn công thức trừ kho.`,
+            actionLabel: 'Cấu hình công thức (Chấm đỏ)',
+            route: '/menu/cauhinhnguyenlieu',
+            guideRoute: '/user-guide',
+          });
+        } else {
+          checks.push({
+            id: 'chk-bom-ok',
+            title: 'Dữ liệu Bàn, Nguyên liệu, Thực đơn & Công thức BOM đã đồng bộ 100%',
+            status: 'ok',
+            detail: `Hệ thống đã có ${bans.length} bàn, ${nvls.length} nguyên liệu, ${prods.length} món và 100% món đã có công thức pha chế.`,
+            actionLabel: 'Xem cấu hình BOM',
+            route: '/menu/cauhinhnguyenlieu',
+            guideRoute: '/user-guide',
+          });
+        }
       }
     } catch {
       checks.push({
@@ -217,9 +255,15 @@ export default function NotificationsPage() {
   };
 
   useEffect(() => {
+    if (!isFeatureLoading) {
+      void runSystemHealthDiagnostics();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFeatureLoading, isInventoryEnabled, isBomEnabled]);
+
+  useEffect(() => {
     refresh();
     setDesktopPerm(getDesktopNotificationPermission());
-    void runSystemHealthDiagnostics();
     const handleUpdate = () => refresh();
     window.addEventListener('h2_notifications_updated', handleUpdate);
     window.addEventListener('storage', handleUpdate);
@@ -307,8 +351,10 @@ export default function NotificationsPage() {
     }
   };
 
-  // Lọc thông báo
-  const filteredNotifications = notifications.filter((n) => {
+  // Lọc thông báo theo Feature Flags và bộ lọc người dùng
+  const visibleNotifications = filterNotificationsByFeatures(notifications, isFeatureEnabled);
+
+  const filteredNotifications = visibleNotifications.filter((n) => {
     // Lọc theo type hoặc category
     if (filterType === 'unread' && !n.unread) return false;
     if (filterType === 'warning' && n.category !== 'inventory' && n.type !== 'warning') return false;
@@ -324,10 +370,10 @@ export default function NotificationsPage() {
     return true;
   });
 
-  const unreadCount = notifications.filter((n) => n.unread).length;
-  const warningCount = notifications.filter((n) => n.category === 'inventory' || n.type === 'warning').length;
-  const orderCount = notifications.filter((n) => n.category === 'order' || n.category === 'kitchen').length;
-  const staffCallCount = notifications.filter((n) => isStaffCallNotification(n)).length;
+  const unreadCount = visibleNotifications.filter((n) => n.unread).length;
+  const warningCount = visibleNotifications.filter((n) => n.category === 'inventory' || n.type === 'warning').length;
+  const orderCount = visibleNotifications.filter((n) => n.category === 'order' || n.category === 'kitchen').length;
+  const staffCallCount = visibleNotifications.filter((n) => isStaffCallNotification(n)).length;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
@@ -510,7 +556,7 @@ export default function NotificationsPage() {
             onClick={() => setFilterType('all')}
             className="text-xs rounded-xl"
           >
-            Tất cả ({notifications.length})
+            Tất cả ({visibleNotifications.length})
           </Button>
           <Button
             variant={filterType === 'unread' ? 'default' : 'outline'}
@@ -520,14 +566,16 @@ export default function NotificationsPage() {
           >
             Chưa đọc ({unreadCount})
           </Button>
-          <Button
-            variant={filterType === 'warning' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setFilterType('warning')}
-            className="text-xs rounded-xl"
-          >
-            Cảnh báo kho ({warningCount})
-          </Button>
+          {isInventoryEnabled && isBomEnabled && (
+            <Button
+              variant={filterType === 'warning' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setFilterType('warning')}
+              className="text-xs rounded-xl"
+            >
+              Cảnh báo kho ({warningCount})
+            </Button>
+          )}
           <Button
             variant={filterType === 'order' ? 'default' : 'outline'}
             size="sm"
