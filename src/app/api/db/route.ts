@@ -196,7 +196,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let { data, error } = await supabase.from(table).select('*');
+    const queryResult = await supabase.from(table).select('*');
+    let data = queryResult.data;
+    const error = queryResult.error;
     if (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
@@ -390,7 +392,7 @@ export async function POST(request: NextRequest) {
 
     if (isCreate) {
       const cleanData = sanitizePayload(table, data);
-      let currentPayload = { ...cleanData };
+      const currentPayload = { ...cleanData };
       let resData: any = null;
       let error: any = null;
 
@@ -448,7 +450,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: 'Thiếu ID để cập nhật' }, { status: 400 });
       }
 
-      let currentPayload = { ...cleanData };
+      const currentPayload = { ...cleanData };
       let resData: any = null;
       let error: any = null;
 

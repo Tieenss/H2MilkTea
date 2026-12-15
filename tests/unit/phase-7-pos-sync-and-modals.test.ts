@@ -22,7 +22,7 @@ describe('Phase 7: POS Sync, Cart State, and Modal Robustness', () => {
   describe('Item #12 & #13: Table Selection & Cart Clearing Protection', () => {
     it('does not mark an empty table as "Đang sử dụng" upon simply viewing it', () => {
       const emptyTableCart: CartItem[] = [];
-      const tableStatus = 'Trống';
+      const tableStatus: string = 'Trống';
       
       // Simulate condition in updated usePOS
       const shouldMarkOccupied = emptyTableCart.length > 0 && tableStatus !== 'Đang sử dụng';
@@ -36,9 +36,11 @@ describe('Phase 7: POS Sync, Cart State, and Modal Robustness', () => {
           name: 'Trà Sữa Trân Châu',
           price: 25000,
           quantity: 2,
+          image: '',
+          unit: 'Ly',
         }
       ];
-      const tableStatus = 'Trống';
+      const tableStatus: string = 'Trống';
 
       const shouldMarkOccupied = filledTableCart.length > 0 && tableStatus !== 'Đang sử dụng';
       expect(shouldMarkOccupied).toBe(true);
@@ -117,7 +119,7 @@ describe('Phase 7: POS Sync, Cart State, and Modal Robustness', () => {
       ];
 
       const activeOrders = new Map<string, CartItem[]>();
-      activeOrders.set('b2', [{ id: 'sp1', name: 'Trà đào', price: 30000, quantity: 1 }]);
+      activeOrders.set('b2', [{ id: 'sp1', name: 'Trà đào', price: 30000, quantity: 1, image: '', unit: 'Ly' }]);
 
       const selectedTableId = 'b1';
 

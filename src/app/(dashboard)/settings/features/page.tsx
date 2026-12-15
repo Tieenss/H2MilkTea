@@ -26,6 +26,10 @@ import {
   Info,
   Percent,
   Laptop,
+  Warehouse,
+  BarChart3,
+  Target,
+  Link2,
 } from 'lucide-react';
 import { SessionManagerModal } from '@/app/(dashboard)/nhanvien/components/SessionManagerModal';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,7 +42,11 @@ import dsnvFallback from '@/data/DSNV.json';
 import {
   SYSTEM_FEATURE_DEFINITIONS,
   CONFIGURABLE_ROLES,
+  FEATURE_PARENT_MAP,
+  applyFeatureFlagCascade,
   createDefaultFeatureConfig,
+  createCorePosPresetConfig,
+  createThesisSafePresetConfig,
   isFeatureEnabledForUser,
   type SystemFeatureKey,
   type FeatureCategory,
@@ -55,6 +63,12 @@ interface StaffMember {
 }
 
 const FEATURE_ICONS: Record<SystemFeatureKey, React.ElementType> = {
+  module_inventory: Warehouse,
+  module_bom_recipe: Layers,
+  module_crm: Users,
+  module_qr_order: QrCode,
+  module_ai_suite: Sparkles,
+  module_advanced_reports: BarChart3,
   pos_barcode_scanner: ScanBarcode,
   pos_topping_modal: Layers,
   pos_transfer_table: ArrowLeftRight,
@@ -67,7 +81,12 @@ const FEATURE_ICONS: Record<SystemFeatureKey, React.ElementType> = {
   enforce_single_device_session: ShieldCheck,
 };
 
-const CATEGORIES: FeatureCategory[] = ['POS & Bán hàng', 'Bếp & QR', 'Hệ thống & AI'];
+const CATEGORIES: FeatureCategory[] = [
+  'Phân hệ Mở rộng (Modules)',
+  'POS & Bán hàng',
+  'Bếp & QR',
+  'Hệ thống & AI',
+];
 
 export default function SystemFeaturesSettingsPage() {
   const { config, updateConfig, isLoading, isSaving } = useFeatureFlags();
@@ -154,18 +173,26 @@ export default function SystemFeaturesSettingsPage() {
     loadEmployees();
   }, []);
 
-  // Bật / Tắt công tắc tổng của 1 tính năng
+  // Bật / Tắt công tắc tổng của 1 tính năng (tự động kéo theo tính năng con)
   const handleToggleGlobalFlag = (key: SystemFeatureKey, checked: boolean) => {
     if (!isAdmin) {
       toast.error('Chỉ Quản trị viên (Admin) mới được phép bật/tắt tính năng hệ thống.');
       return;
     }
+    const parentKey = FEATURE_PARENT_MAP[key];
+    if (checked && parentKey && draftConfig.flags[parentKey] === false) {
+      const parentDef = SYSTEM_FEATURE_DEFINITIONS.find((f) => f.key === parentKey);
+      toast.error(
+        `Vui lòng bật "${parentDef?.name || parentKey}" trước khi bật tính năng phụ thuộc này.`
+      );
+      return;
+    }
     setDraftConfig((prev) => ({
       ...prev,
-      flags: {
+      flags: applyFeatureFlagCascade({
         ...prev.flags,
         [key]: checked,
-      },
+      }),
     }));
   };
 
@@ -222,20 +249,27 @@ export default function SystemFeaturesSettingsPage() {
     toast.success('Đã đặt lại về cấu hình mặc định (Máy quét mã vạch & Thuế VAT: Tắt, các tính năng POS khác: Bật).');
   };
 
+  const handleApplyCorePosMode = async () => {
+    if (!isAdmin) return;
+    const corePosConfig = createCorePosPresetConfig(draftConfig);
+    setDraftConfig(corePosConfig);
+    const toastId = toast.loading('Đang kích hoạt Chế độ Đồ án Tinh gọn (Core POS)...');
+    const res = await updateConfig(corePosConfig);
+    if (res.success) {
+      toast.success(
+        '🎯 Đã lưu Chế độ Đồ án Tinh gọn (Core POS): Đã ẩn Kho/BOM, CRM, QR, AI, Báo cáo BI mở rộng — giữ gọn luồng bán hàng cốt lõi!',
+        { id: toastId, duration: 5000 }
+      );
+    } else {
+      toast.success('🎯 Đã áp dụng Chế độ Đồ án Tinh gọn (Core POS) trên thiết bị này!', {
+        id: toastId,
+      });
+    }
+  };
+
   const handleApplyThesisSafeMode = async () => {
     if (!isAdmin) return;
-    const safeDefaults = createDefaultFeatureConfig();
-    // Bật đầy đủ các phân hệ cốt lõi phục vụ demo bảo vệ đồ án
-    safeDefaults.flags.pos_topping_modal = true;
-    safeDefaults.flags.pos_transfer_table = true;
-    safeDefaults.flags.pos_customer_Create = true;
-    safeDefaults.flags.pos_qr_inbox = true;
-    safeDefaults.flags.pos_kitchen_print = true;
-    safeDefaults.flags.pos_ai_assistant = true;
-    safeDefaults.flags.pos_offline_queue = true;
-    safeDefaults.flags.enforce_single_device_session = true;
-    safeDefaults.flags.pos_barcode_scanner = false;
-    safeDefaults.flags.enableVat = false;
+    const safeDefaults = createThesisSafePresetConfig(draftConfig);
     setDraftConfig(safeDefaults);
     const toastId = toast.loading('Đang kích hoạt Cấu hình Chuẩn Bảo vệ Đồ án...');
     const res = await updateConfig(safeDefaults);
@@ -458,6 +492,16 @@ export default function SystemFeaturesSettingsPage() {
             <Button
               variant="default"
               size="sm"
+              onClick={handleApplyCorePosMode}
+              disabled={!isAdmin || isSaving}
+              className="bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+            >
+              <Target className="h-4 w-4 mr-1.5" />
+              Chế độ Đồ án Tinh gọn (Core POS)
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
               onClick={handleApplyThesisSafeMode}
               disabled={!isAdmin || isSaving}
               className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
@@ -473,7 +517,7 @@ export default function SystemFeaturesSettingsPage() {
               className="text-emerald-700 border-emerald-200 hover:bg-emerald-50"
             >
               <CheckSquare className="h-4 w-4 mr-1.5" />
-              Bật tất cả
+              Bật tất cả (Full ERP)
             </Button>
             <Button
               variant="outline"
@@ -510,7 +554,14 @@ export default function SystemFeaturesSettingsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {items.map((feature) => {
                     const IconComponent = FEATURE_ICONS[feature.key] || Sliders;
-                    const isEnabled = draftConfig.flags[feature.key] !== false;
+                    const parentKey = feature.parentKey || FEATURE_PARENT_MAP[feature.key];
+                    const parentDef = parentKey
+                      ? SYSTEM_FEATURE_DEFINITIONS.find((f) => f.key === parentKey)
+                      : null;
+                    const isParentDisabled = parentKey
+                      ? draftConfig.flags[parentKey] === false
+                      : false;
+                    const isEnabled = !isParentDisabled && draftConfig.flags[feature.key] !== false;
                     const currentAllowedRoles = draftConfig.rolePermissions[feature.key] || [];
 
                     return (
@@ -558,6 +609,21 @@ export default function SystemFeaturesSettingsPage() {
                                       </span>
                                     )}
                                   </Badge>
+                                  {parentDef && (
+                                    <Badge
+                                      variant="outline"
+                                      className={
+                                        isParentDisabled
+                                          ? 'bg-amber-50 text-amber-800 border-amber-300 text-[11px]'
+                                          : 'bg-indigo-50 text-indigo-700 border-indigo-200 text-[11px]'
+                                      }
+                                    >
+                                      <Link2 className="h-3 w-3 mr-1" />
+                                      {isParentDisabled
+                                        ? `Khóa theo: ${parentDef.name}`
+                                        : `Phụ thuộc: ${parentDef.name}`}
+                                    </Badge>
+                                  )}
                                 </div>
                                 <CardDescription className="text-xs mt-1.5 leading-relaxed">
                                   {feature.description}
@@ -570,7 +636,7 @@ export default function SystemFeaturesSettingsPage() {
                               onCheckedChange={(checked) =>
                                 handleToggleGlobalFlag(feature.key, checked)
                               }
-                              disabled={!isAdmin}
+                              disabled={!isAdmin || isParentDisabled}
                               aria-label={`Bật hoặc tắt ${feature.name}`}
                             />
                           </div>

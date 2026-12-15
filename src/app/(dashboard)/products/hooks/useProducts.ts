@@ -71,7 +71,7 @@ export const useProducts = () => {
 
   const updateProduct = useCallback(async (productId: string, formData: ProductFormData) => {
     try {
-      await authUtils.apiRequest('DMHH', 'update', { IDSP: productId, ...formData });
+      await authUtils.apiRequest('DMHH', 'update', { ...formData, IDSP: productId });
 
       // Update state immediately
       setProducts(prev => prev.map(product =>

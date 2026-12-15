@@ -3,6 +3,7 @@ import bundledTables from '@/data/DSBAN.json';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { resolveTableFlexible, TableRecord } from '@/lib/tableResolver';
 import { generateTableQrToken } from '@/lib/qr/token';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,15 @@ export async function GET(request: NextRequest) {
     // 1. Lấy danh sách bàn live từ Supabase Admin (hoặc fallback bundled JSON)
     let tables: TableRecord[] = [];
     const supabase = createAdminSupabaseClient();
+    if (supabase && !(await isServerModuleEnabled(supabase, 'module_qr_order'))) {
+      return NextResponse.json(
+        {
+          valid: false,
+          error: 'Quán hiện đang tạm ngưng đặt món qua mã QR tại bàn.',
+        },
+        { status: 403 }
+      );
+    }
     if (supabase) {
       try {
         const { data, error } = await supabase.from('DSBAN').select('*');

@@ -1,77 +1,62 @@
-// repositories/employeeRepository.ts
-import apiService from '@/utils/apiService';
+import authUtils from '@/utils/authUtils';
 import type { Employee, EmployeeFormData } from '../types/employee';
 
 export class EmployeeRepository {
-  private tableName = 'employees';
+  private tableName = 'DSNV';
 
   async getAll(options?: {
     search?: string;
     department?: string;
     role?: string;
-    page?: number;
-    limit?: number;
-  }) {
-    const queryOptions: any = {};
-    
+  }): Promise<{ success: boolean; data: Employee[] }> {
+    const raw = await authUtils.apiRequest(this.tableName, 'getAll', {});
+    let list: Employee[] = Array.isArray(raw) ? raw : [];
+
     if (options?.search) {
-      queryOptions.filter = {
-        $or: [
-          { 'Họ và Tên': options.search },
-          { 'username': options.search },
-          { 'Email': options.search }
-        ]
-      };
+      const q = options.search.toLowerCase();
+      list = list.filter(
+        (e) =>
+          String(e['Họ và Tên'] || '').toLowerCase().includes(q) ||
+          String(e.username || '').toLowerCase().includes(q) ||
+          String(e.Email || '').toLowerCase().includes(q)
+      );
     }
-    
     if (options?.department) {
-      queryOptions.filter = { ...queryOptions.filter, 'Phòng': options.department };
+      list = list.filter((e) => e['Phòng'] === options.department);
     }
-    
     if (options?.role) {
-      queryOptions.filter = { ...queryOptions.filter, 'Phân quyền': options.role };
+      list = list.filter((e) => e['Phân quyền'] === options.role);
     }
-    
-    if (options?.page && options?.limit) {
-      queryOptions.page = options.page;
-      queryOptions.limit = options.limit;
-    }
-    
-    return apiService.findAll<Employee>(this.tableName, queryOptions);
+
+    return { success: true, data: list };
   }
 
-  async getById(username: string) {
-    return apiService.findById<Employee>(this.tableName, username);
+  async getById(username: string): Promise<{ success: boolean; data?: Employee }> {
+    const all = await this.getAll();
+    const found = all.data.find((e) => e.username === username);
+    return found ? { success: true, data: found } : { success: false };
   }
 
   async create(employee: EmployeeFormData) {
-    // Validate unique username
     const existing = await this.getById(employee.username);
     if (existing.success) {
       throw new Error('Username already exists');
     }
-    
-    return apiService.create<Employee>(this.tableName, employee);
+    const data = await authUtils.apiRequest(this.tableName, 'create', employee);
+    return { success: true, data };
   }
 
   async update(username: string, updates: Partial<EmployeeFormData>) {
-    return apiService.update<Employee>(this.tableName, username, updates);
+    const data = await authUtils.apiRequest(this.tableName, 'update', {
+      ...updates,
+      username,
+    });
+    return { success: true, data };
   }
 
   async delete(username: string) {
-    return apiService.delete(this.tableName, username);
-  }
-
-  async authenticate(username: string, password: string) {
-    const response = await apiService.findAll<Employee>(this.tableName, {
-      filter: { username, password }
-    });
-    
-    if (response.success && response.data && response.data.length === 1) {
-      return { success: true, data: response.data[0] };
-    }
-    
-    return { success: false, error: 'Invalid credentials' };
+    await authUtils.apiRequest(this.tableName, 'delete', { username });
+    return { success: true };
   }
 }
 

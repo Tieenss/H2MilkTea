@@ -67,6 +67,7 @@ export interface PrintableLabelItem {
 
 export interface LabelOrderInfo {
   orderId?: string;
+  orderNumber?: string;
   tableId?: string;
   tableName?: string;
   cashier?: string;

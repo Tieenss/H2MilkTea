@@ -23,6 +23,7 @@ import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearan
 import { buildMergedToppingNote } from '@/lib/ai/customerDrinkParser';
 import type { Product } from '../types/customer-order';
 import { useCart } from '../context/CartContext';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import { getSafeImageUrl } from '@/utils/imageUtils';
 import { useDraggableFloatingBubble } from '@/hooks/useDraggableFloatingBubble';
 
@@ -92,7 +93,15 @@ const SUGAR_LEVELS = ['100% đường', '70% đường', '50% đường', '0% đ
 const ICE_LEVELS = ['100% đá', '50% đá', '0% đá'];
 const QUICK_TOPPING_OPTIONS = ['Trân châu đen', 'Kem cheese', 'Thạch củ năng'];
 
-export function CustomerChatbot({
+export function CustomerChatbot(props: CustomerChatbotProps) {
+  const { isGlobalEnabled } = useFeatureFlags();
+  if (!isGlobalEnabled('module_ai_suite')) {
+    return null;
+  }
+  return <CustomerChatbotInner {...props} />;
+}
+
+function CustomerChatbotInner({
   onSelectProduct,
   catalogProducts = [],
   tableName,

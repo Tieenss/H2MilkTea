@@ -655,7 +655,7 @@ export function retrieveProjectKnowledge(
         ? `${(r.allergens || []).join(' ')} Caffeine: ${r.caffeineLevel} Calo: ${r.caloriesEstimate} ${r.dietaryAdvice}`
         : `${r.ingredients} ${r.formulaNote} ${(r.allergens || []).join(' ')} Caffeine: ${r.caffeineLevel} Calo: ${r.caloriesEstimate} ${r.dietaryAdvice}`;
 
-    let { score, matchedTerms } = scoreCandidate(
+    const candidateRes = scoreCandidate(
       query,
       queryNorm,
       queryTokens,
@@ -664,6 +664,8 @@ export function retrieveProjectKnowledge(
       [...(r.keywords || []), ...(r.allergens || [])],
       bodyText
     );
+    let score = candidateRes.score;
+    const matchedTerms = candidateRes.matchedTerms;
 
     if (isDietaryQuery) {
       if (

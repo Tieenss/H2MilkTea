@@ -132,6 +132,8 @@ export default function ForecastPage() {
       await generateForecast({
         period: parseInt(newPeriod, 10),
         method: selectedMethod,
+        materialId: selectedMaterial,
+        dateRange,
       });
       toast.success(`Đã cập nhật dự báo chu kỳ ${newPeriod} ngày`);
     } catch {
@@ -147,6 +149,8 @@ export default function ForecastPage() {
       await generateForecast({
         period: parseInt(selectedPeriod, 10),
         method: newMethod,
+        materialId: selectedMaterial,
+        dateRange,
       });
     } catch {
       toast.error('Lỗi khi cập nhật phương pháp dự báo');
@@ -159,6 +163,8 @@ export default function ForecastPage() {
       await generateForecast({
         period: parseInt(selectedPeriod, 10),
         method: selectedMethod,
+        materialId: selectedMaterial,
+        dateRange,
       });
       setCurrentPage(1);
       toast.success('Tạo dự báo thành công');

@@ -43,9 +43,12 @@ import {
 import authUtils from '@/utils/authUtils';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 export default function TablePage() {
   const router = useRouter();
+  const { isFeatureEnabled } = useFeatureFlags();
+  const isQrOrderEnabled = isFeatureEnabled('module_qr_order');
   const {
     tables,
     addTable,
@@ -287,7 +290,7 @@ export default function TablePage() {
         </h3>
         
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <BulkQRCodeGenerator tables={tables} />
+          {isQrOrderEnabled && <BulkQRCodeGenerator tables={tables} />}
           
           {(isAdmin || isManager) && (
             <Button
@@ -623,7 +626,7 @@ export default function TablePage() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleDelete(table.IDBAN)}
+                                onClick={() => handleDelete(table)}
                                 className="h-8 px-2 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -725,7 +728,7 @@ export default function TablePage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleDelete(table.IDBAN)}
+                            onClick={() => handleDelete(table)}
                             className="h-8 px-2 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

@@ -55,6 +55,8 @@ export const ProductCard = memo(function ProductCard({
               alt={product['Tên sản phẩm']}
               width={160}
               height={160}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
               onError={() => setImgError(true)}
             />
@@ -127,6 +129,8 @@ export const ProductCard = memo(function ProductCard({
               alt={product['Tên sản phẩm']}
               width={320}
               height={320}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
               onError={() => setImgError(true)}
             />

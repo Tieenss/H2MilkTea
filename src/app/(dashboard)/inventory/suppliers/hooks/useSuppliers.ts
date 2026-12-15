@@ -63,6 +63,7 @@ export function useSuppliers() {
       const newSupplier: Supplier = {
         IDNhaCungCap: nextId,
         ...formData,
+        TrangThai: formData.TrangThai as Supplier['TrangThai'],
         LichSuDatHang: []
       };
 
@@ -84,9 +85,13 @@ export function useSuppliers() {
         .apiRequest('NHACUNGCAP', 'update', { IDNhaCungCap: supplierId, ...formData })
         .catch(() => null);
 
-      const updatedSuppliers = suppliers.map(supplier =>
+      const updatedSuppliers: Supplier[] = suppliers.map(supplier =>
         supplier.IDNhaCungCap === supplierId
-          ? { ...supplier, ...formData }
+          ? {
+              ...supplier,
+              ...formData,
+              TrangThai: formData.TrangThai as Supplier['TrangThai'],
+            }
           : supplier
       );
 

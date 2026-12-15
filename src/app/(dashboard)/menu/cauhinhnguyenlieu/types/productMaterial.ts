@@ -22,6 +22,7 @@ export interface ProductMaterialFormData {
   IDCauHinh: string;
   IDSP: string;
   IDNguyenLieu: string;
+  'Tên sản phẩm'?: string;
   'Số lượng cần': number;
   'Đơn vị sử dụng': string;
   'Ghi chú': string;

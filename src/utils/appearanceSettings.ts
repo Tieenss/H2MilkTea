@@ -97,22 +97,22 @@ const STORAGE_KEY = 'h2_appearance_settings_v1';
 export const FONT_FAMILY_MAP: Record<FontFamilyOption, { name: string; cssFont: string; preview: string }> = {
   'be-vietnam-pro': {
     name: 'Be Vietnam Pro (Khuyên dùng)',
-    cssFont: '"Be Vietnam Pro", system-ui, -apple-system, sans-serif',
+    cssFont: 'var(--font-be-vietnam-pro), "Be Vietnam Pro", system-ui, -apple-system, sans-serif',
     preview: 'H2 MilkTea - Trà sữa chuẩn vị, thơm ngon đậm đà',
   },
   'inter': {
     name: 'Inter Modern',
-    cssFont: 'Inter, system-ui, -apple-system, sans-serif',
+    cssFont: 'var(--font-inter), Inter, system-ui, -apple-system, sans-serif',
     preview: 'H2 MilkTea - Hiện đại, tinh tế và tối ưu hiển thị',
   },
   'roboto': {
     name: 'Roboto Standard',
-    cssFont: 'Roboto, system-ui, -apple-system, sans-serif',
+    cssFont: 'var(--font-roboto), Roboto, system-ui, -apple-system, sans-serif',
     preview: 'H2 MilkTea - Sáng rõ, phù hợp màn hình thu ngân POS',
   },
   'lexend': {
     name: 'Lexend High-Legibility',
-    cssFont: 'Lexend, system-ui, -apple-system, sans-serif',
+    cssFont: 'var(--font-lexend), Lexend, system-ui, -apple-system, sans-serif',
     preview: 'H2 MilkTea - Dễ nhìn, đọc số lượng và giá tiền nhanh',
   },
 };

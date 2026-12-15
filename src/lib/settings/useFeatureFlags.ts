@@ -9,6 +9,7 @@ import {
   saveStoredFeatureConfig,
   normalizeFeatureConfig,
   isFeatureEnabledForUser,
+  isGlobalFeatureEnabled,
 } from './featureFlags';
 
 export function useFeatureFlags() {
@@ -107,9 +108,19 @@ export function useFeatureFlags() {
   );
 
   const isFeatureEnabled = useCallback(
-    (featureKey: SystemFeatureKey, customUser?: any): boolean => {
-      const activeUser = customUser !== undefined ? customUser : authUtils.getUserData();
+    (featureKey: SystemFeatureKey, customUser?: Record<string, unknown> | null): boolean => {
+      const activeUser =
+        customUser !== undefined
+          ? customUser
+          : (authUtils.getUserData() as Record<string, unknown> | null);
       return isFeatureEnabledForUser(featureKey, activeUser, config);
+    },
+    [config]
+  );
+
+  const isGlobalEnabled = useCallback(
+    (featureKey: SystemFeatureKey): boolean => {
+      return isGlobalFeatureEnabled(featureKey, config);
     },
     [config]
   );
@@ -117,6 +128,7 @@ export function useFeatureFlags() {
   return {
     config,
     isFeatureEnabled,
+    isGlobalEnabled,
     updateConfig,
     isLoading,
     isSaving,

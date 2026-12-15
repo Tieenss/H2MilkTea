@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
 
     const now = new Date().toISOString();
     let newOrderStatus = current.order_status;
-    let newPaymentStatus = current.payment_status;
+    const newPaymentStatus = current.payment_status;
     let newRejectionReason = current.rejection_reason;
     let newKitchenStatus = current.kitchen_status;
 

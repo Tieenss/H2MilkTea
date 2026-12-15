@@ -248,95 +248,17 @@ export const CustomerDataTable: React.FC<CustomerDataTableProps> = ({
     {
       id: 'actions',
       header: 'Thao tác',
-      cell: ({ row }) => {
-        const customer = row.original;
-        const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
-
-        return (
-          <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="h-8 w-8 p-0">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Hành động</DropdownMenuLabel>
-                
-                <DropdownMenuItem onClick={() => onViewDetails(customer)}>
-                  <Eye className="mr-2 h-4 w-4" />
-                  Xem chi tiết
-                </DropdownMenuItem>
-
-                {Number(customer['Công nợ']) > 0 && onSettleDebt && (
-                  <DropdownMenuItem onClick={() => onSettleDebt(customer)} className="text-amber-700 font-semibold bg-amber-50 focus:bg-amber-100">
-                    <CreditCard className="mr-2 h-4 w-4 text-amber-600" />
-                    Thu nợ khách hàng ({formatCurrency(Number(customer['Công nợ']))})
-                  </DropdownMenuItem>
-                )}
-
-                <DropdownMenuItem 
-                  onClick={() => window.open(`tel:${customer['Số điện thoại']}`)}
-                >
-                  <Phone className="mr-2 h-4 w-4" />
-                  Gọi điện
-                </DropdownMenuItem>
-
-                {customer['Email'] && (
-                  <DropdownMenuItem 
-                    onClick={() => window.open(`mailto:${customer['Email']}`)}
-                  >
-                    <Mail className="mr-2 h-4 w-4" />
-                    Gửi email
-                  </DropdownMenuItem>
-                )}
-
-                <DropdownMenuSeparator />
-                
-                <DropdownMenuItem 
-                  onClick={() => onEditCustomer(customer)}
-                  className="text-blue-600"
-                >
-                  <Edit className="mr-2 h-4 w-4" />
-                  Chỉnh sửa
-                </DropdownMenuItem>
-
-                {/* Only Admin and Manager can delete */}
-                {(isAdmin || isManager) && (
-                  <AlertDialogTrigger asChild>
-                    <DropdownMenuItem className="text-red-600">
-                      <Trash className="mr-2 h-4 w-4" />
-                      Xóa khách hàng
-                    </DropdownMenuItem>
-                  </AlertDialogTrigger>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Bạn có chắc chắn muốn xóa khách hàng "{customer['Tên khách hàng']}"? 
-                  Hành động này không thể hoàn tác và sẽ xóa toàn bộ lịch sử giao dịch.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Hủy</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    onDeleteCustomer(customer.IDKHACHHANG);
-                    setIsDeleteDialogOpen(false);
-                  }}
-                  className="bg-red-600 hover:bg-red-700"
-                >
-                  Xóa
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        );
-      },
+      cell: ({ row }) => (
+        <CustomerActionsCell
+          customer={row.original}
+          isAdmin={isAdmin}
+          isManager={isManager}
+          onViewDetails={onViewDetails}
+          onEditCustomer={onEditCustomer}
+          onDeleteCustomer={onDeleteCustomer}
+          onSettleDebt={onSettleDebt}
+        />
+      ),
       enableSorting: false,
     },
   ];
@@ -447,3 +369,104 @@ export const CustomerDataTable: React.FC<CustomerDataTableProps> = ({
     </div>
   );
 };
+
+
+function CustomerActionsCell({
+  customer,
+  isAdmin,
+  isManager,
+  onViewDetails,
+  onEditCustomer,
+  onDeleteCustomer,
+  onSettleDebt,
+}: {
+  customer: Customer;
+  isAdmin: boolean;
+  isManager: boolean;
+  onViewDetails: (customer: Customer) => void;
+  onEditCustomer: (customer: Customer) => void;
+  onDeleteCustomer: (customerId: string) => void;
+  onSettleDebt?: (customer: Customer) => void;
+}) {
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
+
+  return (
+    <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-8 w-8 p-0">
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>Hành động</DropdownMenuLabel>
+
+          <DropdownMenuItem onClick={() => onViewDetails(customer)}>
+            <Eye className="mr-2 h-4 w-4" />
+            Xem chi tiết
+          </DropdownMenuItem>
+
+          {Number(customer['Công nợ']) > 0 && onSettleDebt && (
+            <DropdownMenuItem
+              onClick={() => onSettleDebt(customer)}
+              className="text-amber-700 font-semibold bg-amber-50 focus:bg-amber-100"
+            >
+              <CreditCard className="mr-2 h-4 w-4 text-amber-600" />
+              Thu nợ khách hàng ({formatCurrency(Number(customer['Công nợ']))})
+            </DropdownMenuItem>
+          )}
+
+          <DropdownMenuItem onClick={() => window.open(`tel:${customer['Số điện thoại']}`)}>
+            <Phone className="mr-2 h-4 w-4" />
+            Gọi điện
+          </DropdownMenuItem>
+
+          {customer['Email'] && (
+            <DropdownMenuItem onClick={() => window.open(`mailto:${customer['Email']}`)}>
+              <Mail className="mr-2 h-4 w-4" />
+              Gửi email
+            </DropdownMenuItem>
+          )}
+
+          <DropdownMenuSeparator />
+
+          <DropdownMenuItem onClick={() => onEditCustomer(customer)} className="text-blue-600">
+            <Edit className="mr-2 h-4 w-4" />
+            Chỉnh sửa
+          </DropdownMenuItem>
+
+          {(isAdmin || isManager) && (
+            <AlertDialogTrigger asChild>
+              <DropdownMenuItem className="text-red-600">
+                <Trash className="mr-2 h-4 w-4" />
+                Xóa khách hàng
+              </DropdownMenuItem>
+            </AlertDialogTrigger>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
+          <AlertDialogDescription>
+            Bạn có chắc chắn muốn xóa khách hàng &ldquo;{customer['Tên khách hàng']}&rdquo;? Hành
+            động này không thể hoàn tác và sẽ xóa toàn bộ lịch sử giao dịch.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              onDeleteCustomer(customer.IDKHACHHANG);
+              setIsDeleteDialogOpen(false);
+            }}
+            className="bg-red-600 hover:bg-red-700"
+          >
+            Xóa
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

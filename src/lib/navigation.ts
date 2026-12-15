@@ -25,6 +25,7 @@ import {
     Bot,
     Bell,
 } from 'lucide-react';
+import type { SystemFeatureKey } from '@/lib/settings/featureFlags';
 
 export type NavigationSectionId = 'core' | 'management' | 'system';
 
@@ -727,3 +728,150 @@ export const getSystemManagementFeatures = (): NavigationItem[] => {
         item.name.includes('Cài đặt mẫu in')
     ) || [];
 };
+
+export interface RouteFeatureRequirement {
+    match: string;
+    prefix?: boolean;
+    requiredKeys: SystemFeatureKey[];
+    moduleTitle: string;
+    featureLabel: string;
+}
+
+/**
+ * Bản đồ quy định các đường dẫn phụ thuộc vào Feature Flags / Module Flags.
+ * Lưu ý: Đặt các rule cụ thể (/reports/customers) lên trước rule chung.
+ */
+export const ROUTE_FEATURE_REQUIREMENTS: RouteFeatureRequirement[] = [
+    {
+        match: '/kitchen',
+        prefix: true,
+        requiredKeys: ['pos_kitchen_print'],
+        moduleTitle: 'Màn hình Bếp / Pha chế (KDS)',
+        featureLabel: 'Gửi bếp & In tem nhãn pha chế',
+    },
+    {
+        match: '/khachhang',
+        prefix: true,
+        requiredKeys: ['module_crm'],
+        moduleTitle: 'Quản lý Khách hàng & Công nợ',
+        featureLabel: 'Phân hệ Khách hàng thành viên & Công nợ (CRM)',
+    },
+    {
+        match: '/menu/cauhinhnguyenlieu',
+        prefix: true,
+        requiredKeys: ['module_bom_recipe'],
+        moduleTitle: 'Cấu hình Công thức Định mức (BOM)',
+        featureLabel: 'Định mức Công thức BOM & Trừ kho tự động',
+    },
+    {
+        match: '/menu/nguyenlieu',
+        prefix: true,
+        requiredKeys: ['module_inventory'],
+        moduleTitle: 'Danh mục Nguyên vật liệu',
+        featureLabel: 'Phân hệ Quản lý Kho & Nguyên liệu',
+    },
+    {
+        match: '/inventory',
+        prefix: true,
+        requiredKeys: ['module_inventory'],
+        moduleTitle: 'Quản lý Kho nguyên vật liệu',
+        featureLabel: 'Phân hệ Quản lý Kho & Nguyên liệu',
+    },
+    {
+        match: '/reports/customers',
+        prefix: true,
+        requiredKeys: ['module_advanced_reports', 'module_crm'],
+        moduleTitle: 'Báo cáo Khách hàng thân thiết',
+        featureLabel: 'Phân hệ CRM & Báo cáo Phân tích Mở rộng (BI)',
+    },
+    {
+        match: '/reports/dashboard',
+        prefix: true,
+        requiredKeys: ['module_advanced_reports'],
+        moduleTitle: 'Dashboard Phân tích BI Tổng quan',
+        featureLabel: 'Hệ thống Báo cáo Phân tích Mở rộng (BI)',
+    },
+    {
+        match: '/reports/bestsellers',
+        prefix: true,
+        requiredKeys: ['module_advanced_reports'],
+        moduleTitle: 'Báo cáo Món bán chạy',
+        featureLabel: 'Hệ thống Báo cáo Phân tích Mở rộng (BI)',
+    },
+    {
+        match: '/reports/products',
+        prefix: true,
+        requiredKeys: ['module_advanced_reports'],
+        moduleTitle: 'Báo cáo Hiệu quả Sản phẩm',
+        featureLabel: 'Hệ thống Báo cáo Phân tích Mở rộng (BI)',
+    },
+    {
+        match: '/reports/staff',
+        prefix: true,
+        requiredKeys: ['module_advanced_reports'],
+        moduleTitle: 'Báo cáo Hiệu suất Nhân viên',
+        featureLabel: 'Hệ thống Báo cáo Phân tích Mở rộng (BI)',
+    },
+    {
+        match: '/reports/comprehensive',
+        prefix: true,
+        requiredKeys: ['module_advanced_reports'],
+        moduleTitle: 'Báo cáo Tổng hợp Toàn diện',
+        featureLabel: 'Hệ thống Báo cáo Phân tích Mở rộng (BI)',
+    },
+    {
+        match: '/settings/ai',
+        prefix: true,
+        requiredKeys: ['module_ai_suite'],
+        moduleTitle: 'Quản trị Trợ lý ảo AI & Kho tri thức RAG',
+        featureLabel: 'Hệ sinh thái Trợ lý ảo AI & Quét Menu OCR',
+    },
+];
+
+export function getRouteFeatureRequirement(
+    pathname: string | null | undefined
+): RouteFeatureRequirement | null {
+    if (!pathname) return null;
+    const cleanPath = pathname.split('?')[0];
+    for (const rule of ROUTE_FEATURE_REQUIREMENTS) {
+        if (cleanPath === rule.match) return rule;
+        if (rule.prefix && cleanPath.startsWith(rule.match + '/')) return rule;
+    }
+    return null;
+}
+
+export function isRouteAllowedByFeatures(
+    pathname: string | null | undefined,
+    isFeatureEnabled: (key: SystemFeatureKey) => boolean
+): boolean {
+    const req = getRouteFeatureRequirement(pathname);
+    if (!req) return true;
+    return req.requiredKeys.every((key) => isFeatureEnabled(key));
+}
+
+/**
+ * Lọc danh sách điều hướng dùng chung cho cả Sidebar và Trang chủ (/dashboard).
+ * Tự động ẩn nhóm cha nếu toàn bộ mục con bên trong đều bị tắt theo Feature Flags.
+ */
+export function filterNavigationByFeatures(
+    items: NavigationItem[],
+    isFeatureEnabled: (key: SystemFeatureKey) => boolean
+): NavigationItem[] {
+    const result: NavigationItem[] = [];
+    for (const item of items) {
+        if (item.isGroup && item.children) {
+            const filteredChildren = filterNavigationByFeatures(item.children, isFeatureEnabled);
+            if (filteredChildren.length > 0) {
+                result.push({
+                    ...item,
+                    children: filteredChildren,
+                });
+            }
+            continue;
+        }
+        if (isRouteAllowedByFeatures(item.href, isFeatureEnabled)) {
+            result.push(item);
+        }
+    }
+    return result;
+}

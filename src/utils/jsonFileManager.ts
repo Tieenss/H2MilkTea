@@ -5,7 +5,9 @@ let path: any = null;
 // Only import Node.js modules on server-side
 if (typeof window === 'undefined') {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fsModule = require('fs/promises');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const pathModule = require('path');
     fs = fsModule;
     path = pathModule;

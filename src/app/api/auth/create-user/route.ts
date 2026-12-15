@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      let currentPayload = { ...recordToInsert };
+      const currentPayload = { ...recordToInsert };
       let dsnvData: any = null;
       let dsnvError: any = null;
 

@@ -205,68 +205,95 @@ export const getColumns = ({
   {
     id: 'actions',
     enableHiding: false,
-    cell: ({ row }) => {
-      const product = row.original;
-      const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
-
-      return (
-        <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-8 w-8 p-0">
-                <span className="sr-only">Open menu</span>
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Hành động</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => onView(product)}>
-                <Eye className="mr-2 h-4 w-4" />
-                <span>Xem chi tiết</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onCopy(product)}>
-                <Copy className="mr-2 h-4 w-4" />
-                <span>Sao chép</span>
-              </DropdownMenuItem>
-              {(isAdmin || isManager) && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => onEdit(product)}>
-                    <Edit className="mr-2 h-4 w-4" />
-                    <span>Chỉnh sửa</span>
-                  </DropdownMenuItem>
-                  <AlertDialogTrigger asChild>
-                    <DropdownMenuItem className="text-red-600 focus:text-red-600 focus:bg-red-50">
-                      <Trash className="mr-2 h-4 w-4" />
-                      <span>Xóa</span>
-                    </DropdownMenuItem>
-                  </AlertDialogTrigger>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
-              <AlertDialogDescription>
-                Bạn có chắc chắn muốn xóa sản phẩm "{product['Tên sản phẩm']}"? Hành động này không thể hoàn tác.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Hủy</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  onDelete(product);
-                  setIsAlertDialogOpen(false);
-                }}
-                className="bg-red-600 hover:bg-red-700"
-              >
-                Xóa
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      );
-    },
+    cell: ({ row }) => (
+      <LegacyProductActionsCell
+        product={row.original}
+        onView={onView}
+        onCopy={onCopy}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        isAdmin={isAdmin}
+        isManager={isManager}
+      />
+    ),
   },
 ];
+
+function LegacyProductActionsCell({
+  product,
+  onView,
+  onCopy,
+  onEdit,
+  onDelete,
+  isAdmin,
+  isManager,
+}: {
+  product: any;
+  onView: (product: any) => void;
+  onCopy: (product: any) => void;
+  onEdit: (product: any) => void;
+  onDelete: (product: any) => void;
+  isAdmin: boolean;
+  isManager: boolean;
+}) {
+  const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+
+  return (
+    <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-8 w-8 p-0">
+            <span className="sr-only">Open menu</span>
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>Hành động</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => onView(product)}>
+            <Eye className="mr-2 h-4 w-4" />
+            <span>Xem chi tiết</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onCopy(product)}>
+            <Copy className="mr-2 h-4 w-4" />
+            <span>Sao chép</span>
+          </DropdownMenuItem>
+          {(isAdmin || isManager) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onEdit(product)}>
+                <Edit className="mr-2 h-4 w-4" />
+                <span>Chỉnh sửa</span>
+              </DropdownMenuItem>
+              <AlertDialogTrigger asChild>
+                <DropdownMenuItem className="text-red-600 focus:text-red-600 focus:bg-red-50">
+                  <Trash className="mr-2 h-4 w-4" />
+                  <span>Xóa</span>
+                </DropdownMenuItem>
+              </AlertDialogTrigger>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
+          <AlertDialogDescription>
+            Bạn có chắc chắn muốn xóa sản phẩm &ldquo;{product['Tên sản phẩm']}&rdquo;? Hành động này không thể hoàn tác.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              onDelete(product);
+              setIsAlertDialogOpen(false);
+            }}
+            className="bg-red-600 hover:bg-red-700"
+          >
+            Xóa
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

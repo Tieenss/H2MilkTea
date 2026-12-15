@@ -12,6 +12,7 @@ export interface CartDraft {
   selected_customer?: Customer | null;
   version: number;
   device_id?: string;
+  updated_by_device?: string;
 }
 
 export type SharedCartStatus =

@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = createAdminSupabaseClient();
+    if (supabase && !(await isServerModuleEnabled(supabase, 'module_qr_order'))) {
+      return NextResponse.json(
+        { success: false, error: 'Phân hệ gọi món & phục vụ qua mã QR hiện đang tạm tắt.' },
+        { status: 403 }
+      );
+    }
     const body = await request.json().catch(() => ({}));
     const tableId = String(body.tableId || '').trim();
     const tableName = String(body.tableName || tableId || 'Bàn').trim();
@@ -12,7 +20,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Thiếu thông tin bàn.' }, { status: 400 });
     }
 
-    const supabase = createAdminSupabaseClient();
     if (supabase) {
       // Broadcast realtime đến tất cả các máy POS và thiết bị nhân viên
       try {

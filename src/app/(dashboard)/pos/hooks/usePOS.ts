@@ -1487,8 +1487,9 @@ export const usePOS = () => {
             pushAppNotification({
               title: `Cảnh báo khấu trừ BOM (Đơn ${invoiceId})`,
               message: `${warnSummary}. Hóa đơn vẫn được ghi nhận doanh thu bình thường. Hãy kiểm tra tại Cấu hình nguyên liệu hoặc Nhập/Xuất kho.`,
-              type: 'inventory',
-              triggerDesktop: false,
+              type: 'warning',
+              category: 'inventory',
+              route: '/menu/cauhinhnguyenlieu',
             });
           } catch {
             // ignore notification store error
@@ -1631,7 +1632,7 @@ export const usePOS = () => {
     : 0;
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const vat = subtotal * vatRate;
-  let total = subtotal + vat;
+  const total = subtotal + vat;
 
   let customerDiscount = 0;
   if (selectedCustomer) {

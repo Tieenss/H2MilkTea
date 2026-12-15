@@ -6,6 +6,7 @@ import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase
 import { checkOrderRateLimit, verifyTableQrToken } from '@/lib/qr/token';
 import { resolveTableFlexible } from '@/lib/tableResolver';
 import { normalizeToppings, extractToppingsFromNote, calculateToppingsPrice } from '@/app/order/types/customer-order';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 type OrderSource = 'POS_COUNTER' | 'QR_TABLE';
 interface IncomingItem {
@@ -45,6 +46,19 @@ export async function POST(request: NextRequest) {
     const supabase = createAdminSupabaseClient();
     if (!supabase) {
       return NextResponse.json({ success: false, error: 'Máy chủ chưa cấu hình lưu đơn hàng. Vui lòng báo nhân viên.' }, { status: 503 });
+    }
+
+    if (source === 'QR_TABLE') {
+      const isQrEnabled = await isServerModuleEnabled(supabase, 'module_qr_order');
+      if (!isQrEnabled) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Quán hiện tạm ngưng nhận đơn qua mã QR tại bàn. Quý khách vui lòng gọi nhân viên phục vụ.',
+          },
+          { status: 403 }
+        );
+      }
     }
     const [{ data: liveTables }, { data: liveProducts }] = await Promise.all([
       supabase.from('DSBAN').select('*'),

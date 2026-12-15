@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedStaff } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 // Kho ảnh minh họa đồ uống/món ăn chất lượng cao theo danh mục
 const DRINK_IMAGE_PRESETS: Record<string, string[]> = {
@@ -137,6 +138,13 @@ async function callGeminiWithFallback(apiKey: string, parts: any[], temperature 
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = createAdminSupabaseClient();
+    if (supabase && !(await isServerModuleEnabled(supabase, 'module_ai_suite'))) {
+      return NextResponse.json(
+        { success: false, error: 'Công cụ AI tạo sản phẩm & quét Menu OCR hiện đang tạm tắt.' },
+        { status: 403 }
+      );
+    }
     const cookieHeader = request.headers.get('cookie') || '';
     const staff = await getAuthenticatedStaff(cookieHeader);
     const hasClientToken = cookieHeader.includes('authToken=') || cookieHeader.includes('staffUser=');

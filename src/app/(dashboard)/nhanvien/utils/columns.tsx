@@ -200,68 +200,95 @@ export const getColumns = ({ onEdit, onManagePermissions, onManageSessions, onDe
   {
     id: 'actions',
     enableHiding: false,
-    cell: ({ row }) => {
-      const employee = row.original;
-      const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
-
-      if (!isAdmin && !isManager) return null;
-
-      return (
-        <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-8 w-8 p-0">
-                <span className="sr-only">Open menu</span>
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Hành động</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => onEdit(employee)}>
-                <Edit className="mr-2 h-4 w-4" />
-                <span>Chỉnh sửa</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onManagePermissions(employee)}>
-                <Shield className="mr-2 h-4 w-4 text-indigo-600" />
-                <span>Quyền View</span>
-              </DropdownMenuItem>
-              {onManageSessions && (
-                <DropdownMenuItem onClick={() => onManageSessions(employee)}>
-                  <Laptop className="mr-2 h-4 w-4 text-emerald-600" />
-                  <span>Thiết bị & Phiên đăng nhập</span>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <AlertDialogTrigger asChild>
-                <DropdownMenuItem className="text-red-600 focus:text-red-600 focus:bg-red-50">
-                  <Trash className="mr-2 h-4 w-4" />
-                  <span>Xóa</span>
-                </DropdownMenuItem>
-              </AlertDialogTrigger>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
-              <AlertDialogDescription>
-                Bạn có chắc chắn muốn xóa nhân viên "{employee['Họ và Tên']}"? Hành động này không thể hoàn tác.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Hủy</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  onDelete(employee);
-                  setIsAlertDialogOpen(false);
-                }}
-                className="bg-red-600 hover:bg-red-700"
-              >
-                Xóa
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      );
-    },
+    cell: ({ row }) => (
+      <EmployeeActionsCell
+        employee={row.original}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onManagePermissions={onManagePermissions}
+        onManageSessions={onManageSessions}
+        isAdmin={isAdmin}
+        isManager={isManager}
+      />
+    ),
   },
 ];
+
+function EmployeeActionsCell({
+  employee,
+  onEdit,
+  onDelete,
+  onManagePermissions,
+  onManageSessions,
+  isAdmin,
+  isManager,
+}: {
+  employee: any;
+  onEdit: (employee: any) => void;
+  onDelete: (employee: any) => void;
+  onManagePermissions: (employee: any) => void;
+  onManageSessions?: (employee: any) => void;
+  isAdmin: boolean;
+  isManager: boolean;
+}) {
+  const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+
+  if (!isAdmin && !isManager) return null;
+
+  return (
+    <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-8 w-8 p-0">
+            <span className="sr-only">Open menu</span>
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>Hành động</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => onEdit(employee)}>
+            <Edit className="mr-2 h-4 w-4" />
+            <span>Chỉnh sửa</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onManagePermissions(employee)}>
+            <Shield className="mr-2 h-4 w-4 text-indigo-600" />
+            <span>Quyền View</span>
+          </DropdownMenuItem>
+          {onManageSessions && (
+            <DropdownMenuItem onClick={() => onManageSessions(employee)}>
+              <Laptop className="mr-2 h-4 w-4 text-emerald-600" />
+              <span>Thiết bị &amp; Phiên đăng nhập</span>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <AlertDialogTrigger asChild>
+            <DropdownMenuItem className="text-red-600 focus:text-red-600 focus:bg-red-50">
+              <Trash className="mr-2 h-4 w-4" />
+              <span>Xóa</span>
+            </DropdownMenuItem>
+          </AlertDialogTrigger>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
+          <AlertDialogDescription>
+            Bạn có chắc chắn muốn xóa nhân viên &ldquo;{employee['Họ và Tên']}&rdquo;? Hành động này không thể hoàn tác.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Hủy</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              onDelete(employee);
+              setIsAlertDialogOpen(false);
+            }}
+            className="bg-red-600 hover:bg-red-700"
+          >
+            Xóa
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

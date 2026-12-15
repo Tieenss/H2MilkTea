@@ -227,8 +227,8 @@ class AuthUtils {
         const dsnv = Array.isArray(this.demoData['DSNV']) ? this.demoData['DSNV'] : [...DSNV_DATA];
         const dsban = Array.isArray(this.demoData['DSBAN']) ? this.demoData['DSBAN'] : [...DSBAN_DATA];
         const khachhang = Array.isArray(this.demoData['KHACHHANG']) ? this.demoData['KHACHHANG'] : [...KHACHHANG_DATA];
-        let hoadon = Array.isArray(this.demoData['HOADON']) ? this.demoData['HOADON'] : [...HOADON_DATA];
-        let hoadonDetail = Array.isArray(this.demoData['HOADONDETAIL']) ? this.demoData['HOADONDETAIL'] : [...HOADONDETAIL_DATA];
+        const hoadon = Array.isArray(this.demoData['HOADON']) ? this.demoData['HOADON'] : [...HOADON_DATA];
+        const hoadonDetail = Array.isArray(this.demoData['HOADONDETAIL']) ? this.demoData['HOADONDETAIL'] : [...HOADONDETAIL_DATA];
         let nhapxuat = Array.isArray(this.demoData['NHAPXUATKHO']) ? this.demoData['NHAPXUATKHO'] : [...NHAPXUATKHO_DATA];
         let kiemke = Array.isArray(this.demoData['KIEMKEKHO']) ? this.demoData['KIEMKEKHO'] : [...KIEMKEKHO_DATA];
         const nhacungcap = Array.isArray(this.demoData['NHACUNGCAP']) ? this.demoData['NHACUNGCAP'] : [...NHACUNGCAP_DATA];

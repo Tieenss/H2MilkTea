@@ -14,6 +14,7 @@ import {
   type ProjectKnowledgeChunk,
 } from '@/lib/ai/ragEngine';
 import { expandAliasesWithDict } from '@/lib/ai/aliases';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 // Rate limiting: 15 yêu cầu / phút / IP khách
 const customerRateLimitMap = new Map<string, number[]>();
@@ -162,6 +163,13 @@ function pickProductsByNames(
 
 export async function POST(request: NextRequest) {
   try {
+    const adminSb = createAdminSupabaseClient();
+    if (adminSb && !(await isServerModuleEnabled(adminSb, 'module_ai_suite'))) {
+      return NextResponse.json(
+        { success: false, error: 'Trợ lý ảo tư vấn thực đơn hiện đang tạm tắt.' },
+        { status: 403 }
+      );
+    }
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'local';
     if (!checkRateLimit(ip)) {
       return NextResponse.json({

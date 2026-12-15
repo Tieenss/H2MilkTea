@@ -30,6 +30,7 @@ export interface CustomerFormData {
   'Giới tính': string;
   'Loại khách hàng': string;
   'Điểm tích lũy': number;
+  'Công nợ'?: number;
   'Ghi chú': string;
   'Trạng thái': string;
   'Ưu đãi hiện tại': string;

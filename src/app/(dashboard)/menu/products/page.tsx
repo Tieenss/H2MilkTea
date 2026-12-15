@@ -26,9 +26,12 @@ import { ImportModal } from './components/ImportModal';
 import { AIProductCreatorModal } from './components/AIProductCreatorModal';
 import { DuplicateProductCheckerModal } from './components/DuplicateProductCheckerModal';
 import { ExportDropdownButton } from '@/components/ExportDropdownButton';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 export default function ProductPage() {
   const router = useRouter();
+  const { isFeatureEnabled } = useFeatureFlags();
+  const isAiSuiteEnabled = isFeatureEnabled('module_ai_suite');
   const {
     products,
     addProduct,
@@ -293,19 +296,21 @@ export default function ProductPage() {
             )}
           </Button>
 
-          <Button
-            onClick={() => {
-              if (!isAdmin && !isManager) {
-                toast.error('Bạn không có quyền thực hiện chức năng này!');
-                return;
-              }
-              setIsAIModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white shadow-sm font-semibold"
-          >
-            <Sparkles className="h-4 w-4 text-yellow-300 animate-pulse" />
-            Thêm bằng AI ✨
-          </Button>
+          {isAiSuiteEnabled && (
+            <Button
+              onClick={() => {
+                if (!isAdmin && !isManager) {
+                  toast.error('Bạn không có quyền thực hiện chức năng này!');
+                  return;
+                }
+                setIsAIModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white shadow-sm font-semibold"
+            >
+              <Sparkles className="h-4 w-4 text-yellow-300 animate-pulse" />
+              Thêm bằng AI ✨
+            </Button>
+          )}
 
           <Dialog
             open={isDialogOpen}
@@ -374,13 +379,17 @@ export default function ProductPage() {
             onImportExcel={handleImportExcel}
             isAdmin={isAdmin}
             isManager={isManager}
-            onOpenAIModal={() => {
-              if (!isAdmin && !isManager) {
-                toast.error('Bạn không có quyền thực hiện chức năng này!');
-                return;
-              }
-              setIsAIModalOpen(true);
-            }}
+            onOpenAIModal={
+              isAiSuiteEnabled
+                ? () => {
+                    if (!isAdmin && !isManager) {
+                      toast.error('Bạn không có quyền thực hiện chức năng này!');
+                      return;
+                    }
+                    setIsAIModalOpen(true);
+                  }
+                : undefined
+            }
             onOpenDuplicateChecker={() => setIsDuplicateCheckerOpen(true)}
             duplicateCount={duplicateCountBadge}
           />

@@ -12,6 +12,8 @@ import { TodayOrdersProvider } from '@/context/TodayOrdersContext';
 import { GlobalPosSyncProvider } from '@/components/GlobalPosSyncProvider';
 import dynamic from 'next/dynamic';
 import { useSingleActiveSession } from '@/hooks/useSingleActiveSession';
+import { ModuleRouteGuard } from '@/components/ModuleRouteGuard';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 const GlobalAssistant = dynamic(
   () => import('@/components/GlobalAssistant').then((m) => m.GlobalAssistant),
@@ -34,6 +36,8 @@ export default function DashboardLayout({
   const [isLoading, setIsLoading] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { isFeatureEnabled } = useFeatureFlags();
+  const isAiSuiteEnabled = isFeatureEnabled('module_ai_suite');
   useSingleActiveSession();
 
   useEffect(() => {
@@ -145,15 +149,15 @@ export default function DashboardLayout({
             data-scroll-container
           >
             <div className={cn(pathname === '/pos' ? "p-1.5 sm:p-2.5 lg:p-3 h-full flex flex-col min-h-0 overflow-hidden" : "p-2.5 sm:p-4 lg:p-6")}>
-              {children}
+              <ModuleRouteGuard>{children}</ModuleRouteGuard>
             </div>
           </main>
         </div>
       </div>
       
       <ScrollToTop />
-      {/* Trợ lý AI toàn hệ thống nhận diện ngữ cảnh từng trang (Lazy-loaded) */}
-      <GlobalAssistant />
+      {/* Trợ lý AI toàn hệ thống nhận diện ngữ cảnh từng trang (Lazy-loaded, ẩn khi tắt Hệ sinh thái AI) */}
+      {isAiSuiteEnabled && <GlobalAssistant />}
       {/* Công cụ Bắt lỗi & Checklist Kiểm thử QA (Chỉ nạp cho Admin) */}
       {isAdminUser && <QABugReporter />}
       </GlobalPosSyncProvider>

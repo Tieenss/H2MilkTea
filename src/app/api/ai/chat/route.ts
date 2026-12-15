@@ -6,6 +6,7 @@ import { toActiveCatalog } from '@/lib/ai/catalog';
 import { processAiPipeline } from '@/lib/ai/pipeline';
 import type { TableInfo } from '@/lib/ai/types';
 import { setLiveRagSnapshot, type ProjectKnowledgeChunk } from '@/lib/ai/ragEngine';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 export async function POST(request: NextRequest) {
   const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
@@ -31,6 +32,12 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = createAdminSupabaseClient();
+    if (supabase && !(await isServerModuleEnabled(supabase, 'module_ai_suite'))) {
+      return NextResponse.json(
+        { success: false, error: 'Hệ sinh thái Trợ lý ảo AI hiện đang được Admin tạm tắt.' },
+        { status: 403 }
+      );
+    }
 
     // 1. Kiểm tra setting bật/tắt toàn hệ thống, maxItemQuantity, FAQ, Alias và RAG Chunks tùy biến của quán
     let customFaqs: any = null;
@@ -78,7 +85,7 @@ export async function POST(request: NextRequest) {
 
     // 3. Tải danh mục món ăn (DMHH)
     const { data: liveProducts } = supabase
-      ? await supabase.from('DMHH').select('IDSP, Tên sản phẩm, Đơn giá, Trạng thái, Loại sản phẩm, Đơn vị tính')
+      ? await supabase.from('DMHH').select('IDSP, "Tên sản phẩm", "Đơn giá", "Trạng thái", "Loại sản phẩm", "Đơn vị tính"')
       : { data: null };
     const rawProducts = liveProducts?.length ? liveProducts : menuData;
     const activeCatalogProducts = toActiveCatalog(rawProducts);

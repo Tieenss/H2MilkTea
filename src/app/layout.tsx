@@ -1,10 +1,40 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { Be_Vietnam_Pro, Inter, Lexend, Roboto } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AppearanceProvider } from "@/components/AppearanceProvider";
 import { getThemeBootstrapScript } from "@/lib/themes/registry";
 import { Analytics } from "@vercel/analytics/next";
+
+const beVietnamPro = Be_Vietnam_Pro({
+  subsets: ["latin", "vietnamese"],
+  weight: ["300", "400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  display: "swap",
+  variable: "--font-be-vietnam-pro",
+});
+
+const inter = Inter({
+  subsets: ["latin", "vietnamese"],
+  weight: ["300", "400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-inter",
+});
+
+const lexend = Lexend({
+  subsets: ["latin", "vietnamese"],
+  weight: ["300", "400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-lexend",
+});
+
+const roboto = Roboto({
+  subsets: ["latin", "vietnamese"],
+  weight: ["300", "400", "500", "700"],
+  display: "swap",
+  variable: "--font-roboto",
+});
 
 export const viewport: Viewport = {
   themeColor: "#000000",
@@ -92,17 +122,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html
+      lang="vi"
+      className={`${beVietnamPro.variable} ${inter.variable} ${lexend.variable} ${roboto.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         {/* Bootstrap đồng bộ Theme & Dark Mode trước khi vẽ để chống FOUC */}
         <script dangerouslySetInnerHTML={{ __html: getThemeBootstrapScript() }} />
-        {/* Google Fonts cho tùy chọn cài đặt font hệ thống */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&family=Lexend:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body className="antialiased min-h-screen text-gray-900 bg-gray-50 dark:bg-gray-950 dark:text-gray-100" suppressHydrationWarning>
         <AppearanceProvider />

@@ -125,6 +125,7 @@ describe('Phase 8, 9, 10 Enhancements Verification', () => {
 
     it('saves and restores appearance settings with dark mode from localStorage', () => {
       const customSettings = {
+        ...DEFAULT_APPEARANCE_SETTINGS,
         fontFamily: 'lexend' as const,
         fontSize: 'lg' as const,
         chatbotFontSize: 'lg' as const,

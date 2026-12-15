@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 export async function GET(request: NextRequest) {
   const tableId = request.nextUrl.searchParams.get('tableId')?.trim();
@@ -10,6 +11,12 @@ export async function GET(request: NextRequest) {
   const supabase = createAdminSupabaseClient();
   if (!supabase) {
     return NextResponse.json({ success: false, error: 'Dịch vụ chưa sẵn sàng.' }, { status: 503 });
+  }
+  if (!(await isServerModuleEnabled(supabase, 'module_qr_order'))) {
+    return NextResponse.json(
+      { success: false, error: 'Phân hệ đặt món qua mã QR tại bàn hiện đang tạm tắt.' },
+      { status: 403 }
+    );
   }
 
   try {

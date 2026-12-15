@@ -93,7 +93,7 @@ describe('Patch 0.2710 - Application-Level Sync, Duplicate Prevention & Triggers
 
     const parsedDate = authUtils.parseFlexibleDate(firstInvoice['Ngày']);
     expect(parsedDate).toBeInstanceOf(Date);
-    expect(isNaN(parsedDate.getTime())).toBe(false);
+    expect(isNaN(parsedDate!.getTime())).toBe(false);
 
     expect(details.length).toBeGreaterThan(0);
     const firstDetail = details[0];

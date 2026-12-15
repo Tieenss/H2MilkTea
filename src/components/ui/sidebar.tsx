@@ -21,8 +21,8 @@ import {
     navigation,
     NAVIGATION_SECTIONS,
     findActiveNavigationContext,
+    filterNavigationByFeatures,
     type NavigationItem,
-    type NavigationSectionId
 } from '@/lib/navigation';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import authUtils from '@/utils/authUtils';
@@ -64,8 +64,8 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
     const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const { config: featureConfig, isFeatureEnabled } = useFeatureFlags();
-    const isKitchenModuleEnabled = featureConfig?.flags?.pos_kitchen_print !== false && isFeatureEnabled('pos_kitchen_print');
+    const { isFeatureEnabled } = useFeatureFlags();
+    const isBomModuleEnabled = isFeatureEnabled('module_bom_recipe');
 
     // Xác định ngữ cảnh trang đang mở
     const activeContext = useMemo(() => findActiveNavigationContext(pathname), [pathname]);
@@ -81,6 +81,11 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
     // Lắng nghe sự kiện cập nhật trạng thái tính năng trên máy & số món chưa cấu hình BOM
     useEffect(() => {
+        if (!isBomModuleEnabled) {
+            setUnconfiguredBomCount(0);
+            return;
+        }
+
         const readBomCount = () => {
             try {
                 const raw = localStorage.getItem('h2_unconfigured_bom_count');
@@ -133,7 +138,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             window.removeEventListener('h2_feature_state_updated', handleUpdate);
             window.removeEventListener('storage', handleUpdate);
         };
-    }, []);
+    }, [isBomModuleEnabled]);
 
     useEffect(() => {
         const loadUserPermissions = () => {
@@ -191,9 +196,6 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     };
 
     const hasPermission = (item: NavigationItem): boolean => {
-        if (item.href === '/kitchen' && !isKitchenModuleEnabled) {
-            return false;
-        }
         if (isAdmin) return true;
         if (!item.name) return false;
         const cleanName = item.name.trim();
@@ -208,12 +210,17 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         return false;
     };
 
-    // Lọc các mục theo phân quyền và từ khóa tìm kiếm nhanh trên Sidebar
+    // Lọc các mục theo Feature Flags trước, sau đó theo phân quyền và từ khóa tìm kiếm trên Sidebar
+    const featureFilteredNavigation = useMemo(
+        () => filterNavigationByFeatures(navigation, isFeatureEnabled),
+        [isFeatureEnabled]
+    );
+
     const filteredSidebarItems = useMemo(() => {
         if (isLoading) return [];
         const q = searchQuery.trim().toLowerCase();
 
-        return navigation
+        return featureFilteredNavigation
             .filter(item => {
                 if (!item.sidebar) return false;
 
@@ -260,7 +267,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                 }
                 return item;
             });
-    }, [isLoading, isAdmin, userPermissions, searchQuery, isKitchenModuleEnabled]);
+    }, [isLoading, isAdmin, userPermissions, searchQuery, featureFilteredNavigation]);
 
     // Gom theo 3 Phân khu: Vận hành chính ('core'), Quản lý & Kho ('management'), Hệ thống & Cài đặt ('system')
     const groupedBySection = useMemo(() => {

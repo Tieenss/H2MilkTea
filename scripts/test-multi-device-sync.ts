@@ -119,7 +119,7 @@ async function main() {
 
   await new Promise((r) => setTimeout(r, 600));
   console.log('Device 2 cart count:', device2Cart.length);
-  if (device2Cart.length === 5) {
+  if ((device2Cart.length as number) === 5) {
     console.log('✅ STEP 2 PASSED: Device 2 instantly updated to 5 items');
   } else {
     throw new Error('STEP 2 FAILED');

@@ -133,7 +133,7 @@ export default function NotificationsPage() {
         id: 'chk-printer',
         title: 'Đã thiết lập kiểu in trên thiết bị này',
         status: 'ok',
-        detail: `Chế độ in hiện tại: ${printCfg.mode === 'direct_local' ? 'In trực tiếp Trạm In Windows' : printCfg.mode === 'remote_queue' ? 'Gửi về Trạm In từ xa' : 'Hộp thoại trình duyệt (Ctrl+P)'}.`,
+        detail: `Chế độ in hiện tại: ${printCfg.mode === 'local_bridge' ? 'In trực tiếp Trạm In Windows' : printCfg.mode === 'remote_relay' ? 'Gửi về Trạm In từ xa' : 'Hộp thoại trình duyệt (Ctrl+P)'}.`,
         actionLabel: 'Cấu hình mẫu in',
         route: '/receipt-settings',
         guideRoute: '/user-guide',

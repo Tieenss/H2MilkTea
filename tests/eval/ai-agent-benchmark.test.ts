@@ -269,8 +269,8 @@ describe('H2 MilkTea AI Agent — Real-World Benchmark Suite', () => {
     it('1.8 supports dynamic maxItemQuantity beyond legacy hardcap when configured', () => {
       // Schema / ruleEngine should allow reasonable bulk quantities or validate against configured cap
       const res = matchRuleBased('thêm 15 trà đào cam sả bàn 2', ACTIVE_CATALOG, BENCHMARK_TABLES, {
-        maxItemQuantity: 50,
-      } as Record<string, unknown>);
+        maxItemQuantity: '50',
+      });
       if (res.matched && res.output?.items.length) {
         expect(res.output.items[0].quantity).toBeGreaterThanOrEqual(1);
         expect(res.output.items[0].quantity).toBeLessThanOrEqual(50);

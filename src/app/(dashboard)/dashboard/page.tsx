@@ -4,7 +4,8 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import authUtils from '@/utils/authUtils';
-import { navigation, NavigationItem } from '@/lib/navigation';
+import { navigation, filterNavigationByFeatures, NavigationItem } from '@/lib/navigation';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import { 
   Clock, 
   Search, 
@@ -25,6 +26,9 @@ import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
 const DashboardPage = () => {
   const router = useRouter();
   const activeTheme = useActiveTheme();
+  const { isFeatureEnabled } = useFeatureFlags();
+  const isBomEnabled = isFeatureEnabled('module_bom_recipe');
+  const isQrEnabled = isFeatureEnabled('module_qr_order');
   const [loading, setLoading] = useState(true);
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -54,7 +58,7 @@ const DashboardPage = () => {
         const [tablesRes, productsRes, bomRes] = await Promise.all([
           authUtils.getAllBan(),
           authUtils.getAllSanPham(),
-          authUtils.getAllCauHinh(),
+          isBomEnabled ? authUtils.getAllCauHinh() : Promise.resolve([]),
         ]);
         if (cancelled) return;
         const tables = Array.isArray(tablesRes) ? tablesRes : [];
@@ -76,7 +80,7 @@ const DashboardPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [isAdmin]);
+  }, [isAdmin, isBomEnabled]);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -138,11 +142,12 @@ const DashboardPage = () => {
     return allItems;
   };
 
-  // Hàm lấy tất cả items có dashboard: true và user có quyền xem
+  // Hàm lấy tất cả items có dashboard: true, đang bật theo Feature Flags và user có quyền xem
   const getAllDashboardItems = useMemo(() => {
     const dashboardItems: NavigationItem[] = [];
+    const activeNavigation = filterNavigationByFeatures(navigation, isFeatureEnabled);
 
-    navigation.forEach(item => {
+    activeNavigation.forEach(item => {
       // Kiểm tra item chính
       if (item.dashboard && !item.isGroup && (isAdmin || userPermissions.includes(item.name))) {
         dashboardItems.push(item);
@@ -159,7 +164,7 @@ const DashboardPage = () => {
     });
 
     return dashboardItems;
-  }, [isAdmin, userPermissions]);
+  }, [isAdmin, userPermissions, isFeatureEnabled]);
 
   // Filter items based on search term
   const filteredItems = useMemo(() => {
@@ -390,7 +395,9 @@ const DashboardPage = () => {
             </div>
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
               {liveMetrics.loaded
-                ? `● BOM phủ ${liveMetrics.productsCount > 0 ? Math.round((liveMetrics.bomProductsCount / liveMetrics.productsCount) * 100) : 0}% (${liveMetrics.bomProductsCount}/${liveMetrics.productsCount} món)`
+                ? isBomEnabled
+                  ? `● BOM phủ ${liveMetrics.productsCount > 0 ? Math.round((liveMetrics.bomProductsCount / liveMetrics.productsCount) * 100) : 0}% (${liveMetrics.bomProductsCount}/${liveMetrics.productsCount} món)`
+                  : `● Thực đơn sẵn sàng (${liveMetrics.productsCount} món)`
                 : '● Đang đồng bộ CSDL...'}
             </span>
           </div>
@@ -403,7 +410,7 @@ const DashboardPage = () => {
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  Quầy POS &amp; Bếp KDS
+                  Quầy POS &amp; Phục vụ
                 </span>
                 <span className="p-2 rounded-lg bg-[#9A3412]/10 text-[#9A3412] dark:text-amber-400">
                   <Zap className="w-4 h-4" />
@@ -411,21 +418,27 @@ const DashboardPage = () => {
               </div>
               <div>
                 <div className="text-xl font-extrabold text-stone-900 dark:text-white num-tabular">
-                  {liveMetrics.loaded ? `${liveMetrics.tablesCount} Bàn & QR` : '...'}
+                  {liveMetrics.loaded
+                    ? isQrEnabled
+                      ? `${liveMetrics.tablesCount} Bàn & QR`
+                      : `${liveMetrics.tablesCount} Bàn phục vụ`
+                    : '...'}
                 </div>
                 <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
-                  Đồng bộ giỏ hàng OCC đa thiết bị &amp; điều phối KDS tức thì
+                  {isQrEnabled
+                    ? 'Đồng bộ giỏ hàng OCC đa thiết bị & điều phối KDS tức thì'
+                    : 'Đồng bộ giỏ hàng bán tại quầy & quản lý trạng thái bàn'}
                 </p>
               </div>
             </Link>
 
             <Link
-              href="/menu/cauhinhnguyenlieu"
+              href={isBomEnabled ? '/menu/cauhinhnguyenlieu' : '/menu/products'}
               className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-[#15803D]/50 transition-colors flex flex-col justify-between"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  Định mức BOM &amp; Giá vốn
+                  {isBomEnabled ? 'Định mức BOM & Giá vốn' : 'Thực đơn & Sản phẩm'}
                 </span>
                 <span className="p-2 rounded-lg bg-[#15803D]/10 text-[#15803D] dark:text-emerald-400">
                   <TrendingUp className="w-4 h-4" />
@@ -433,10 +446,16 @@ const DashboardPage = () => {
               </div>
               <div>
                 <div className="text-xl font-extrabold text-[#15803D] dark:text-emerald-400 num-tabular">
-                  {liveMetrics.loaded ? `${liveMetrics.productsCount} Món • ${liveMetrics.bomCount} BOM` : '...'}
+                  {liveMetrics.loaded
+                    ? isBomEnabled
+                      ? `${liveMetrics.productsCount} Món • ${liveMetrics.bomCount} BOM`
+                      : `${liveMetrics.productsCount} Món đang bán`
+                    : '...'}
                 </div>
                 <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
-                  Trừ kho BOM nguyên tử (ACID) &amp; phân tích biên lợi nhuận gộp
+                  {isBomEnabled
+                    ? 'Trừ kho BOM nguyên tử (ACID) & phân tích biên lợi nhuận gộp'
+                    : 'Quản lý danh mục đồ uống, đơn giá và trạng thái kinh doanh'}
                 </p>
               </div>
             </Link>

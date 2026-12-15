@@ -3,6 +3,8 @@ import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase
 import dmhhData from '@/data/DMHH.json';
 import { parseFlexibleDecimal, validateDiscountInput } from '@/utils/numberValidation';
 import { canOperatePos, resolveStaffAccess } from '@/lib/auth/rbac';
+import { isGlobalFeatureEnabled } from '@/lib/settings/featureFlags';
+import { fetchServerFeatureConfig } from '@/lib/settings/serverFeatureFlags';
 
 interface CheckoutBody {
   tableId?: string;
@@ -192,27 +194,42 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Giỏ hàng trống.' }, { status: 400 });
     }
 
-    // Truy vấn danh mục DMHH, CAUHINH, NGUYENLIEU, DSNV, KHACHHANG, app_settings từ Supabase trước
+    // Đọc cấu hình Feature Flags trước để quyết định có truy vấn/trừ Kho BOM & CRM hay không
+    const featureConfig = await fetchServerFeatureConfig(supabase);
+    const isInventoryEnabled = isGlobalFeatureEnabled('module_inventory', featureConfig);
+    const isBomEnabled =
+      isInventoryEnabled && isGlobalFeatureEnabled('module_bom_recipe', featureConfig);
+    const isCrmEnabled = isGlobalFeatureEnabled('module_crm', featureConfig);
+
+    // Truy vấn danh mục cần thiết từ Supabase (bỏ qua CAUHINH/NGUYENLIEU khi tắt BOM, bỏ qua KHACHHANG khi tắt CRM)
     const [
       { data: liveDmhh },
       { data: liveCauhinh },
       { data: liveNguyenlieu },
       { data: liveDsnv },
       { data: liveKhachhang },
-      { data: featSettingsRow },
     ] = await Promise.all([
       supabase.from('DMHH').select('*'),
-      supabase.from('CAUHINH').select('*'),
-      supabase.from('NGUYENLIEU').select('*'),
+      isBomEnabled ? supabase.from('CAUHINH').select('*') : Promise.resolve({ data: [] }),
+      isBomEnabled ? supabase.from('NGUYENLIEU').select('*') : Promise.resolve({ data: [] }),
       supabase.from('DSNV').select('username, "Họ và Tên", Email, "Phân quyền"'),
-      supabase.from('KHACHHANG').select('IDKHACHHANG, "Tên khách hàng", "Số điện thoại", "Loại khách hàng"'),
-      supabase.from('app_settings').select('value').eq('key', 'system_features_config').maybeSingle(),
+      isCrmEnabled
+        ? supabase
+            .from('KHACHHANG')
+            .select(
+              'IDKHACHHANG, "Tên khách hàng", "Số điện thoại", "Loại khách hàng", "Điểm tích lũy", "Tổng chi tiêu", "Công nợ", "Lịch sử mua hàng", "Hóa đơn liên quan"'
+            )
+        : Promise.resolve({ data: [] }),
     ]);
 
     const staffName = staff.user_metadata?.name || staff.user_metadata?.username || staff.email || 'Thu ngân';
-    const customer = paymentForm?.customer || body.invoice?.['Khách hàng'] || body.invoice?.['Tên khách hàng'] || 'Khách lẻ';
-    const customerId = String(paymentForm?.customerId || body.invoice?.['Mã khách hàng'] || '').trim();
-    const customerPhone = String(body.invoice?.['Số điện thoại'] || '').trim();
+    const rawCustomer =
+      paymentForm?.customer || body.invoice?.['Khách hàng'] || body.invoice?.['Tên khách hàng'] || 'Khách lẻ';
+    const customer = isCrmEnabled ? rawCustomer : 'Khách lẻ';
+    const customerId = isCrmEnabled
+      ? String(paymentForm?.customerId || body.invoice?.['Mã khách hàng'] || '').trim()
+      : '';
+    const customerPhone = isCrmEnabled ? String(body.invoice?.['Số điện thoại'] || '').trim() : '';
 
     const staffEmailLower = String(staff.email || '').toLowerCase().trim();
     const staffEmailPrefix = staffEmailLower.includes('@') ? staffEmailLower.split('@')[0] : staffEmailLower;
@@ -371,7 +388,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Thuế VAT không được là số âm.' }, { status: 400 });
     }
 
-    const featureFlags = (featSettingsRow?.value as any)?.flags;
+    const featureFlags = featureConfig.flags as Record<string, unknown>;
     let serverVat = 0;
     if (featureFlags && typeof featureFlags.enableVat === 'boolean') {
       if (featureFlags.enableVat) {
@@ -398,7 +415,8 @@ export async function POST(request: NextRequest) {
 
     let memberDiscountRate = 0;
     let resolvedCustomerId = customerId;
-    if (customer && customer !== 'Khách lẻ' && Array.isArray(liveKhachhang)) {
+    let matchedCustomerRow: any = null;
+    if (isCrmEnabled && customer && customer !== 'Khách lẻ' && Array.isArray(liveKhachhang)) {
       const matchedCustomer = liveKhachhang.find((kh: any) => {
         const idMatch = customerId && String(kh?.IDKHACHHANG || '').trim() === customerId;
         const nameMatch =
@@ -409,6 +427,7 @@ export async function POST(request: NextRequest) {
       });
 
       if (matchedCustomer) {
+        matchedCustomerRow = matchedCustomer;
         if (!resolvedCustomerId && matchedCustomer.IDKHACHHANG) {
           resolvedCustomerId = String(matchedCustomer.IDKHACHHANG).trim();
         }
@@ -459,6 +478,15 @@ export async function POST(request: NextRequest) {
       paymentType === 'Ghi nợ' ||
       body.invoice?.['Trạng thái'] === 'Ghi nợ' ||
       Number(paymentForm?.debtAmount ?? body.invoice?.['Tiền nợ'] ?? 0) > 0;
+    if (isDebt && !isCrmEnabled) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Phân hệ Khách hàng & Công nợ đang tạm tắt, không hỗ trợ thanh toán Ghi nợ.',
+        },
+        { status: 400 }
+      );
+    }
     if (!isDebt && paidAmount < finalAmount) {
       return NextResponse.json(
         {
@@ -501,21 +529,21 @@ export async function POST(request: NextRequest) {
     };
     delete invoiceRecord.idempotency_key;
 
-    // 0. Kiểm toán định mức BOM & Tồn kho nguyên liệu (Non-Blocking Soft ERP Audit)
+    // 0. Kiểm toán định mức BOM & Tồn kho nguyên liệu (chỉ thực hiện khi bật Module Kho & BOM)
     const bomWarnings: string[] = [];
     const missingBomProducts: string[] = [];
     const insufficientMaterials: string[] = [];
     const materialUsageMap = new Map<string, { usedAmount: number; unit: string; productNames: string[] }>();
 
-    const safeCauhinh = Array.isArray(liveCauhinh) ? liveCauhinh : [];
-    const safeNguyenlieu = Array.isArray(liveNguyenlieu) ? liveNguyenlieu : [];
+    const safeCauhinh = isBomEnabled && Array.isArray(liveCauhinh) ? liveCauhinh : [];
+    const safeNguyenlieu = isBomEnabled && Array.isArray(liveNguyenlieu) ? liveNguyenlieu : [];
     const materialMap = new Map<string, any>();
     for (const mat of safeNguyenlieu as any[]) {
       const id = String(mat?.IDNguyenLieu || '').trim();
       if (id) materialMap.set(id, mat);
     }
 
-    if (safeCauhinh.length > 0) {
+    if (isBomEnabled && safeCauhinh.length > 0) {
       for (const detail of detailsRecords) {
         const soldQty = Number(detail['Số lượng']) || 0;
         if (soldQty <= 0) continue;
@@ -595,39 +623,46 @@ export async function POST(request: NextRequest) {
       warningCount: bomWarnings.length,
     };
 
-    // 1. Thử gọi RPC pos_pay_order trong Postgres (Single-transaction ACID: HOADON + BOM + KHACHHANG + pos_orders)
-    try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc('pos_pay_order', {
-        payload: {
-          idempotency_key: idempotencyKey || null,
-          invoice: invoiceRecord,
-          details: detailsRecords,
-          table_id: resolvedTableId,
-          linked_order_ids: linkedOrderIds,
-          customer_id: resolvedCustomerId || null,
-          debt_amount: debtAmount,
-          staff_name: resolvedEmployeeName,
-        },
-      });
-
-      if (!rpcError && rpcData && rpcData.success) {
-        return NextResponse.json({
-          success: true,
-          invoiceId: rpcData.invoice_id || invoiceId,
-          idempotent: !!rpcData.idempotent,
-          serverSummary: {
-            subtotal: serverSubtotal,
-            vat: serverVat,
-            discount,
-            finalAmount,
+    // 1. Khi bật Module Kho & BOM: ưu tiên gọi RPC pos_pay_order trong Postgres (Single-transaction ACID)
+    // Khi tắt Module Kho hoặc BOM: đi thẳng sang luồng Server-Side bên dưới để ngắt trừ kho tuyệt đối 100% mà không cần can thiệp nóng vào DB.
+    if (isBomEnabled) {
+      try {
+        const rpcInvoicePayload = { ...invoiceRecord };
+        delete rpcInvoicePayload.idempotency_key;
+        const { data: rpcData, error: rpcError } = await supabase.rpc('pos_pay_order', {
+          payload: {
+            idempotency_key: idempotencyKey || null,
+            invoice: rpcInvoicePayload,
+            details: detailsRecords,
+            table_id: resolvedTableId,
+            linked_order_ids: linkedOrderIds,
+            customer_id: isCrmEnabled ? resolvedCustomerId || null : null,
+            debt_amount: isCrmEnabled ? debtAmount : 0,
+            staff_name: resolvedEmployeeName,
+            skip_bom: !isBomEnabled,
+            skip_crm: !isCrmEnabled,
           },
-          ...(rpcData.bom_deducted_count !== undefined ? { bomDeductedCount: rpcData.bom_deducted_count } : {}),
-          ...(rpcData.customer_update ? { customerUpdate: rpcData.customer_update } : {}),
-          ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
         });
+
+        if (!rpcError && rpcData && rpcData.success) {
+          return NextResponse.json({
+            success: true,
+            invoiceId: rpcData.invoice_id || invoiceId,
+            idempotent: !!rpcData.idempotent,
+            serverSummary: {
+              subtotal: serverSubtotal,
+              vat: serverVat,
+              discount,
+              finalAmount,
+            },
+            ...(rpcData.bom_deducted_count !== undefined ? { bomDeductedCount: rpcData.bom_deducted_count } : {}),
+            ...(rpcData.customer_update ? { customerUpdate: rpcData.customer_update } : {}),
+            ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
+          });
+        }
+      } catch (rpcCallErr) {
+        console.warn('RPC pos_pay_order không khả dụng, thực thi server-side transaction fallback:', rpcCallErr);
       }
-    } catch (rpcCallErr) {
-      console.warn('RPC pos_pay_order không khả dụng, thực thi server-side transaction fallback:', rpcCallErr);
     }
 
     // 2. Server-Side Fallback an toàn (sử dụng service_role)
@@ -682,7 +717,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Không thể lưu chi tiết hóa đơn: ' + detailsError.message }, { status: 500 });
     }
 
-    if (materialUsageMap.size > 0 && safeNguyenlieu.length > 0) {
+    if (isBomEnabled && materialUsageMap.size > 0 && safeNguyenlieu.length > 0) {
       try {
         for (const [idNVL, usage] of materialUsageMap.entries()) {
           const mat = materialMap.get(idNVL);
@@ -699,6 +734,66 @@ export async function POST(request: NextRequest) {
         }
       } catch (bomErr) {
         console.warn('Khấu trừ tồn kho BOM (fallback) gặp cảnh báo:', bomErr);
+      }
+    }
+
+    // Cập nhật tích điểm, tổng chi tiêu, hạng thẻ & công nợ KHACHHANG khi Module CRM đang bật
+    let serverCustomerUpdate: Record<string, unknown> | undefined;
+    if (isCrmEnabled && matchedCustomerRow && matchedCustomerRow.IDKHACHHANG) {
+      try {
+        const custId = String(matchedCustomerRow.IDKHACHHANG).trim();
+        const currentTier = String(matchedCustomerRow['Loại khách hàng'] || 'Khách thường').trim();
+        const pointsMult =
+          currentTier === 'Khách kim cương' ? 1.5 : currentTier === 'Khách VIP' ? 1.2 : 1.0;
+        const pointsAdded = Math.floor((Math.max(0, finalAmount - debtAmount) / 10000) * pointsMult);
+        const prevPoints = Number(matchedCustomerRow['Điểm tích lũy'] ?? 0) || 0;
+        const prevSpending = Number(matchedCustomerRow['Tổng chi tiêu'] ?? 0) || 0;
+        const prevDebt = Number(matchedCustomerRow['Công nợ'] ?? 0) || 0;
+
+        const newPoints = prevPoints + pointsAdded;
+        const newSpending = prevSpending + finalAmount;
+        const newDebt = Math.max(0, prevDebt + debtAmount);
+        let newTier = currentTier || 'Khách thường';
+        let tierUpgraded = false;
+
+        if (newSpending >= 50000000 && newTier !== 'Khách kim cương') {
+          newTier = 'Khách kim cương';
+          tierUpgraded = true;
+        } else if (newSpending >= 20000000 && newTier === 'Khách thường') {
+          newTier = 'Khách VIP';
+          tierUpgraded = true;
+        }
+
+        const prevHistory = String(matchedCustomerRow['Lịch sử mua hàng'] || '').trim();
+        const prevRelated = String(matchedCustomerRow['Hóa đơn liên quan'] || '').trim();
+        const nowVn = new Date().toLocaleString('vi-VN', { hour12: false });
+
+        await supabase
+          .from('KHACHHANG')
+          .update({
+            'Điểm tích lũy': newPoints,
+            'Tổng chi tiêu': newSpending,
+            'Công nợ': newDebt,
+            'Loại khách hàng': newTier,
+            'Lịch sử mua hàng': prevHistory ? `${prevHistory}, ${invoiceId}` : invoiceId,
+            'Hóa đơn liên quan': prevRelated ? `${prevRelated}, ${invoiceId}` : invoiceId,
+            'Lần mua cuối': nowVn,
+            'Ngày cập nhật': nowVn,
+          })
+          .eq('IDKHACHHANG', custId);
+
+        serverCustomerUpdate = {
+          customer_id: custId,
+          customer_name: matchedCustomerRow['Tên khách hàng'] || customer,
+          points_added: pointsAdded,
+          new_points: newPoints,
+          new_spending: newSpending,
+          new_debt: newDebt,
+          new_tier: newTier,
+          tier_upgraded: tierUpgraded,
+        };
+      } catch (crmErr) {
+        console.warn('Cập nhật điểm/công nợ KHACHHANG (server-side) gặp cảnh báo:', crmErr);
       }
     }
 
@@ -752,6 +847,8 @@ export async function POST(request: NextRequest) {
         discount,
         finalAmount,
       },
+      ...(!isBomEnabled ? { bomDeductedCount: 0 } : {}),
+      ...(serverCustomerUpdate ? { customerUpdate: serverCustomerUpdate } : {}),
       ...(bomWarnings.length > 0 ? { bomWarnings, bomAudit } : {}),
     });
   } catch (err: any) {

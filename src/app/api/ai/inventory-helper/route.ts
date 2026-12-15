@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedStaff } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 function parseJsonSafely(rawText: string): any {
   const trimmed = rawText.trim();
@@ -78,6 +79,17 @@ async function callGeminiWithFallback(apiKey: string, parts: any[]): Promise<any
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = createAdminSupabaseClient();
+    if (
+      supabase &&
+      (!(await isServerModuleEnabled(supabase, 'module_ai_suite')) ||
+        !(await isServerModuleEnabled(supabase, 'module_inventory')))
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Trợ lý AI Kho hoặc Phân hệ Kho hiện đang tạm tắt.' },
+        { status: 403 }
+      );
+    }
     const staff = await getAuthenticatedStaff(request.headers.get('cookie') || '');
     if (!staff) {
       return NextResponse.json(

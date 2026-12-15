@@ -17,6 +17,7 @@ import type { CartItem } from '../types/pos';
 import { Customer } from '@/app/(dashboard)/khachhang/types/customer';
 import { getCustomerTypeColor } from '@/app/(dashboard)/khachhang/utils/customerFormatters';
 import { validateDiscountInput } from '@/utils/numberValidation';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 interface CheckoutModalProps {
   cart: CartItem[];
@@ -70,6 +71,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isMobile, setIsMobile] = useState(false);
   const [showOrderDetails, setShowOrderDetails] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const { isFeatureEnabled } = useFeatureFlags();
+  const isCrmEnabled = isFeatureEnabled('module_crm') && isFeatureEnabled('pos_customer_Create');
+  const availablePaymentTypes = isCrmEnabled
+    ? PAYMENT_TYPES
+    : PAYMENT_TYPES.filter((t) => t.value !== 'Ghi nợ');
 
   useEffect(() => {
     try {
@@ -557,29 +563,31 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {/* Payment Form */}
               <div className="space-y-4">
                 {/* Customer Selection */}
-                <div>
-                  <Label className="text-sm font-medium text-gray-700 mb-2 block">
-                    Khách hàng
-                  </Label>
-                  <div className="flex gap-2">
-                    <Input
-                      type="text"
-                      value={formData.customer}
-                      readOnly
-                      className="flex-1 bg-gray-50 text-sm touch-target"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={onSelectCustomer}
-                      className="px-3 touch-target flex-shrink-0"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
-                      </svg>
-                    </Button>
+                {isCrmEnabled && (
+                  <div>
+                    <Label className="text-sm font-medium text-gray-700 mb-2 block">
+                      Khách hàng
+                    </Label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="text"
+                        value={formData.customer}
+                        readOnly
+                        className="flex-1 bg-gray-50 text-sm touch-target"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={onSelectCustomer}
+                        className="px-3 touch-target flex-shrink-0"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
+                        </svg>
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Payment Type */}
                 <div>
@@ -592,7 +600,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     onChange={(e) => handlePaymentTypeChange(e.target.value)}
                     className="mt-1 w-full px-3 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 touch-target"
                   >
-                    {PAYMENT_TYPES.map((type) => (
+                    {availablePaymentTypes.map((type) => (
                       <option key={type.value} value={type.value}>
                         {type.label}
                       </option>
@@ -1085,29 +1093,31 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
            <div className="space-y-4">
              {/* Customer Selection */}
-             <div>
-               <Label className="text-sm font-medium text-gray-700 mb-2 block">
-                 Khách hàng
-               </Label>
-               <div className="flex gap-2">
-                 <Input
-                   type="text"
-                   value={formData.customer}
-                   readOnly
-                   className="flex-1 bg-gray-50"
-                 />
-                 <Button
-                   type="button"
-                   variant="outline"
-                   onClick={onSelectCustomer}
-                   className="px-3"
-                 >
-                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
-                   </svg>
-                 </Button>
+             {isCrmEnabled && (
+               <div>
+                 <Label className="text-sm font-medium text-gray-700 mb-2 block">
+                   Khách hàng
+                 </Label>
+                 <div className="flex gap-2">
+                   <Input
+                     type="text"
+                     value={formData.customer}
+                     readOnly
+                     className="flex-1 bg-gray-50"
+                   />
+                   <Button
+                     type="button"
+                     variant="outline"
+                     onClick={onSelectCustomer}
+                     className="px-3"
+                   >
+                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
+                     </svg>
+                   </Button>
+                 </div>
                </div>
-             </div>
+             )}
 
              {/* Payment Type */}
              <div>
@@ -1120,7 +1130,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                  onChange={(e) => handlePaymentTypeChange(e.target.value)}
                  className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900"
                >
-                 {PAYMENT_TYPES.map((type) => (
+                 {availablePaymentTypes.map((type) => (
                    <option key={type.value} value={type.value}>
                      {type.label}
                    </option>

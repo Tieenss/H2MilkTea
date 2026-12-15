@@ -30,13 +30,13 @@ export const generateId = (prefix: string): string => {
 // Format input currency
 export const formatInputCurrency = (input: HTMLInputElement): number => {
   // Remove all non-digit characters
-  let value = input.value.replace(/[^\d]/g, '');
+  const value = input.value.replace(/[^\d]/g, '');
 
   // Convert to number
-  let number = parseInt(value) || 0;
+  const number = parseInt(value) || 0;
 
   // Format number with Vietnamese locale
-  let formattedValue = new Intl.NumberFormat('vi-VN', {
+  const formattedValue = new Intl.NumberFormat('vi-VN', {
     style: 'decimal',
     maximumFractionDigits: 0
   }).format(number);
