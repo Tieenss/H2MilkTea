@@ -1,0 +1,21 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 26
+
+actor "Thu ngân /\nNhân viên POS" as Staff
+
+rectangle "Chuyển bàn và gộp bàn (UC-09)" {
+  usecase "UC-09.1\nChọn bàn nguồn và\nbàn đích trên POS" as U1
+  usecase "UC-09.2\nKhóa bàn và chuyển\nhoặc gộp giỏ hàng" as U2
+  usecase "UC-09.3\nCập nhật bàn và\nđơn hàng đang mở" as U3
+  usecase "UC-09.4\nĐồng bộ sơ đồ bàn\nRealtime đa máy" as U4
+}
+
+Staff -- U1
+
+U1 ..> U2 : <<include>>
+U1 ..> U3 : <<include>>
+U1 ..> U4 : <<include>>
+@enduml

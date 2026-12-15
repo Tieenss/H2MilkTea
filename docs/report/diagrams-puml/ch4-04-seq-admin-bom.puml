@@ -1,0 +1,39 @@
+@startuml
+!include _style.puml
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Quản trị viên" as Admin
+boundary "Giao diện\nQuản lý" as UI
+control "Backend" as BE
+database "Database" as DB
+
+Admin -> UI : Mở mục Quản lý thực đơn & định mức
+activate UI
+UI -> BE : taiThucDonVaNguyenLieu()
+activate BE
+BE -> DB : layDanhSachMonVaNguyenLieu()
+activate DB
+DB --> BE : Trả về danh sách đồ uống & nguyên liệu
+deactivate DB
+BE --> UI : Hiển thị giao diện chọn món & định mức
+deactivate BE
+
+Admin -> UI : Nhập thông tin món, định lượng và nhấn "Lưu"
+UI -> BE : luuThucDonVaDinhMuc(thongTin, dsDinhMuc)
+activate BE
+BE -> BE : kiemTraHopLe(giaBan, dinhLuong)
+
+alt Dữ liệu hợp lệ
+  BE -> DB : luuMonVaDinhMucPhaChe(thongTin, dsDinhMuc)
+  activate DB
+  DB --> BE : Xác nhận đã lưu & tính lại giá vốn
+  deactivate DB
+  BE --> UI : Thông báo lưu cấu hình thành công
+else Dữ liệu không hợp lệ
+  BE --> UI : Trả về thông báo lỗi nhập liệu
+end
+deactivate BE
+UI --> Admin : Hiển thị kết quả trên màn hình
+deactivate UI
+@enduml

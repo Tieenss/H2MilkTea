@@ -1,0 +1,35 @@
+@startuml
+!include _style.puml
+
+|Khách QR|
+start
+:Giai đoạn 1: Quét QR bàn,\nchọn món, đường, đá, topping;
+:Gửi đơn trực tuyến;
+
+|Thu ngân POS|
+:Nhận báo đơn mới\ntrên màn hình bán hàng;
+:Kiểm tra nguyên liệu &\nchọn Duyệt / Từ chối;
+
+|Hệ thống|
+if (Duyệt đơn?) then (Từ chối)
+  :Báo từ chối về\nđiện thoại khách;
+else (Duyệt)
+  :Gộp món vào giỏ bàn\nvà đẩy sang bếp;
+
+  |Bếp KDS|
+  :Giai đoạn 3: Nhận đơn\ntheo thứ tự ưu tiên;
+  :Pha chế, dán tem ly\nvà bấm "Hoàn thành";
+
+  |Hệ thống|
+  :Đồng bộ trạng thái xong\nvề thu ngân & khách;
+
+  |Thu ngân POS|
+  :Giai đoạn 4: Thu tiền mặt\nhoặc VietQR & in hóa đơn;
+
+  |Hệ thống|
+  :Lưu hóa đơn &\ntrả bàn trống;
+endif
+
+|Hệ thống|
+stop
+@enduml

@@ -1,0 +1,24 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 26
+
+actor "Quản trị viên" as Admin
+
+rectangle "Quản lý thực đơn và định mức pha chế (UC-01)" {
+  usecase "UC-01.1\nXem và lọc danh\nmục sản phẩm" as U1
+  usecase "UC-01.2\nThêm, sửa, ẩn\nsản phẩm" as U2
+  usecase "UC-01.3\nThiết lập định mức\nnguyên liệu (BOM)" as U3
+  usecase "UC-01.4\nGợi ý tạo món và\nđịnh mức bằng AI" as U4
+  usecase "UC-06.5\nKiểm tra quyền\ntruy cập (RBAC)" as Auth
+}
+
+Admin -- U1
+Admin -- U2
+Admin -- U3
+
+U2 ..> Auth : <<include>>
+U3 ..> Auth : <<include>>
+U4 .up.> U2 : <<extend>>
+@enduml

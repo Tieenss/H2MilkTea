@@ -1,0 +1,27 @@
+@startuml
+!include _style.puml
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Thu ngân A" as StaffA
+actor "Thu ngân B" as StaffB
+participant "Máy chủ xử lý" as Server
+database "Giỏ hàng bàn\n(Lưu số phiên bản)" as DB
+
+StaffA -> Server : Mở Bàn 02 (nhận phiên bản = 1)
+StaffB -> Server : Mở Bàn 02 (nhận phiên bản = 1)
+
+StaffA -> Server : Thêm món mới\n(gửi kèm phiên bản = 1)
+Server -> DB : Kiểm tra phiên bản = 1\n(Khớp)
+DB --> Server : Cập nhật thành công,\ntăng phiên bản = 2
+Server --> StaffA : Lưu giỏ hàng thành công
+
+StaffB -> Server : Thêm món khác\n(gửi kèm phiên bản cũ = 1)
+Server -> DB : Kiểm tra phiên bản\n(1 khác 2 -> Xung đột!)
+DB --> Server : Từ chối ghi đè dữ liệu
+Server --> StaffB : Báo xung đột phiên bản,\nyêu cầu gộp món
+note right of StaffB
+  Nhân viên B đối chiếu sự khác biệt
+  rồi xác nhận lưu ở phiên bản mới = 2
+end note
+@enduml

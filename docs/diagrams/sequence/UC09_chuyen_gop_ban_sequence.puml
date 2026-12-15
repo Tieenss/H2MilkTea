@@ -1,0 +1,41 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Thu ngân /\nNhân viên POS" as Staff
+boundary "Màn hình\nsơ đồ bàn POS" as UI
+control "Bộ xử lý\nchuyển/gộp bàn" as API
+entity "Cơ sở dữ liệu\n(Hàm chuyển bàn)" as DB
+entity "Kênh đồng bộ\nthời gian thực" as RT
+
+Staff -> UI : Chọn bàn đích,\nbấm xác nhận
+activate UI
+UI -> API : Gửi yêu cầu\nchuyển/gộp bàn
+activate API
+API -> API : Kiểm tra phiên\nvà hai bàn
+
+alt E1
+  API --> UI : Báo lỗi hết phiên
+  UI --> Staff : Yêu cầu đăng\nnhập lại
+else <U+00A0><U+00A0>E2
+  API --> UI : Báo lỗi sai bàn
+  UI --> Staff : Cảnh báo chọn\nlại bàn
+else <U+00A0><U+00A0>Hợp lệ
+  API -> DB : Gọi giao dịch\nchuyển/gộp bàn
+  DB -> DB : Khóa hai bàn
+  alt Đích có giỏ
+    DB -> DB : Gộp món vào\ngiỏ bàn đích
+  else <U+00A0><U+00A0>Đích chưa có giỏ
+    DB -> DB : Chuyển giỏ\nsang bàn đích
+  end
+  DB -> DB : Cập nhật bàn\nvà đơn mở
+  DB --> API : Trả giỏ mới
+  API --> UI : Trả kết quả\nthành công
+  DB ->> RT : Phát thay đổi
+  RT ->> UI : Cập nhật sơ đồ\ncác máy POS
+  UI --> Staff : Báo chuyển/gộp\nthành công
+end
+deactivate API
+deactivate UI
+@enduml

@@ -1,0 +1,42 @@
+@startuml
+!include _style.puml
+skinparam nodesep 26
+skinparam ranksep 48
+top to bottom direction
+
+node "Thiết bị tại quán H2MilkTea" as StoreDevices {
+  node "Máy thu ngân POS\n(PC / Tablet)" {
+    artifact "Trình duyệt Web\n(/pos, /orders, /admin)" as POSBrowser
+  }
+  node "Màn hình Quầy pha chế\n(Tablet / KDS)" {
+    artifact "Trình duyệt Web\n(/kitchen)" as KDSBrowser
+  }
+  node "Điện thoại Khách hàng\n(Quét mã QR tại bàn)" {
+    artifact "Trình duyệt di động\n(/order)" as GuestBrowser
+  }
+}
+
+node "Nền tảng Vercel Cloud" {
+  component "Ứng dụng Web Next.js 15\n(SSR, CSR, Middleware, 26 API Routes)" as VercelApp
+}
+
+database "Supabase Cloud\n(PostgreSQL 15 + Auth + RLS\n15 bảng & Realtime CDC)" as Supabase
+
+package "Dịch vụ đám mây bên thứ ba" {
+  component "VietQR động\n(NAPAS247 / MBBank)" as VietQRGateway
+  component "Cloudinary\n(Lưu trữ & CDN ảnh)" as Cloudinary
+  component "Google Gemini API\n(gemini-2.5-flash)" as GeminiAPI
+}
+
+POSBrowser -[hidden]right- KDSBrowser
+KDSBrowser -[hidden]right- GuestBrowser
+VercelApp -[hidden]right- Supabase
+
+StoreDevices --> VercelApp : HTTPS (REST API)
+VercelApp --> VietQRGateway : HTTPS (Mã QR)
+VercelApp --> Cloudinary : HTTPS (Media)
+VercelApp --> GeminiAPI : HTTPS (JSON)
+
+StoreDevices <..> Supabase : WSS (Realtime WebSocket)
+VercelApp -> Supabase : HTTPS / SQL RPC
+@enduml

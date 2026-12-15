@@ -1,0 +1,56 @@
+@startuml
+!include _style.puml
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 55
+
+actor "Quản trị viên\n(Chủ quán)" as Admin
+actor "Thu ngân /\nNhân viên bán hàng" as Cashier
+
+rectangle "Hệ thống Quản lý bán hàng và Đặt món QR H2MilkTea" {
+  usecase "Quản lý thực đơn &\ngiá bán" as UC_Menu
+  usecase "Quản lý kho &\nđịnh mức pha chế" as UC_BOM
+  usecase "Quản lý nhân sự &\nsơ đồ bàn QR" as UC_Staff
+  usecase "Xem báo cáo doanh thu &\ncấu hình trợ lý AI" as UC_Report
+
+  usecase "Bán hàng & thanh toán\ntại quầy" as UC_POS
+  usecase "Duyệt / từ chối\nđơn đặt món QR" as UC_ApproveQR
+  usecase "Chuyển bàn / gộp bàn" as UC_Table
+  usecase "Ra lệnh trợ lý AI\nlên đơn & tra cứu" as UC_AI
+
+  usecase "Đăng nhập hệ thống" as UC_Login
+
+  usecase "Nhận đơn & cập nhật\ntrạng thái pha chế" as UC_KDS
+  usecase "In tem nhãn &\nxem công thức pha chế" as UC_Label
+
+  usecase "Quét mã QR tại bàn &\nđặt món trực tuyến" as UC_GuestOrder
+  usecase "Theo dõi tiến độ đơn &\nhủy đơn chờ duyệt" as UC_GuestTrack
+}
+
+actor "Nhân viên pha chế\n(Quầy bếp)" as Barista
+actor "Khách hàng\n(Quét mã QR)" as Guest
+
+Admin -- UC_Menu
+Admin -- UC_BOM
+Admin -- UC_Staff
+Admin -- UC_Report
+Admin -- UC_Login
+
+Cashier -- UC_POS
+Cashier -- UC_ApproveQR
+Cashier -- UC_Table
+Cashier -- UC_AI
+Cashier -- UC_Login
+
+UC_Login -- Barista
+UC_KDS -- Barista
+UC_Label -- Barista
+
+UC_GuestOrder -- Guest
+UC_GuestTrack -- Guest
+
+UC_Menu -[hidden]right-> UC_KDS
+UC_BOM -[hidden]right-> UC_Label
+UC_POS -[hidden]right-> UC_GuestOrder
+UC_ApproveQR -[hidden]right-> UC_GuestTrack
+@enduml

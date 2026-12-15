@@ -1,0 +1,19 @@
+@startuml
+!include ../style.puml
+
+|Quản trị viên|
+start
+:Mở quản lý bàn và mã QR;
+:Chọn cập nhật bàn\nhoặc sinh mã QR;
+|Hệ thống|
+if (Đúng quyền\nQuản trị?) then ([Không: E1])
+  :Báo lỗi\nphân quyền;
+else ([Đúng])
+  if (Thao tác\nđã chọn?) then ([Quản lý bàn])
+    :Lưu thay đổi bàn,\ndọn giỏ tạm nếu xóa;
+  else ([Sinh mã QR])
+    :Tạo đường dẫn kèm\nmã bàn và xuất bản in;
+  endif
+endif
+stop
+@enduml

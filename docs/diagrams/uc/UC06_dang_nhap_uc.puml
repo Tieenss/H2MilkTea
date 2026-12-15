@@ -1,0 +1,39 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 36
+
+actor "Nhân sự nội bộ\n(vai trò chung)" as Staff
+actor "Quản trị viên" as Admin
+actor "Thu ngân /\nNhân viên POS" as Cashier
+actor "Nhân viên\npha chế" as Barista
+
+Admin --|> Staff
+Cashier --|> Staff
+Barista --|> Staff
+
+rectangle "Đăng nhập và phân quyền (UC-06)" {
+  usecase "UC-06.1\nĐăng nhập\nhệ thống" as UC1
+  usecase "UC-06.2\nXác thực thông tin\nđăng nhập" as UC2
+  usecase "UC-06.3\nCấp phiên\nđăng nhập" as UC3
+  usecase "UC-06.4\nĐăng xuất" as UC4
+  usecase "UC-06.5\nKiểm tra quyền\ntruy cập (RBAC)" as UC5
+  usecase "UC-06.6\nThu hồi phiên\ntừ xa" as UC6
+  usecase "UC-06.7\nĐổi hoặc khôi phục\nmật khẩu" as UC7
+}
+
+Staff -- UC1
+Staff -- UC4
+Staff -- UC7
+Admin -- UC6
+
+UC1 ..> UC2 : <<include>>
+UC1 ..> UC3 : <<include>>
+UC6 ..> UC5 : <<include>>
+
+legend bottom
+  Mọi use case nội bộ khác (UC-01 đến UC-12,
+  trừ UC-04A công khai) đều <<include>> UC-06.5.
+endlegend
+@enduml

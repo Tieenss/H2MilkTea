@@ -1,0 +1,52 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Thu ngân /\nPOS" as Staff
+boundary "Khung lệnh\nTrợ lý AI" as UI
+control "Pipeline AI\n& Bảo mật" as API
+entity "Mô hình AI\n& kho RAG" as LLM
+entity "CSDL\n(Nhật ký AI)" as DB
+
+Staff -> UI : Nhập/nói lệnh\ntiếng Việt
+activate UI
+UI -> API : Gửi lệnh kèm\nngữ cảnh bàn
+activate API
+API -> API : Kiểm tra bật AI,\nan toàn, quyền
+alt E1 / E2
+  API -> DB : Ghi log chặn
+  activate DB
+  DB --> API : Đã ghi log
+  deactivate DB
+  API --> UI : Từ chối lệnh
+  UI --> Staff : Hiện lý do
+else Hợp lệ
+  alt Bộ luật hiểu
+    API -> API : Tách món nhanh
+  else Cần AI
+    API -> LLM : Tra RAG và\nphân tích AI
+    activate LLM
+    LLM --> API : Trả đề xuất
+    deactivate LLM
+  end
+  API -> DB : Ghi log chờ
+  activate DB
+  DB --> API : Trả mã log
+  deactivate DB
+  API --> UI : Trả thẻ\nđối chiếu giỏ
+  deactivate API
+  UI --> Staff : Xem trước/sau
+  Staff -> UI : Xác nhận / Hủy
+  UI -> API : Gửi quyết định\n(POST /api/ai/audit)
+  activate API
+  API -> DB : Lưu trạng thái duyệt
+  activate DB
+  DB --> API : Đã lưu
+  deactivate DB
+  API --> UI : Xác nhận xong
+  deactivate API
+  UI --> Staff : Cập nhật giỏ
+end
+deactivate UI
+@enduml

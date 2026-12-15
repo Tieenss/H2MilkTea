@@ -1,0 +1,25 @@
+@startuml
+!include ../style.puml
+
+|Quản trị viên|
+start
+:Mở quản lý thực đơn và BOM;
+repeat
+  :Nhập món, định mức\n(hoặc dùng gợi ý AI);
+  |Hệ thống|
+  if (Đúng quyền\nQuản trị?) then ([Không: E1])
+    :Báo lỗi\nphân quyền;
+  else ([Đúng])
+    if (Dữ liệu\nhợp lệ?) then ([Không: E2])
+      :Báo lỗi\ndữ liệu;
+    else ([Hợp lệ])
+      :Lưu sản phẩm và\nđịnh mức vào CSDL;
+      :Cập nhật danh mục\nthực đơn;
+    endif
+  endif
+  |Quản trị viên|
+  :Xem kết quả thao tác;
+repeat while (\nThất bại,\nthử lại?\n) is ([Có]) not (\n[Không])
+|Hệ thống|
+stop
+@enduml

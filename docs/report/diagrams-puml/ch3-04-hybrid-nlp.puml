@@ -1,0 +1,33 @@
+@startuml
+!include _style.puml
+
+|Người dùng|
+start
+:Nhập lệnh hoặc nói tiếng Việt\n(VD: "2 trà sữa L ít đá");
+
+|Bộ lọc an toàn|
+if (Hợp lệ &\nđúng quyền?) then (Không)
+  :Từ chối yêu cầu &\nghi nhật ký;
+else (Có)
+  |Xử lý 2 tầng|
+  if (Tầng 1 nhận diện?) then (Có (<1ms))
+    :Tách tên món, SL,\ncỡ, đường, đá;
+  else (Phức tạp)
+    :Tra tài liệu &\nnhờ AI phân tích;
+  endif
+  :Ánh xạ giá bán\ntừ thực đơn;
+
+  |Người dùng|
+  :Xem thẻ đối chiếu &\nchọn Xác nhận / Hủy;
+
+  |Xử lý 2 tầng|
+  if (Xác nhận?) then (Có)
+    :Thêm món vào\ngiỏ hàng bàn;
+  else (Hủy)
+    :Giữ nguyên\ngiỏ hàng cũ;
+  endif
+endif
+
+|Xử lý 2 tầng|
+stop
+@enduml

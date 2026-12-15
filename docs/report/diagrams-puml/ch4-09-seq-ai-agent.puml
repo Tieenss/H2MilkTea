@@ -1,0 +1,54 @@
+@startuml
+!include _style.puml
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Thu ngân" as Cashier
+boundary "Giao diện\nPOS" as UI
+control "Backend" as BE
+entity "Gemini AI" as LLM
+database "Database" as DB
+
+Cashier -> UI : Nhập câu lệnh gọi món / hỏi công thức
+activate UI
+UI -> BE : xuLyCauLenhAI(noiDung, maBan)
+activate BE
+BE -> DB : taiCauHinhVaThucDon()
+activate DB
+DB --> BE : Trả về thực đơn, bàn & cấu hình AI
+deactivate DB
+BE -> BE : kiemTraAnToan(noiDung)
+
+alt Câu lệnh hợp lệ và an toàn
+  BE -> BE : phanTichBangBoLuat(noiDung)
+  opt Bộ luật nhanh chưa hiểu hết
+    BE -> LLM : phanTichCauPhucTap(noiDung, nguCanh)
+    activate LLM
+    LLM --> BE : Trả về danh sách món / câu trả lời
+    deactivate LLM
+  end
+  BE -> DB : ghiNhatKyAI("Chờ xác nhận")
+  activate DB
+  DB --> BE : Đã lưu nhật ký
+  deactivate DB
+  BE --> UI : Trả về thẻ xem trước giỏ hàng (Trước -> Sau)
+else Vi phạm quy tắc an toàn
+  BE -> DB : ghiNhatKyAI("Đã chặn")
+  BE --> UI : Thông báo từ chối thao tác không hợp lệ
+end
+deactivate BE
+
+opt Thu ngân kiểm tra và bấm "Xác nhận"
+  Cashier -> UI : Bấm xác nhận thêm món vào bàn
+  UI -> BE : xacNhanCapNhatGio(maBan, dsMonMoi)
+  activate BE
+  BE -> DB : luuGioHangVaCapNhatNhatKy(maBan, dsMonMoi)
+  activate DB
+  DB --> BE : Xác nhận đã cập nhật giỏ bàn
+  deactivate DB
+  BE --> UI : Trả về giỏ hàng mới nhất
+  deactivate BE
+end
+UI --> Cashier : Hiển thị giỏ hàng đã cập nhật
+deactivate UI
+@enduml

@@ -1,0 +1,45 @@
+@startuml
+!include _style.puml
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Nhân viên\npha chế" as Barista
+boundary "Giao diện\nBếp" as UI
+control "Backend" as BE
+database "Database" as DB
+
+Barista -> UI : Mở màn hình pha chế
+activate UI
+UI -> BE : taiHangDoiPhaChe()
+activate BE
+BE -> DB : layDanhSachDonDaDuyet()
+activate DB
+DB --> BE : Trả về danh sách đơn theo thứ tự thời gian
+deactivate DB
+BE --> UI : Hiển thị các thẻ đơn & đồng hồ chờ
+deactivate BE
+
+opt Cần xem công thức pha chế chuẩn
+  Barista -> UI : Chọn xem công thức của món
+  UI -> BE : layCongThucMon(maMon)
+  activate BE
+  BE -> DB : traCuuDinhLuong(maMon)
+  activate DB
+  DB --> BE : Trả về định lượng chuẩn
+  deactivate DB
+  BE --> UI : Hiển thị bảng công thức pha chế
+  deactivate BE
+end
+
+Barista -> UI : Bấm "Bắt đầu làm" -> "Làm xong"
+UI -> BE : capNhatTienDo(maDon, trangThaiMoi)
+activate BE
+BE -> DB : luuTrangThaiPhaChe(maDon, trangThaiMoi)
+activate DB
+DB --> BE : Xác nhận đã cập nhật
+deactivate DB
+BE --> UI : Cập nhật thẻ đơn & báo sẵn sàng giao món
+deactivate BE
+UI --> Barista : Hiển thị trạng thái mới trên màn hình
+deactivate UI
+@enduml

@@ -1,0 +1,37 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Quản trị viên" as Admin
+boundary "Màn hình\nbàn & mã QR" as UI
+control "Bộ xử lý bàn\nvà mã QR" as API
+entity "CSDL\n(Bàn, Giỏ)" as DB
+
+alt Thêm, sửa hoặc xóa bàn
+  Admin -> UI : Nhập bàn hoặc\nthêm hàng loạt
+  activate UI
+  UI -> API : Gửi cập nhật bàn
+  activate API
+  alt E1
+    API --> UI : Lỗi quyền / dữ liệu
+    UI --> Admin : Hiện báo lỗi
+  else <U+00A0><U+00A0>Hợp lệ
+    API -> DB : Lưu bàn, dọn\ngiỏ tạm nếu xóa
+    DB --> API : Xác nhận xong
+    API --> UI : Trả sơ đồ mới
+    UI --> Admin : Cập nhật bàn
+  end
+  deactivate API
+  deactivate UI
+else <U+00A0><U+00A0>Sinh và in mã QR
+  Admin -> UI : Chọn bàn in QR
+  activate UI
+  UI -> API : Tạo link kèm\nmã xác thực bàn
+  activate API
+  API --> UI : Trả mã QR in
+  deactivate API
+  UI --> Admin : Xuất bản in QR
+  deactivate UI
+end
+@enduml

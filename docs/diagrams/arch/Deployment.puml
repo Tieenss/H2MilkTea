@@ -1,0 +1,38 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam linetype polyline
+skinparam nodesep 36
+skinparam ranksep 68
+
+node "Thiết bị người dùng\n<<Device>>" {
+  [Máy in nhiệt\n& Tem LAN] as Printer
+  [Máy POS &\nMàn hình KDS] as ClientPOS
+  [Điện thoại\nquét mã QR] as ClientQR
+  ClientPOS -up-> Printer : In LAN
+}
+
+node "Vercel Cloud\n<<ExecutionEnvironment>>" {
+  [Web SSR &\nMiddleware] as WebApp
+  [38 tệp API\n(37 hoạt động)] as APIServer
+  WebApp -down-> APIServer : Nội bộ
+}
+
+node "Supabase Cloud\n<<Cloud>>" {
+  [Auth &\nRealtime] as RT
+  database "PostgreSQL 15\n(16 bảng, 3 RPC)" as PG
+}
+
+node "Dịch vụ ngoài\n<<External>>" {
+  [Google Gemini\n(2.5 Flash)] as Gemini
+  [SePay Webhook\n& Cloudinary] as ThirdParty
+}
+
+ClientPOS --> WebApp : HTTPS
+ClientQR --> WebApp : HTTPS
+ClientPOS <-right-> RT : WebSocket
+APIServer --> PG : SQL/RPC
+APIServer --> RT : Broadcast
+APIServer -right-> Gemini : HTTPS
+ThirdParty -left-> APIServer : Webhook
+@enduml

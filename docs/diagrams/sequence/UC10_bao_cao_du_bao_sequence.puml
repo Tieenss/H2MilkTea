@@ -1,0 +1,35 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Quản trị viên" as Admin
+boundary "Màn hình báo\ncáo & dự báo" as UI
+control "Bộ tải dữ\nliệu báo cáo" as API
+entity "CSDL\n(Hóa đơn, Kho)" as DB
+
+Admin -> UI : Chọn báo cáo,\nkhoảng thời gian
+activate UI
+UI -> API : Yêu cầu tải\nhóa đơn, tồn kho
+activate API
+alt E1
+  API --> UI : Không có quyền
+  UI --> Admin : Hiện cảnh báo
+else <U+00A0><U+00A0>Đúng quyền
+  API -> DB : Truy vấn hóa đơn,\nlịch sử xuất kho
+  DB --> API : Trả dữ liệu kỳ
+  API --> UI : Gửi về máy khách
+  deactivate API
+  alt E2
+    UI --> Admin : Chưa có phát sinh
+  else <U+00A0><U+00A0>Có dữ liệu
+    UI -> UI : Tổng hợp doanh thu\nvà dự báo tồn
+    UI --> Admin : Vẽ biểu đồ
+    opt Xuất tệp
+      Admin -> UI : Xuất Excel / CSV
+      UI --> Admin : Tải tệp về máy
+    end
+  end
+end
+deactivate UI
+@enduml

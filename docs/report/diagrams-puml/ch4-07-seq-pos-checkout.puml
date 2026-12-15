@@ -1,0 +1,39 @@
+@startuml
+!include _style.puml
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Thu ngân" as Cashier
+boundary "Giao diện\nPOS" as UI
+control "Backend" as BE
+database "Database" as DB
+
+Cashier -> UI : Chọn món, khách hàng & phương thức thanh toán
+activate UI
+
+opt Khách chọn chuyển khoản VietQR
+  UI -> UI : taoMaVietQRDong(soTien, maHoaDon)
+  UI --> Cashier : Hiển thị mã VietQR động để khách quét\nvà thu ngân kiểm tra tiền về
+end
+
+Cashier -> UI : Nhấn "Xác nhận thanh toán"
+UI -> BE : thanhToanHoaDon(maBan, dsMon, maChongTrung)
+activate BE
+BE -> DB : kiemTraMaChongTrung(maChongTrung)
+activate DB
+DB --> BE : Kết quả kiểm tra giao dịch
+deactivate DB
+
+alt Giao dịch mới hợp lệ
+  BE -> DB : luuHoaDonXoaGioVaTraBan(duLieuHoaDon)
+  activate DB
+  DB --> BE : Trả về mã hóa đơn vừa tạo
+  deactivate DB
+  BE --> UI : Trả về thông tin hóa đơn để in
+else Đã xử lý trước đó (bấm đúp)
+  BE --> UI : Trả về lại hóa đơn cũ (không tạo trùng)
+end
+deactivate BE
+UI --> Cashier : Hiển thị & in hóa đơn giao khách
+deactivate UI
+@enduml

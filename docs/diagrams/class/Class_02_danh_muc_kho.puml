@@ -1,0 +1,76 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam RoundCorner 0
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam nodesep 82
+skinparam ranksep 48
+skinparam linetype polyline
+
+class "SanPham\n<<DMHH>>" as SP {
+  idSanPham : String
+  tenSanPham : String
+  loaiSanPham : String
+  donViTinh : String
+  giaVon : Decimal
+  donGia : Decimal
+  trangThai : String
+}
+
+class "DinhMucCongThuc\n<<CAUHINH>>" as DM {
+  idCauHinh : String
+  idSanPham : String
+  idNguyenLieu : String
+  soLuongCan : Decimal
+  donViSuDung : String
+  heSoQuyDoi : Decimal
+  soLuongQuyDoi : Decimal
+}
+
+class "NguyenLieu\n<<NGUYENLIEU>>" as NL {
+  idNguyenLieu : String
+  tenNguyenLieu : String
+  donViTinh : String
+  donViCoSo : String
+  heSoQuyDoi : Decimal
+  soLuongCanhBao : Decimal
+}
+
+class "NhaCungCap\n<<NHACUNGCAP>>" as NCC {
+  idNhaCungCap : String
+  tenNhaCungCap : String
+  soDienThoai : String
+  email : String
+  trangThai : String
+  danhGia : Decimal
+}
+
+class "PhieuNhapXuatKho\n<<NHAPXUATKHO>>" as NXK {
+  idGiaoDich : String
+  loaiGiaoDich : String
+  ngayGiaoDich : String
+  nhaCungCap : String
+  nhanVienThucHien : String
+  tongTien : Decimal
+  trangThai : String
+  chiTiet : JSON
+}
+
+class "PhieuKiemKeKho\n<<KIEMKEKHO>>" as KKK {
+  idKiemKe : String
+  ngayKiemKe : String
+  loaiKiemKe : String
+  nhanVienThucHien : String
+  trangThai : String
+  tongMatHang : Integer
+  tongGiaTri : Decimal
+  chiTiet : JSON
+}
+
+SP "1" -- "0..*" DM : định mức
+DM "0..*" -- "1" NL : sử dụng
+NCC "0..1" -- "0..*" NXK : cung cấp
+NXK "0..*" --> "1..*" NL : cập nhật
+KKK "0..*" --> "1..*" NL : đối soát
+@enduml

@@ -1,0 +1,24 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 26
+
+actor "Quản trị viên" as Admin
+
+rectangle "Xem báo cáo và dự báo tồn kho (UC-10)" {
+  usecase "UC-10.1\nXem báo cáo doanh\nthu và lợi nhuận" as U1
+  usecase "UC-10.2\nXem báo cáo món\nbán chạy và tồn kho" as U2
+  usecase "UC-10.3\nXem dự báo nhu cầu\nnguyên liệu" as U3
+  usecase "UC-10.4\nXuất tệp báo cáo\nExcel / CSV" as U4
+  usecase "UC-06.5\nKiểm tra quyền\ntruy cập (RBAC)" as Auth
+}
+
+Admin -- U1
+Admin -- U2
+Admin -- U3
+
+U1 ..> Auth : <<include>>
+U3 ..> Auth : <<include>>
+U4 .left.> U1 : <<extend>>
+@enduml

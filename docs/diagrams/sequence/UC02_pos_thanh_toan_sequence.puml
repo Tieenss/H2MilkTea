@@ -1,0 +1,54 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Thu ngân /\nPOS" as Staff
+boundary "Màn hình\nPOS" as UI
+control "Bộ xử lý\nthanh toán" as API
+entity "CSDL\n(Hàm RPC)" as DB
+entity "SePay /\nRealtime" as SP
+
+Staff -> UI : Thêm món vào bàn
+activate UI
+UI -> API : Lưu giỏ theo\nphiên bản
+activate API
+alt E1
+  API --> UI : Báo lệch phiên bản
+  UI --> Staff : Tải lại giỏ
+else Khớp
+  API -> DB : Lưu giỏ tạm
+  activate DB
+  DB --> API : Tăng phiên bản
+  deactivate DB
+  API --> UI : Đã đồng bộ
+end
+deactivate API
+Staff -> UI : Bấm thanh toán
+UI -> API : Yêu cầu lập hóa đơn
+activate API
+alt E2
+  API --> UI : Lỗi giỏ / trùng mã
+  UI --> Staff : Hiện cảnh báo
+else Hợp lệ
+  API -> API : Kiểm toán định mức BOM
+  API -> DB : Gọi pos_pay_order\n(khóa bàn, lập HĐ, trả bàn)
+  activate DB
+  DB --> API : Trả mã hóa đơn
+  deactivate DB
+  API --> UI : Thành công
+  UI --> Staff : In hóa đơn
+end
+deactivate API
+opt Đối soát chuyển khoản SePay
+  SP ->> API : Webhook biến động số dư
+  activate API
+  API -> DB : Cập nhật hóa đơn &\ntrạng thái bàn
+  activate DB
+  DB --> API : Đã đối soát
+  deactivate DB
+  API ->> UI : Phát sự kiện đã nhận tiền
+  deactivate API
+end
+deactivate UI
+@enduml

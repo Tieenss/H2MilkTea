@@ -1,0 +1,27 @@
+@startuml
+!include _style.puml
+top to bottom direction
+skinparam linetype ortho
+
+rectangle "Hội đồng Quản trị\nTập đoàn Alphanam" as HDQT
+rectangle "Ban Tổng Giám đốc" as BTGD
+rectangle "Các Ban chức năng dùng chung\n(Tài chính, Nhân sự, Pháp chế, Ban CNTT)" as BanCN
+rectangle "Các Công ty thành viên\n(Khối Bất động sản, Xây lắp, Sản xuất...)" as CTTV
+rectangle "Công ty Cổ phần Virex" as Virex
+rectangle "Phòng Công nghệ Thông tin\n(Trưởng phòng: Phạm Thành Chung)" as PhongCNTT
+
+rectangle "Tổ Hạ tầng, Mạng &\nHệ thống" as ToHT
+rectangle "Tổ Ứng dụng &\nChuyển đổi số" as ToUD
+rectangle "Tổ Hỗ trợ Kỹ thuật &\nThiết bị đầu cuối\n(CBHD: Hà Văn Cảnh)" as ToHD
+rectangle "Sinh viên thực tập\n(Trần Văn Tiến)" as TTS
+
+HDQT --> BTGD
+BTGD --> BanCN
+BTGD --> CTTV
+CTTV --> Virex
+Virex --> PhongCNTT
+PhongCNTT --> ToHT
+PhongCNTT --> ToUD
+PhongCNTT --> ToHD
+ToHD --> TTS
+@enduml

@@ -1,0 +1,26 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 16
+skinparam ranksep 48
+
+actor "Quản trị viên" as Admin
+
+rectangle "Quản lý kho nguyên liệu (UC-07)" {
+  usecase "UC-07.1\nQuản lý danh mục\nnguyên liệu" as U1
+  usecase "UC-07.2\nLập phiếu nhập /\nxuất kho" as U2
+  usecase "UC-07.3\nThực hiện kiểm kê\nvà đối soát tồn" as U3
+  usecase "UC-07.4\nQuản lý danh sách\nnhà cung cấp" as U4
+  usecase "UC-07.5\nNhập nhanh kho\nbằng Trợ lý AI" as U5
+  usecase "UC-06.5\nKiểm tra quyền\ntruy cập (RBAC)" as Auth
+}
+
+Admin -- U1
+Admin -- U2
+Admin -- U3
+Admin -- U4
+
+U2 ..> Auth : <<include>>
+U3 ..> Auth : <<include>>
+U5 ..> U2 : <<extend>>
+@enduml

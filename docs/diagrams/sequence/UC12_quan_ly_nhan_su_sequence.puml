@@ -1,0 +1,33 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Quản trị viên" as Admin
+boundary "Màn hình\nnhân sự" as UI
+control "Bộ xử lý\ntài khoản" as API
+entity "Dịch vụ\nAuth" as Auth
+entity "CSDL\n(Nhân sự)" as DB
+
+Admin -> UI : Nhập nhân viên\nvà bấm tạo
+activate UI
+UI -> API : Gửi hồ sơ,\nmật khẩu
+activate API
+API -> API : Kiểm tra phiên\nvà quyền Admin
+alt E1
+  API --> UI : Lỗi phiên hoặc\nkhông đủ quyền
+  UI --> Admin : Hiện cảnh báo
+else <U+00A0><U+00A0>E2
+  API --> UI : Sai định dạng\nhoặc trùng tên
+  UI --> Admin : Nhập lại
+else <U+00A0><U+00A0>Hợp lệ
+  API -> Auth : Tạo / đồng bộ\ntài khoản Auth
+  Auth --> API : Trả mã Auth
+  API -> DB : Lưu hồ sơ vào\nbảng nhân sự
+  DB --> API : Xác nhận lưu
+  API --> UI : Tạo thành công
+  UI --> Admin : Cập nhật danh sách
+end
+deactivate API
+deactivate UI
+@enduml

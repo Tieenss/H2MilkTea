@@ -1,0 +1,40 @@
+@startuml
+!include _style.puml
+left to right direction
+skinparam nodesep 20
+skinparam ranksep 65
+
+actor "Thu ngân /\nNhân viên bán hàng" as Cashier
+
+rectangle "Phân hệ Thu ngân bán hàng" {
+  usecase "Đăng nhập" as UC_Login
+
+  usecase "Bán hàng & thanh toán\ntại quầy" as UC_POS
+  usecase "Thanh toán tiền mặt /\nchuyển khoản VietQR" as UC_Pay
+  usecase "In hóa đơn bán hàng" as UC_Print
+  usecase "Áp dụng ưu đãi\nkhách hàng thành viên" as UC_Member
+
+  usecase "Chuyển bàn / gộp bàn" as UC_Table
+  usecase "Sử dụng trợ lý AI\nlên đơn & tra cứu" as UC_AI
+
+  usecase "Duyệt đơn đặt món QR" as UC_ApproveQR
+  usecase "Từ chối đơn đặt món QR" as UC_RejectQR
+}
+
+Cashier -- UC_POS
+Cashier -- UC_Table
+Cashier -- UC_AI
+Cashier -- UC_ApproveQR
+
+UC_POS ..> UC_Login : <<include>>
+UC_POS ..> UC_Pay : <<include>>
+UC_POS <.. UC_Print : <<extend>>
+UC_POS <.. UC_Member : <<extend>>
+
+UC_Table ..> UC_Login : <<include>>
+UC_AI ..> UC_Login : <<include>>
+UC_ApproveQR ..> UC_Login : <<include>>
+UC_ApproveQR <.. UC_RejectQR : <<extend>>
+
+UC_Pay -[hidden]down- UC_RejectQR
+@enduml

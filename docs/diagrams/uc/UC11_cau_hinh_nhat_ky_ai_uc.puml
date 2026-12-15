@@ -1,0 +1,26 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 18
+skinparam ranksep 52
+
+actor "Quản trị viên" as Admin
+
+rectangle "Cấu hình Trợ lý AI và xem nhật ký (UC-11)" {
+  usecase "UC-11.1\nBật hoặc tắt tính\nnăng Trợ lý AI" as U1
+  usecase "UC-11.2\nTra cứu nhật ký\nkiểm toán AI" as U2
+  usecase "UC-11.3\nQuản lý câu hỏi\nthường gặp (FAQ)" as U3
+  usecase "UC-11.4\nCập nhật kho tri\nthức cẩm nang (RAG)" as U4
+  usecase "UC-06.5\nKiểm tra quyền\ntruy cập (RBAC)" as Auth
+}
+
+Admin -- U1
+Admin -- U2
+Admin -- U3
+Admin -- U4
+
+U1 ..> Auth : <<include>>
+U2 ..> Auth : <<include>>
+U3 ..> Auth : <<include>>
+U4 ..> Auth : <<include>>
+@enduml

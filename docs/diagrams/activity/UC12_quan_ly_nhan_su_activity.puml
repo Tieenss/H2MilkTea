@@ -1,0 +1,25 @@
+@startuml
+!include ../style.puml
+
+|Quản trị viên|
+start
+:Mở quản lý nhân sự;
+repeat
+  :Nhập tài khoản mới,\nvai trò hoặc thu hồi phiên;
+  |Hệ thống|
+  if (Đúng quyền\nQuản trị?) then ([Không: E1])
+    :Báo lỗi\nphân quyền;
+  else ([Đúng])
+    if (Tài khoản và mật\nkhẩu hợp lệ?) then ([Không: E2])
+      :Báo lỗi định dạng\nhoặc trùng tên;
+    else ([Hợp lệ])
+      :Tạo/đồng bộ tài khoản\nvà lưu hồ sơ nhân sự;
+      :Cập nhật danh sách\nhoặc thu hồi phiên;
+    endif
+  endif
+  |Quản trị viên|
+  :Xem kết quả cập nhật;
+repeat while (\nThất bại,\nthử lại?\n) is ([Có]) not (\n[Không])
+|Hệ thống|
+stop
+@enduml

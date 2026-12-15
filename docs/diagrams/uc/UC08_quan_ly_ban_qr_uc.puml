@@ -1,0 +1,23 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 20
+skinparam ranksep 52
+
+actor "Quản trị viên" as Admin
+
+rectangle "Quản lý bàn và sinh mã QR (UC-08)" {
+  usecase "UC-08.1\nXem sơ đồ bàn\ntheo khu vực" as U1
+  usecase "UC-08.2\nThêm, sửa, xóa\nthông tin bàn" as U2
+  usecase "UC-08.4\nSinh và in mã QR\nđặt món cho bàn" as U4
+  usecase "UC-08.3\nThêm bàn hàng loạt\ntheo khu vực" as U3
+  usecase "UC-06.5\nKiểm tra quyền\ntruy cập (RBAC)" as Auth
+}
+
+Admin -- U1
+Admin -- U2
+Admin -- U4
+
+U3 .up.> U2 : <<extend>>
+U2 ..> Auth : <<include>>
+@enduml

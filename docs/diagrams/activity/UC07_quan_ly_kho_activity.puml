@@ -1,0 +1,25 @@
+@startuml
+!include ../style.puml
+
+|Quản trị viên|
+start
+:Mở quản lý kho nguyên liệu;
+repeat
+  :Nhập phiếu nhập/xuất\nhoặc phiếu kiểm kê;
+  |Hệ thống|
+  if (Đúng quyền\nQuản trị?) then ([Không: E1])
+    :Báo lỗi\nphân quyền;
+  else ([Đúng])
+    if (Dữ liệu phiếu\nhợp lệ?) then ([Không: E2])
+      :Báo lỗi\nsố liệu;
+    else ([Hợp lệ])
+      :Lưu phiếu và cập nhật\ntồn nguyên liệu;
+      :Kiểm tra ngưỡng\ncảnh báo tồn;
+    endif
+  endif
+  |Quản trị viên|
+  :Xem kết quả tồn kho;
+repeat while (\nThất bại,\nthử lại?\n) is ([Có]) not (\n[Không])
+|Hệ thống|
+stop
+@enduml

@@ -1,0 +1,43 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam linetype polyline
+skinparam nodesep 20
+skinparam ranksep 68
+
+rectangle "Tầng Giao diện\n(Next.js App Router)" {
+  [POS &\nĐơn QR] as POS
+  [Bếp KDS\n& In tem] as KDS
+  [Đặt món\nQR Khách] as QR
+  [Quản trị\nKho, AI] as ADM
+}
+
+rectangle "Tầng Nghiệp vụ & API\n(37 hoạt động / 38 tệp)" {
+  [API AI &\nRAG (8)] as API_AI
+  [Pages: KDS (4)\n& SePay (1)] as API_PAGES
+  [API POS &\nQR (11)] as API_POS
+  [API CSDL,\nKho, In (9)] as API_DB
+  [API Auth &\nNhân sự (5)] as API_AUTH
+}
+
+rectangle "Tầng Dữ liệu &\nDịch vụ ngoài" {
+  [Gemini 2.5,\nCloudinary, SePay] as EXT
+  database "PostgreSQL 15\n(16 bảng, 3 RPC)" as DB
+  [Supabase Auth\n& Realtime] as SUPA
+}
+
+POS --> API_AI
+POS --> API_POS
+KDS --> API_PAGES
+QR --> API_POS
+ADM --> API_DB
+ADM --> API_AUTH
+
+API_AI --> EXT
+API_PAGES --> EXT
+API_PAGES --> DB
+API_POS --> DB
+API_DB --> DB
+API_POS --> SUPA
+API_AUTH --> SUPA
+@enduml

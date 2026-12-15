@@ -1,0 +1,108 @@
+skinparam dpi 220
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 15
+skinparam RoundCorner 8
+skinparam ArrowColor #222222
+skinparam ArrowThickness 1.25
+skinparam ArrowFontColor #111111
+skinparam ArrowFontSize 13
+
+skinparam actorStyle stick
+skinparam actorBackgroundColor #F8FAFC
+skinparam actorBorderColor #222222
+skinparam actorFontColor #111111
+skinparam actorFontStyle bold
+
+skinparam usecaseBackgroundColor #FFFFFF
+skinparam usecaseBorderColor #222222
+skinparam usecaseFontColor #111111
+
+skinparam rectangleBackgroundColor #FFFFFF
+skinparam rectangleBorderColor #222222
+skinparam rectangleFontColor #111111
+
+skinparam packageBackgroundColor #FAFAFA
+skinparam packageBorderColor #444444
+skinparam packageFontColor #111111
+
+skinparam activity {
+  BackgroundColor #F8FAFC
+  BorderColor #222222
+  FontColor #111111
+  StartColor #111111
+  EndColor #111111
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #222222
+  DiamondFontColor #111111
+}
+
+skinparam swimlane {
+  BorderColor #222222
+  BorderThickness 1.3
+  TitleBackgroundColor #F1F5F9
+  TitleFontColor #111111
+  TitleFontStyle bold
+}
+
+skinparam sequence {
+  ArrowColor #222222
+  LifeLineBorderColor #444444
+  LifeLineBackgroundColor #F8FAFC
+  ParticipantBorderColor #222222
+  ParticipantBackgroundColor #F8FAFC
+  ParticipantFontColor #111111
+  ActorBorderColor #222222
+  ActorBackgroundColor #F8FAFC
+  BoundaryBorderColor #222222
+  BoundaryBackgroundColor #EEF2F6
+  ControlBorderColor #222222
+  ControlBackgroundColor #EEF2F6
+  EntityBorderColor #222222
+  EntityBackgroundColor #EEF2F6
+  GroupBorderColor #222222
+  GroupBackgroundColor #F8FAFC
+  GroupHeaderFontColor #111111
+  BoxBorderColor #555555
+  BoxBackgroundColor #FAFAFA
+}
+
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #222222
+  HeaderBackgroundColor #F1F5F9
+  FontColor #111111
+  AttributeFontColor #111111
+  StereotypeFontColor #333333
+}
+
+skinparam component {
+  BackgroundColor #F8FAFC
+  BorderColor #222222
+  FontColor #111111
+}
+
+skinparam node {
+  BackgroundColor #FFFFFF
+  BorderColor #222222
+  FontColor #111111
+}
+
+skinparam database {
+  BackgroundColor #F8FAFC
+  BorderColor #222222
+  FontColor #111111
+}
+
+skinparam cloud {
+  BackgroundColor #FAFAFA
+  BorderColor #444444
+  FontColor #111111
+}
+
+skinparam note {
+  BackgroundColor #FAFAFA
+  BorderColor #666666
+  FontColor #111111
+}

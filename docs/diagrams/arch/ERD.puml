@@ -1,0 +1,202 @@
+@startuml
+!include ../style.puml
+skinparam dpi 220
+skinparam linetype polyline
+skinparam defaultFontSize 14
+skinparam ArrowFontSize 13
+skinparam nodesep 22
+skinparam ranksep 28
+skinparam RoundCorner 4
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #222222
+  BorderThickness 1.3
+  FontColor #111111
+}
+
+' === NHÓM 1: NHÂN SỰ, HỆ THỐNG, AI & HỖ TRỢ QA ===
+entity "DSNV" as DSNV {
+  * username : text <<PK>>
+  --
+  Họ và Tên : text
+  Phân quyền : text
+  Chức vụ : text
+  Email : text
+}
+
+entity "app_settings" as APP {
+  * key : text <<PK>>
+  --
+  value : jsonb
+  updated_by : uuid <<FK>>
+  updated_at : timestamptz
+}
+
+entity "ai_audit_logs" as AI {
+  * id : uuid <<PK>>
+  --
+  staff_id : text
+  staff_role : text
+  raw_message : text
+  source : text
+  status : text
+  latency_ms : integer
+}
+
+entity "support_feedbacks" as SUP {
+  * id : uuid <<PK>>
+  --
+  ticket_code : text <<UQ>>
+  username : text
+  category : text
+  severity : text
+  status : text
+}
+
+' === NHÓM 2: BÁN HÀNG POS, BÀN & ĐƠN QR ===
+entity "KHACHHANG" as KH {
+  * IDKHACHHANG : text <<PK>>
+  --
+  Tên khách hàng : text
+  Số điện thoại : text
+  Loại khách hàng : text
+  Điểm tích lũy : numeric
+}
+
+entity "DSBAN" as BAN {
+  * IDBAN : text <<PK>>
+  --
+  Tên bàn : text
+  Khu vực : text
+  Sức chứa tối đa : numeric
+  Trạng thái : text
+}
+
+entity "pos_cart_drafts" as CART {
+  * table_id : text <<PK,FK>>
+  --
+  cart : jsonb
+  selected_customer : jsonb
+  version : bigint
+  updated_by : uuid
+}
+
+entity "pos_orders" as ORD {
+  * id : uuid <<PK>>
+  --
+  source : text
+  table_id : text <<FK>>
+  order_status : text
+  kitchen_status : text
+  payment_status : text
+  invoice_id : text
+  tracking_token : text <<UQ>>
+  idempotency_key : text <<UQ>>
+}
+
+entity "HOADON" as HD {
+  * IDHOADON : text <<PK>>
+  --
+  IDBAN : text <<FK>>
+  Nhân viên : text
+  Khách hàng : text
+  Ngày : text
+  Tổng tiền : numeric
+  Loại thanh toán : text
+  Trạng thái : text
+  idempotency_key : text <<UQ>>
+}
+
+entity "HOADONDETAIL" as HDT {
+  * IDHOADONDETAIL : text <<PK>>
+  --
+  IDHOADON : text <<FK>>
+  IDSP : text <<FK>>
+  Tên sản phẩm : text
+  Đơn giá : numeric
+  Số lượng : numeric
+  Thành tiền : numeric
+}
+
+' === NHÓM 3: DANH MỤC, CÔNG THỨC BOM & KHO ===
+entity "DMHH" as DMHH {
+  * IDSP : text <<PK>>
+  --
+  Tên sản phẩm : text
+  Loại sản phẩm : text
+  Đơn vị tính : text
+  Giá vốn : numeric
+  Đơn giá : numeric
+  Trạng thái : text
+}
+
+entity "CAUHINH" as BOM {
+  * IDCauHinh : text <<PK>>
+  --
+  IDSP : text <<FK>>
+  IDNguyenLieu : text <<FK>>
+  Số lượng cần : numeric
+  Hệ số quy đổi : numeric
+  Số lượng quy đổi : numeric
+}
+
+entity "NGUYENLIEU" as NL {
+  * IDNguyenLieu : text <<PK>>
+  --
+  Tên nguyên liệu : text
+  Đơn vị tính : text
+  Đơn vị cơ sở : text
+  Hệ số quy đổi : numeric
+  Số lượng cảnh báo : numeric
+}
+
+entity "NHACUNGCAP" as NCC {
+  * IDNhaCungCap : text <<PK>>
+  --
+  TenNhaCungCap : text
+  SoDienThoai : text
+  TrangThai : text
+  DanhGia : numeric
+}
+
+entity "NHAPXUATKHO" as NXK {
+  * IDGiaoDich : text <<PK>>
+  --
+  LoaiGiaoDich : text
+  NgayGiaoDich : text
+  NhaCungCap : text
+  NhanVienThucHien : text
+  TongTien : numeric
+  ChiTiet : jsonb
+}
+
+entity "KIEMKEKHO" as KKK {
+  * IDKiemKe : text <<PK>>
+  --
+  NgayKiemKe : text
+  LoaiKiemKe : text
+  NhanVienThucHien : text
+  TongMatHang : numeric
+  ChiTiet : jsonb
+}
+
+' === QUAN HỆ LIÊN KẾT ===
+DSNV ||--o{ AI : "ghi"
+DSNV ||--o{ SUP : "gửi"
+DSNV ||--o{ APP : "cập nhật"
+DSNV ||--o{ HD : "lập"
+
+KH |o--o{ HD : "mua"
+BAN ||--o| CART : "giữ giỏ"
+BAN ||--o{ ORD : "tại bàn"
+BAN ||--o{ HD : "phát sinh"
+ORD |o--o| HD : "chốt"
+HD ||--|{ HDT : "gồm"
+
+DMHH ||--o{ HDT : "bán"
+DMHH ||--o{ BOM : "định mức"
+NL ||--o{ BOM : "dùng trong"
+NCC |o--o{ NXK : "cung cấp"
+NXK }o..o{ NL : "chi tiết JSON"
+KKK }o..o{ NL : "đối soát JSON"
+@enduml

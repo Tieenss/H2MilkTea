@@ -1,0 +1,23 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 16
+skinparam ranksep 48
+
+actor "Thu ngân /\nNhân viên POS" as Staff
+
+rectangle "Ra lệnh Trợ lý AI (UC-03)" {
+  usecase "UC-03.1\nNhập hoặc nói lệnh\ntiếng Việt" as U1
+  usecase "UC-03.2\nKiểm tra an toàn\nvà quyền thao tác" as U2
+  usecase "UC-03.3\nPhân tích hai tầng\n(Luật và AI + RAG)" as U3
+  usecase "UC-03.4\nXem thẻ đối chiếu\nvà xác nhận" as U4
+  usecase "UC-03.5\nGhi nhật ký kiểm\ntoán AI" as U5
+}
+
+Staff -- U1
+Staff -- U4
+
+U1 ..> U2 : <<include>>
+U1 ..> U3 : <<include>>
+U4 ..> U5 : <<include>>
+@enduml

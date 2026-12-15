@@ -1,0 +1,24 @@
+@startuml
+!include _style.puml
+left to right direction
+
+actor "Khách hàng\n(Quét mã QR)" as Guest
+
+rectangle "Phân hệ Khách hàng đặt món tại bàn" {
+  usecase "Quét mã QR &\nxem thực đơn quán" as UC_ViewMenu
+  usecase "Chọn món &\ngửi đơn đặt" as UC_Order
+  usecase "Theo dõi tiến độ\npha chế" as UC_Track
+  usecase "Hỏi đáp thông tin quán\n& gọi nhân viên" as UC_FAQ
+
+  usecase "Tùy chỉnh kích cỡ,\nđường, đá, topping" as UC_Custom
+  usecase "Hủy đơn khi\nchưa được duyệt" as UC_Cancel
+}
+
+Guest -- UC_ViewMenu
+Guest -- UC_Order
+Guest -- UC_Track
+Guest -- UC_FAQ
+
+UC_Custom .left.> UC_Order : <<extend>>
+UC_Cancel .left.> UC_Track : <<extend>>
+@enduml

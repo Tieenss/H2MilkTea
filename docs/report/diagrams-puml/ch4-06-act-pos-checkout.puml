@@ -1,0 +1,26 @@
+@startuml
+!include _style.puml
+
+|Thu ngân|
+start
+:Chọn bàn phục vụ (hoặc Mang về)\nvà thêm món, đường, đá, topping;
+:Nhấn "Thanh toán", chọn khách thành viên\n(nếu có) và phương thức thanh toán;
+
+|Hệ thống|
+:Kiểm tra phiên bản giỏ hàng\nvà tính tổng tiền cuối cùng;
+if (Chọn chuyển khoản VietQR?) then (Có)
+  :Sinh mã VietQR động theo đúng số tiền\nvà chờ thu ngân xác nhận đã nhận tiền;
+else (Tiền mặt)
+endif
+:Thực hiện chốt hóa đơn trọn gói\n(tránh trùng lặp khi bấm đúp);
+if (Thanh toán thành công?) then (Có)
+  :Lưu hóa đơn và chi tiết từng món;
+  :Xóa giỏ hàng tạm & trả bàn về Trống;
+  :Hiển thị hóa đơn để in giao khách;
+else (Không)
+  :Hiển thị thông báo lỗi để thu ngân\nthử lại hoặc đổi phương thức;
+endif
+
+|Hệ thống|
+stop
+@enduml

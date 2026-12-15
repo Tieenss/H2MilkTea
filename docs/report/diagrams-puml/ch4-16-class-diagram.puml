@@ -1,0 +1,128 @@
+@startuml
+!include _style.puml
+skinparam classAttributeIconSize 0
+skinparam nodesep 38
+skinparam ranksep 46
+skinparam linetype polyline
+top to bottom direction
+
+class NhatKyAI {
+  - maNhatKy: String
+  - cauLenhGoc: String
+  - nguonXuLy: String
+  - trangThai: String
+  + ghiNhanTuongTac(): void
+  + xacNhanThaoTac(): void
+}
+
+class NhanVien {
+  - maNhanVien: String
+  - hoTen: String
+  - taiKhoan: String
+  - vaiTro: String
+  + dangNhap(): Boolean
+  + kiemTraQuyen(chucNang): Boolean
+}
+
+class DonHang {
+  - maDon: String
+  - nguonDon: String
+  - trangThaiDuyet: String
+  - trangThaiBep: String
+  - tongTien: Decimal
+  + duyetDon(nguoiDuyet): Boolean
+  + capNhatTienDoBep(): void
+}
+
+class BanPhucVu {
+  - maBan: String
+  - tenBan: String
+  - khuVuc: String
+  - trangThai: String
+  + capNhatTrangThai(): void
+  + taoMaQR(): String
+}
+
+class KhachHang {
+  - maKhachHang: String
+  - hoTen: String
+  - soDienThoai: String
+  - hangThanhVien: String
+  + tinhTyLeGiamGia(): Number
+  + tichDiem(): void
+}
+
+class HoaDon {
+  - maHoaDon: String
+  - ngayLap: DateTime
+  - tongTien: Decimal
+  - hinhThucTT: String
+  - trangThai: String
+  + thanhToan(): Boolean
+  + tinhTongThanhToan(): Decimal
+}
+
+class GioHangTam {
+  - maBan: String
+  - danhSachMon: List
+  - phienBan: Long
+  + capNhatGioHang(): Boolean
+  + hoaGiaiXungDot(): void
+}
+
+class ChiTietHoaDon {
+  - maChiTiet: String
+  - soLuong: Number
+  - donGia: Decimal
+  - thanhTien: Decimal
+  - ghiChuPhaChe: String
+  + tinhThanhTien(): Decimal
+}
+
+class SanPham {
+  - maSanPham: String
+  - tenSanPham: String
+  - nhomHang: String
+  - giaBan: Decimal
+  + capNhatGia(): void
+}
+
+class DinhMucPhaChe {
+  - maDinhMuc: String
+  - dinhLuong: Number
+  - heSoQuyDoi: Number
+  + tinhGiaVonUocTinh(): Decimal
+}
+
+class NguyenLieu {
+  - maNguyenLieu: String
+  - tenNguyenLieu: String
+  - donViGoc: String
+  - soLuongTon: Number
+  + nhapXuatKho(soLuong): void
+  + duBaoNhuCau(): Number
+}
+
+NhatKyAI -[hidden]right- NhanVien
+NhanVien -[hidden]right- DonHang
+DonHang -[hidden]right- BanPhucVu
+
+KhachHang -[hidden]right- HoaDon
+HoaDon -[hidden]right- GioHangTam
+NhatKyAI -[hidden]down- KhachHang
+
+NhatKyAI "0..*" --- "1" NhanVien : "  ra lệnh AI  "
+NhanVien "1" --- "0..*" DonHang : "   duyệt   "
+DonHang "0..*" --- "1" BanPhucVu : "  đặt QR  "
+
+NhanVien "1" -- "0..*" HoaDon : lập
+BanPhucVu "1" -- "0..*" HoaDon : tại bàn
+BanPhucVu "1" -- "0..1" GioHangTam : giữ tạm
+KhachHang "0..1" --- "0..*" HoaDon : "   ưu đãi   "
+
+HoaDon "1" *-- "1..*" ChiTietHoaDon : gồm
+ChiTietHoaDon "0..*" -- "1" SanPham : thuộc
+GioHangTam "1" ..> "0..*" SanPham : chọn
+SanPham "1" *-- "0..*" DinhMucPhaChe : định mức
+DinhMucPhaChe "0..*" -- "1" NguyenLieu : sử dụng
+@enduml

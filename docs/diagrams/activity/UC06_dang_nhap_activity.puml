@@ -1,0 +1,25 @@
+@startuml
+!include ../style.puml
+
+|Nhân sự nội bộ|
+start
+:Mở trang đăng nhập;
+repeat
+  :Nhập tên đăng nhập\nvà mật khẩu;
+  |Hệ thống|
+  if (Thông tin đăng\nnhập hợp lệ?) then ([Không: E1])
+    :Báo sai tài khoản\nhoặc mật khẩu;
+  else ([Đúng])
+    :Cấp phiên đăng nhập\nvà lưu mã phiên hoạt động;
+    if (Bật giới hạn\nmột thiết bị?) then ([Có])
+      :Thu hồi phiên trên\nthiết bị đăng nhập cũ;
+    else ([Không])
+    endif
+    :Chuyển hướng về trang\nđích hoặc bảng điều khiển;
+  endif
+  |Nhân sự nội bộ|
+  :Xem kết quả đăng nhập;
+repeat while (\nThất bại,\nthử lại?\n) is ([Có]) not (\n[Không])
+|Hệ thống|
+stop
+@enduml

@@ -1,0 +1,31 @@
+@startuml
+!include _style.puml
+
+|Quản trị viên|
+start
+:Truy cập mục Quản lý thực đơn\nvà định mức pha chế;
+:Chọn đồ uống cần thiết lập\nhoặc nhấn "Thêm món mới";
+
+|Hệ thống|
+:Hiển thị biểu mẫu thông tin món\nvà danh sách nguyên liệu kho;
+
+|Quản trị viên|
+:Nhập tên món, giá bán,\nchọn nguyên liệu và định lượng;
+:Nhấn "Lưu cấu hình";
+
+|Hệ thống|
+:Kiểm tra tính hợp lệ của giá bán\nvà định lượng nguyên liệu (> 0);
+if (Dữ liệu hợp lệ?) then (Không)
+  :Hiển thị thông báo lỗi nhập liệu;
+  |Quản trị viên|
+  :Điều chỉnh lại thông tin\nhoặc định lượng;
+else (Có)
+  |Hệ thống|
+  :Lưu thông tin món vào thực đơn;
+  :Lưu định mức pha chế và tính lại\ngiá vốn ước tính của đồ uống;
+  :Cập nhật danh sách & báo thành công;
+endif
+
+|Hệ thống|
+stop
+@enduml

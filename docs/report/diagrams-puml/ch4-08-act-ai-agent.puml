@@ -1,0 +1,34 @@
+@startuml
+!include _style.puml
+
+|Thu ngân|
+start
+:Nhập lệnh ngắn hoặc nói tiếng Việt\n(VD: "2 trà sữa L ít đá bàn 2");
+
+|Hệ thống|
+:Kiểm tra trạng thái bật AI &\nsàng lọc câu lệnh an toàn;
+if (Câu lệnh hợp lệ & an toàn?) then (Không)
+  :Từ chối xử lý &\nghi nhật ký cảnh báo;
+else (Có)
+  if (Bộ luật nhanh nhận diện được?) then (Có)
+    :Tách tên món, số lượng,\nkích cỡ, đường, đá, tên bàn;
+  else (Câu phức tạp)
+    :Tìm thông tin trong cẩm nang\nvà nhờ AI phân tích cấu trúc;
+  endif
+  :Đối chiếu giá thực đơn &\nlưu nhật ký Chờ duyệt;
+  :Hiển thị thẻ xem trước\ngiỏ hàng (Trước -> Sau);
+
+  |Thu ngân|
+  :Kiểm tra thẻ xem trước và\nchọn Xác nhận hoặc Hủy bỏ;
+
+  |Hệ thống|
+  if (Thu ngân xác nhận?) then (Có)
+    :Cập nhật món vào giỏ hàng\nvà ghi nhận đã xác nhận;
+  else (Hủy bỏ)
+    :Giữ nguyên\ngiỏ hàng cũ;
+  endif
+endif
+
+|Hệ thống|
+stop
+@enduml

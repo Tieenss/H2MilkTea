@@ -1,0 +1,29 @@
+@startuml
+!include _style.puml
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Người dùng\n(Thu ngân / Khách QR)" as User
+participant "Trình duyệt Web\n(Giao diện máy khách)" as Client
+participant "Máy chủ ứng dụng\n(Kết xuất & API)" as Server
+database "Cơ sở dữ liệu" as DB
+
+== Tải trang ban đầu phía máy chủ (SSR) ==
+User -> Client : Truy cập đường dẫn hệ thống
+Client -> Server : Gửi yêu cầu tải trang
+activate Server
+Server -> DB : Lấy dữ liệu thực đơn, cấu hình ban đầu
+DB --> Server : Trả về dữ liệu khởi tạo
+Server --> Client : Trả HTML hoàn chỉnh (nhanh, giấu khóa bí mật)
+deactivate Server
+
+== Tương tác tức thời phía máy khách (CSR) ==
+User -> Client : Chọn món, thêm giỏ hàng, đổi trạng thái
+activate Client
+Client -> Client : Cập nhật giao diện tức thì không tải lại trang
+Client -> Server : Gọi API lưu giao dịch / đồng bộ dữ liệu
+Server -> DB : Ghi nhận dữ liệu an toàn
+DB --> Server : Xác nhận lưu thành công
+Server --> Client : Phản hồi kết quả dạng dữ liệu nhẹ
+deactivate Client
+@enduml

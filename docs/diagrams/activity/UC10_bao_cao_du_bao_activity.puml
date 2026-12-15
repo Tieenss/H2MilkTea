@@ -1,0 +1,21 @@
+@startuml
+!include ../style.puml
+
+|Quản trị viên|
+start
+:Mở báo cáo thống kê\nhoặc dự báo tồn kho;
+:Chọn kỳ báo cáo và bộ lọc;
+|Hệ thống|
+if (Đúng quyền\nQuản trị?) then ([Không: E1])
+  :Báo lỗi không\ncó quyền xem;
+else ([Đúng])
+  :Tải dữ liệu hóa đơn\nvà lịch sử xuất kho;
+  if (Có phát sinh\ntrong kỳ?) then ([Không: E2])
+    :Báo chưa có\ndữ liệu kỳ này;
+  else ([Có])
+    :Tổng hợp doanh thu,\ndự báo tồn và vẽ biểu đồ;
+    :Xuất tệp Excel/CSV\nnếu quản trị viên chọn;
+  endif
+endif
+stop
+@enduml

@@ -1,0 +1,26 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 26
+
+actor "Khách hàng\nquét mã QR" as Guest
+
+rectangle "Đặt món qua mã QR (UC-04A)" {
+  usecase "UC-04A.1\nQuét QR xác thực\nbàn và xem thực đơn" as U1
+  usecase "UC-04A.2\nChọn món, kích cỡ,\nđường, đá, topping" as U2
+  usecase "UC-04A.3\nGửi đơn và theo dõi\ntrạng thái đơn" as U3
+  usecase "UC-04A.4\nHủy đơn khi đang\nchờ xác nhận" as U4
+  usecase "UC-04A.5\nHỏi đáp thực đơn\nvới Trợ lý AI" as U5
+  usecase "UC-04A.6\nGọi nhân viên\nhỗ trợ tại bàn" as U6
+}
+
+Guest -- U1
+Guest -- U2
+Guest -- U3
+
+U3 .up.> U1 : <<include>>
+U4 .left.> U3 : <<extend>>
+U5 .left.> U1 : <<extend>>
+U6 .left.> U1 : <<extend>>
+@enduml

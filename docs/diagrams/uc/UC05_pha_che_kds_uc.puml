@@ -1,0 +1,23 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 20
+skinparam ranksep 52
+
+actor "Nhân viên\npha chế" as Barista
+
+rectangle "Tiếp nhận và điều phối pha chế (UC-05)" {
+  usecase "UC-05.1\nXem hàng đợi đơn\npha chế theo bàn" as U1
+  usecase "UC-05.2\nChuyển trạng thái\nđang pha / hoàn tất" as U2
+  usecase "UC-05.5\nDọn các đơn cũ\nđã quá hạn" as U5
+  usecase "UC-05.3\nĐồng bộ trạng thái\nvề POS và khách" as U3
+  usecase "UC-05.4\nIn tem ly dán\nthức uống" as U4
+}
+
+Barista -- U1
+Barista -- U2
+
+U5 .up.> U1 : <<extend>>
+U2 ..> U3 : <<include>>
+U4 .up.> U2 : <<extend>>
+@enduml

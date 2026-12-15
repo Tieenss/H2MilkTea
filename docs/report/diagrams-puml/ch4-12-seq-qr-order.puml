@@ -1,0 +1,48 @@
+@startuml
+!include _style.puml
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Khách hàng QR" as Guest
+boundary "Giao diện\nQR" as UI
+control "Backend" as BE
+database "Database" as DB
+actor "Thu ngân" as Cashier
+
+Guest -> UI : Quét QR, chọn món & bấm "Gửi đơn"
+activate UI
+UI -> BE : guiDonDatMonQR(maBan, dsMon)
+activate BE
+BE -> DB : kiemTraBanVaLayGiaChuan(maBan, dsMon)
+activate DB
+DB --> BE : Trả về thông tin bàn & giá chuẩn
+deactivate DB
+BE -> DB : taoDonChoDuyet(maBan, dsMon)
+activate DB
+DB --> BE : Trả về mã theo dõi đơn
+deactivate DB
+BE --> UI : Hiển thị trạng thái "Chờ quầy xác nhận"
+BE --> Cashier : Thông báo có đơn QR mới
+deactivate BE
+
+alt Thu ngân duyệt đơn
+  Cashier -> BE : duyetDonQR(maDon)
+  activate BE
+  BE -> DB : capNhatDonVaGopGioBan(maDon, maBan)
+  activate DB
+  DB --> BE : Xác nhận đã duyệt & đồng bộ giỏ bàn
+  deactivate DB
+  BE --> UI : Cập nhật trạng thái "Đang chờ pha chế"
+  deactivate BE
+else Thu ngân từ chối đơn
+  Cashier -> BE : tuChoiDonQR(maDon, lyDo)
+  activate BE
+  BE -> DB : capNhatTrangThaiTuChoi(maDon, lyDo)
+  activate DB
+  DB --> BE : Đã lưu trạng thái & lý do từ chối
+  deactivate DB
+  BE --> UI : Hiển thị thông báo từ chối & lý do
+  deactivate BE
+end
+deactivate UI
+@enduml

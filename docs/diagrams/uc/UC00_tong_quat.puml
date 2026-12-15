@@ -1,0 +1,47 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 12
+skinparam ranksep 38
+
+actor "Quản trị viên" as Admin
+actor "Thu ngân /\nNhân viên POS" as Staff
+actor "Nhân viên\npha chế" as Barista
+actor "Khách hàng\nquét mã QR" as Guest
+
+Admin --|> Staff
+
+rectangle "Hệ thống quản lý bán hàng H2MilkTea" {
+  usecase "UC-06: Đăng nhập & phân quyền" as UC06
+  usecase "UC-05: Tiếp nhận & pha chế (KDS)" as UC05
+  usecase "UC-04B: Duyệt / từ chối đơn QR" as UC04B
+  usecase "UC-03: Ra lệnh Trợ lý AI" as UC03
+  usecase "UC-02: Đặt món & thanh toán POS" as UC02
+  usecase "UC-04A: Đặt món qua mã QR" as UC04A
+  usecase "UC-09: Chuyển bàn / gộp bàn" as UC09
+
+  usecase "UC-01: Quản lý thực đơn & định mức" as UC01
+  usecase "UC-07: Quản lý kho nguyên liệu" as UC07
+  usecase "UC-08: Quản lý bàn & sinh mã QR" as UC08
+  usecase "UC-10: Xem báo cáo & dự báo tồn" as UC10
+  usecase "UC-11: Cấu hình AI & nhật ký" as UC11
+  usecase "UC-12: Quản lý nhân sự & tài khoản" as UC12
+}
+
+Admin -- UC01
+Admin -- UC07
+Admin -- UC08
+Admin -- UC10
+Admin -- UC11
+Admin -- UC12
+
+Staff -- UC06
+Staff -- UC04B
+Staff -- UC03
+Staff -- UC02
+Staff -- UC09
+
+UC06 -- Barista
+UC05 -- Barista
+UC04A -- Guest
+@enduml

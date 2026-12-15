@@ -1,0 +1,26 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 20
+skinparam ranksep 54
+
+actor "Thu ngân /\nNhân viên POS" as Staff
+
+rectangle "Duyệt hoặc từ chối đơn đặt món QR (UC-04B)" {
+  usecase "UC-04B.1\nNhận thông báo\nđơn QR mới" as U1
+  usecase "UC-04B.2\nDuyệt đơn đưa vào\ngiỏ bàn và bếp KDS" as U2
+  usecase "UC-04B.3\nTừ chối đơn kèm\nlý do cho khách" as U3
+  usecase "UC-04B.4\nKiểm tra trạng thái\nchống duyệt trùng" as U4
+  usecase "UC-04B.5\nĐồng bộ kết quả\nRealtime về khách" as U5
+}
+
+Staff -- U1
+Staff -- U2
+Staff -- U3
+
+U2 ..> U4 : <<include>>
+U2 ..> U5 : <<include>>
+U3 ..> U5 : <<include>>
+U3 ..> U4 : <<include>>
+U4 -[hidden]down- U5
+@enduml

@@ -1,0 +1,52 @@
+@startuml
+!include _style.puml
+skinparam nodesep 22
+skinparam ranksep 46
+top to bottom direction
+
+package "Tầng Giao diện Web (Next.js App Router + React 19)" as UILayer {
+  [Quản trị Thực đơn,\nKho BOM & Báo cáo] as UI_Admin
+  [Khung Trợ lý AI\n(Preview Diff)] as UI_AI
+  [Bán hàng POS &\nQuản lý bàn] as UI_POS
+  [Màn hình Pha chế\n(KDS)] as UI_KDS
+  [Đặt món QR &\nTheo dõi đơn] as UI_QR
+}
+
+package "Tầng Bảo vệ Biên & API Nghiệp vụ (Middleware + 26 Route Handlers)" {
+  [Middleware Xác thực &\nĐiều hướng phân quyền] as MW
+  [Nhóm API Đồng bộ &\nSao lưu (7 endpoints)] as API_Admin
+  [Nhóm API Trợ lý AI &\nRAG (8 endpoints)] as API_AI
+  [Nhóm API Lõi POS\n(5 endpoints)] as API_POS
+  [Nhóm API QR & Bếp\n(6 endpoints)] as API_Order
+}
+
+package "Dữ liệu, Thời gian thực & Dịch vụ ngoài" {
+  [Cloudinary CDN\n(Lưu trữ ảnh món)] as CDN
+  [Google Gemini API\n(LLM Tầng 2)] as Gemini
+  [VietQR động\n(NAPAS247 / MBBank)] as Pay
+  database "Supabase PostgreSQL\n(15 bảng, RPC, RLS)" as DB
+  [Supabase Realtime\n(CDC Pub/Sub)] as RT
+}
+
+UI_Admin --> MW
+UI_AI --> MW
+UI_POS --> MW
+UI_KDS --> MW
+UI_QR --> MW
+
+MW --> API_Admin
+MW --> API_AI
+MW --> API_POS
+MW --> API_Order
+
+API_Admin --> CDN
+API_Admin --> DB
+API_AI --> Gemini
+API_AI --> DB
+API_POS --> Pay
+API_POS --> DB
+API_Order --> DB
+
+DB -> RT
+RT ..> UILayer : Đồng bộ tức thời\n(POS / KDS / QR)
+@enduml

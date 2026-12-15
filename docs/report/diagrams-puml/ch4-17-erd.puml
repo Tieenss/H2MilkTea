@@ -1,0 +1,158 @@
+@startuml
+!include _style.puml
+hide circle
+skinparam linetype ortho
+skinparam nodesep 20
+skinparam ranksep 30
+top to bottom direction
+
+entity "app_settings" as app_settings {
+  * key : VARCHAR(50) <<PK>>
+  --
+  value : JSONB
+}
+
+entity "DSNV" as DSNV {
+  * IDNV : VARCHAR(50) <<PK>>
+  --
+  Họ tên : VARCHAR(150)
+  Tài khoản : VARCHAR(50)
+  Vai trò : VARCHAR(30)
+}
+
+entity "ai_audit_logs" as ai_audit_logs {
+  * id : UUID <<PK>>
+  --
+  staff_id : VARCHAR(50)
+  source : VARCHAR(30)
+  status : VARCHAR(30)
+  latency_ms : INTEGER
+}
+
+entity "KHACHHANG" as KHACHHANG {
+  * IDKH : VARCHAR(50) <<PK>>
+  --
+  Tên khách hàng : VARCHAR(150)
+  Số điện thoại : VARCHAR(30)
+  Hạng thẻ : VARCHAR(30)
+}
+
+entity "DSBAN" as DSBAN {
+  * IDBAN : VARCHAR(50) <<PK>>
+  --
+  Tên bàn : VARCHAR(150)
+  Khu vực : VARCHAR(30)
+  Trạng thái : VARCHAR(30)
+}
+
+entity "HOADON" as HOADON {
+  * IDHOADON : VARCHAR(50) <<PK>>
+  --
+  * IDBAN : VARCHAR(50) <<FK>>
+  Nhân viên : VARCHAR(150)
+  Khách hàng : VARCHAR(150)
+  Tổng tiền : NUMERIC
+  idempotency_key : VARCHAR(50) <<UQ>>
+}
+
+entity "pos_orders" as pos_orders {
+  * id : UUID <<PK>>
+  --
+  * table_id : VARCHAR(50) <<FK>>
+  source : VARCHAR(30)
+  order_status : VARCHAR(30)
+  kitchen_status : VARCHAR(30)
+  invoice_id : VARCHAR(50)
+}
+
+entity "pos_cart_drafts" as pos_cart_drafts {
+  * table_id : VARCHAR(50) <<PK,FK>>
+  --
+  cart : JSONB
+  version : BIGINT
+  updated_by : UUID
+}
+
+entity "HOADONDETAIL" as HOADONDETAIL {
+  * IDHOADONDETAIL : VARCHAR(50) <<PK>>
+  --
+  * IDHOADON : VARCHAR(50) <<FK>>
+  * IDSP : VARCHAR(50) <<FK>>
+  Số lượng : NUMERIC
+  Thành tiền : NUMERIC
+}
+
+entity "DMHH" as DMHH {
+  * IDSP : VARCHAR(50) <<PK>>
+  --
+  Tên sản phẩm : VARCHAR(150)
+  Loại hàng : VARCHAR(30)
+  Giá bán : NUMERIC
+}
+
+entity "CAUHINH" as CAUHINH {
+  * IDCauHinh : VARCHAR(50) <<PK>>
+  --
+  * IDSP : VARCHAR(50) <<FK>>
+  * IDNguyenLieu : VARCHAR(50) <<FK>>
+  Số lượng quy đổi : NUMERIC
+}
+
+entity "NGUYENLIEU" as NGUYENLIEU {
+  * IDNguyenLieu : VARCHAR(50) <<PK>>
+  --
+  Tên nguyên liệu : VARCHAR(150)
+  Đơn vị gốc : VARCHAR(30)
+  Số lượng tồn : NUMERIC
+}
+
+entity "NHACUNGCAP" as NHACUNGCAP {
+  * IDNCC : VARCHAR(50) <<PK>>
+  --
+  Tên nhà cung cấp : VARCHAR(150)
+  Số điện thoại : VARCHAR(30)
+}
+
+entity "KIEMKEKHO" as KIEMKEKHO {
+  * IDKiemKe : VARCHAR(50) <<PK>>
+  --
+  * IDNguyenLieu : VARCHAR(50) <<FK>>
+  Nhân viên : VARCHAR(150)
+  Chênh lệch : NUMERIC
+}
+
+entity "NHAPXUATKHO" as NHAPXUATKHO {
+  * IDPhieu : VARCHAR(50) <<PK>>
+  --
+  * IDNguyenLieu : VARCHAR(50) <<FK>>
+  * IDNCC : VARCHAR(50) <<FK>>
+  Loại phiếu : VARCHAR(30)
+  Số lượng : NUMERIC
+}
+
+' Hàng 1: app_settings - DSNV - KHACHHANG - DSBAN
+DSNV ..> app_settings
+DSNV ||--o{ ai_audit_logs
+DSNV ||--o{ HOADON
+KHACHHANG ||--o{ HOADON
+DSBAN ||--o{ HOADON
+DSBAN ||--o{ pos_orders
+DSBAN ||--o| pos_cart_drafts
+HOADON |o--o{ pos_orders
+HOADON ||--|{ HOADONDETAIL
+
+DMHH ||--o{ HOADONDETAIL
+DMHH ||--o{ CAUHINH
+NGUYENLIEU ||--o{ CAUHINH
+NGUYENLIEU ||--o{ KIEMKEKHO
+NGUYENLIEU ||--o{ NHAPXUATKHO
+NHACUNGCAP ||--o{ NHAPXUATKHO
+
+' Ép gói gọn 3 cột dọc để chiều ngang <= 2350px
+ai_audit_logs -[hidden]down- DMHH
+DMHH -[hidden]down- CAUHINH
+HOADONDETAIL -[hidden]down- NGUYENLIEU
+NGUYENLIEU -[hidden]down- KIEMKEKHO
+pos_cart_drafts -[hidden]down- NHACUNGCAP
+NHACUNGCAP -[hidden]down- NHAPXUATKHO
+@enduml

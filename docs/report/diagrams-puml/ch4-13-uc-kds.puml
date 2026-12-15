@@ -1,0 +1,24 @@
+@startuml
+!include _style.puml
+left to right direction
+
+actor "Nhân viên pha chế\n(Quầy bếp)" as Barista
+
+rectangle "Phân hệ Pha chế & Điều phối bếp" {
+  usecase "Đăng nhập" as UC_Login
+  usecase "Nhận danh sách đơn\nchờ pha chế" as UC_Queue
+  usecase "Cập nhật trạng thái\npha chế" as UC_Status
+  usecase "In tem nhãn\ndán từng ly" as UC_Label
+  usecase "Tra cứu công thức\npha chế chuẩn" as UC_Recipe
+}
+
+Barista -- UC_Queue
+Barista -- UC_Status
+Barista -- UC_Label
+Barista -- UC_Recipe
+
+UC_Queue ..> UC_Login : <<include>>
+UC_Status ..> UC_Login : <<include>>
+UC_Label ..> UC_Login : <<include>>
+UC_Recipe ..> UC_Login : <<include>>
+@enduml

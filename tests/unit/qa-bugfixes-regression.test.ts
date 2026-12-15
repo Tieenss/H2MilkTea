@@ -18,6 +18,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 import { GET as backupExportGET } from '@/app/api/backup/export/route';
+import { POST as sessionPOST, GET as sessionGET } from '@/app/api/auth/session/route';
 
 describe('QA Bugfixes Regression Suite', () => {
   beforeEach(() => {
@@ -189,5 +190,119 @@ describe('QA Bugfixes Regression Suite', () => {
     expect(json.success).toBe(true);
     expect(json.backup.summary.DMHH).toBe(1);
     expect(json.backup.data.pos_cart_drafts).toEqual([]);
+  });
+
+  it('5. Session API offloads session_history to app_settings and strips it from user_metadata to prevent HTTP 494 cookie bloat', async () => {
+    const appSettingsStore = new Map<string, any>();
+    const targetUserId = '11111111-1111-4111-8111-111111111111';
+    const userObj: any = {
+      id: targetUserId,
+      email: 'admin@h2.com',
+      user_metadata: {
+        username: 'admin',
+        role: 'Admin',
+        // Giả lập user_metadata cũ đang bị phình to bởi session_history
+        session_history: [
+          {
+            sessionId: 'sess_legacy_01',
+            userId: targetUserId,
+            username: 'admin',
+            deviceName: 'Chrome trên Windows',
+            deviceType: 'desktop',
+            userAgent: 'Mozilla/5.0 Legacy',
+            ipAddress: '127.0.0.1',
+            loginAt: Date.now() - 120000,
+            lastActiveAt: Date.now() - 120000,
+            status: 'active',
+          },
+        ],
+      },
+    };
+
+    mockGetAuthenticatedStaff.mockResolvedValue({
+      id: targetUserId,
+      email: 'admin@h2.com',
+      user_metadata: { username: 'admin', role: 'Admin' },
+    });
+    mockGetStaffRole.mockResolvedValue({ isAdmin: true, role: 'Admin' });
+    mockCreateAdminSupabaseClient.mockReturnValue({
+      from: (table: string) => {
+        if (table === 'app_settings') {
+          return {
+            select: () => ({
+              eq: (_col: string, val: string) => ({
+                maybeSingle: async () => ({
+                  data: appSettingsStore.has(val) ? { value: appSettingsStore.get(val) } : null,
+                  error: null,
+                }),
+              }),
+              like: async (_col: string, pattern: string) => {
+                const prefix = pattern.replace(/%$/, '');
+                const rows = Array.from(appSettingsStore.entries())
+                  .filter(([k]) => k.startsWith(prefix))
+                  .map(([key, value]) => ({ key, value }));
+                return { data: rows, error: null };
+              },
+            }),
+            upsert: async (row: { key: string; value: any }) => {
+              appSettingsStore.set(row.key, row.value);
+              return { data: row, error: null };
+            },
+          };
+        }
+        return { select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) };
+      },
+      channel: () => ({
+        subscribe: async () => {},
+        send: async () => {},
+      }),
+      removeChannel: async () => {},
+      auth: {
+        admin: {
+          getUserById: async () => ({ data: { user: userObj }, error: null }),
+          listUsers: async () => ({ data: { users: [userObj] }, error: null }),
+          updateUserById: async (_id: string, payload: { user_metadata: Record<string, any> }) => {
+            userObj.user_metadata = { ...payload.user_metadata };
+            return { data: { user: userObj }, error: null };
+          },
+        },
+      },
+    });
+
+    // 1. Kiểm tra phiên legacy -> Tự động migrate sang app_settings và xóa session_history khỏi user_metadata
+    const checkLegacyRes = await sessionGET(
+      new NextRequest(`http://localhost:3000/api/auth/session?userId=${targetUserId}&sessionId=sess_legacy_01`)
+    );
+    const checkLegacyJson = await checkLegacyRes.json();
+    expect(checkLegacyJson.valid).toBe(true);
+    expect(userObj.user_metadata.session_history).toBeNull();
+    expect(Array.isArray(appSettingsStore.get(`user_session_history:${targetUserId}`))).toBe(true);
+
+    // 2. Đăng nhập phiên mới -> Lưu lịch sử vào app_settings, tuyệt đối không nhồi vào user_metadata
+    const postRes = await sessionPOST(
+      new NextRequest('http://localhost:3000/api/auth/session', {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: targetUserId,
+          username: 'admin',
+          sessionId: 'sess_new_02',
+          deviceInfo: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0',
+          enforceSingleSession: false,
+        }),
+      })
+    );
+    const postJson = await postRes.json();
+    expect(postJson.success).toBe(true);
+    expect(userObj.user_metadata.session_history).toBeNull();
+    const storedHistory = appSettingsStore.get(`user_session_history:${targetUserId}`);
+    expect(storedHistory).toHaveLength(2);
+
+    // 3. Admin xem danh sách phiên -> Vẫn đọc đầy đủ lịch sử từ app_settings
+    const listRes = await sessionGET(
+      new NextRequest('http://localhost:3000/api/auth/session?action=list&username=admin')
+    );
+    const listJson = await listRes.json();
+    expect(listJson.success).toBe(true);
+    expect(listJson.accounts[0].sessionHistory).toHaveLength(2);
   });
 });

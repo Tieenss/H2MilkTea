@@ -1,0 +1,25 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 20
+skinparam ranksep 52
+
+actor "Thu ngân /\nNhân viên POS" as Staff
+
+rectangle "Đặt món và thanh toán tại quầy (UC-02)" {
+  usecase "UC-02.1\nChọn bàn và thêm\nmón vào giỏ tạm" as U1
+  usecase "UC-02.3\nThanh toán tiền mặt\nhoặc VietQR" as U3
+  usecase "UC-02.2\nĐồng bộ giỏ hàng\nđa thiết bị" as U2
+  usecase "UC-02.5\nGắn khách hàng,\náp dụng ưu đãi" as U5
+  usecase "UC-02.6\nIn hóa đơn và\nkiểm toán BOM" as U6
+  usecase "UC-02.4\nĐối soát chuyển\nkhoản SePay" as U4
+}
+
+Staff -- U1
+Staff -- U3
+
+U1 ..> U2 : <<include>>
+U5 .up.> U1 : <<extend>>
+U3 ..> U6 : <<include>>
+U4 .up.> U3 : <<extend>>
+@enduml

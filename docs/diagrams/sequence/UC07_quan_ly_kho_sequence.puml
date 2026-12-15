@@ -1,0 +1,32 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Quản trị viên" as Admin
+boundary "Màn hình\nquản lý kho" as UI
+control "Bộ xử lý\ndữ liệu kho" as API
+entity "CSDL\n(Phiếu, Tồn)" as DB
+
+Admin -> UI : Nhập phiếu kho\nhoặc kiểm kê
+activate UI
+UI -> API : Gửi chứng từ\nnguyên liệu
+activate API
+API -> API : Kiểm tra quyền\nvà số lượng
+alt E1
+  API --> UI : Báo lỗi quyền
+  UI --> Admin : Không đủ quyền
+else <U+00A0><U+00A0>E2
+  API --> UI : Báo lỗi số liệu
+  UI --> Admin : Sửa lại phiếu
+else <U+00A0><U+00A0>Hợp lệ
+  API -> DB : Lưu phiếu nhập/\nxuất, kiểm kê
+  DB --> API : Xác nhận lưu
+  API -> DB : Cập nhật tồn,\nxét cảnh báo
+  DB --> API : Trả tồn mới
+  API --> UI : Thành công
+  UI --> Admin : Cập nhật tồn
+end
+deactivate API
+deactivate UI
+@enduml

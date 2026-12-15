@@ -1,0 +1,24 @@
+@startuml
+!include _style.puml
+
+|Nhân viên pha chế|
+start
+:Mở màn hình điều phối pha chế;
+
+|Hệ thống|
+:Hiển thị hàng đợi đơn theo thứ tự\nthời gian và cảnh báo đơn chờ lâu;
+
+|Nhân viên pha chế|
+:Chọn đơn hàng hoặc xem công thức\npha chế chuẩn của món;
+:Bấm "Bắt đầu làm" và in tem nhãn\ndán lên từng ly;
+
+|Hệ thống|
+:Cập nhật trạng thái "Đang pha chế"\nvà đồng bộ tiến độ tới khách hàng;
+
+|Nhân viên pha chế|
+:Hoàn tất pha chế và bấm "Làm xong";
+
+|Hệ thống|
+:Chuyển trạng thái "Sẵn sàng phục vụ"\nvà báo cho thu ngân / khách nhận đồ;
+stop
+@enduml

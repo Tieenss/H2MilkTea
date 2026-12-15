@@ -1,0 +1,23 @@
+@startuml
+!include ../style.puml
+
+|Khách hàng quét mã QR|
+start
+:Quét mã QR tại bàn;
+|Hệ thống|
+if (Bàn đang\nphục vụ?) then ([Không: E1])
+  :Báo bàn không\nkhả dụng;
+else ([Có])
+  :Hiển thị thực đơn\nvà Trợ lý hỏi đáp;
+  |Khách hàng quét mã QR|
+  :Chọn món, tùy chọn\nvà bấm gửi đơn;
+  |Hệ thống|
+  if (Vượt 5 đơn\n/ phút?) then ([Có: E2])
+    :Từ chối tạm thời,\nbáo thử lại sau;
+  else ([Không])
+    :Xác thực QR và\nlưu đơn chờ duyệt;
+    :Phát đơn mới\nvề màn hình POS;
+  endif
+endif
+stop
+@enduml

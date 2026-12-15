@@ -1,0 +1,28 @@
+@startuml
+!include ../style.puml
+left to right direction
+skinparam nodesep 18
+skinparam ranksep 52
+
+actor "Quản trị viên" as Admin
+
+rectangle "Quản lý nhân sự và tài khoản (UC-12)" {
+  usecase "UC-12.1\nXem danh sách\nnhân viên" as U1
+  usecase "UC-12.2\nTạo tài khoản và\nhồ sơ nhân viên" as U2
+  usecase "UC-12.3\nCập nhật thông tin,\nvai trò hoặc xóa" as U3
+  usecase "UC-12.4\nThu hồi phiên đăng\nnhập từ xa" as U4
+  usecase "UC-12.5\nCấu hình giới hạn\nphiên đơn thiết bị" as U5
+  usecase "UC-06.5\nKiểm tra quyền\ntruy cập (RBAC)" as Auth
+}
+
+Admin -- U1
+Admin -- U2
+Admin -- U3
+
+U4 .up.> U1 : <<extend>>
+U5 .up.> U1 : <<extend>>
+U2 ..> Auth : <<include>>
+U3 ..> Auth : <<include>>
+U4 ..> Auth : <<include>>
+U5 ..> Auth : <<include>>
+@enduml

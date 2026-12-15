@@ -1,0 +1,19 @@
+@startuml
+!include ../style.puml
+
+|Quản trị viên|
+start
+:Mở trang cấu hình\nvà nhật ký AI;
+:Chọn cấu hình AI / FAQ / RAG\nhoặc tra cứu nhật ký;
+|Hệ thống|
+if (Đúng quyền\nQuản trị viên?) then ([Không: E1])
+  :Từ chối và báo\nlỗi phân quyền;
+else ([Đúng])
+  if (Tác vụ\nđã chọn?) then ([Cấu hình / Tri thức])
+    :Lưu bật/tắt AI,\nFAQ và tài liệu RAG;
+  else ([Tra cứu nhật ký])
+    :Tải và hiển thị bảng\nnhật ký kiểm toán AI;
+  endif
+endif
+stop
+@enduml

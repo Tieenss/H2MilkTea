@@ -1,0 +1,25 @@
+@startuml
+!include _style.puml
+
+|Khách hàng|
+start
+:Đến quầy hoặc gọi món\ntrực tiếp với nhân viên;
+
+|Thu ngân|
+:Ghi tay danh sách món,\nđường, đá, topping vào sổ;
+:Nhẩm tính tổng tiền\nvà thu tiền mặt / chụp ảnh;
+:Chuyển phiếu giấy\nsang khu vực pha chế;
+
+|Pha chế|
+:Đọc phiếu giấy\n(dễ thất lạc hoặc nhầm ghi chú);
+if (Thông tin món rõ ràng?) then (Không)
+  :Hỏi vọng lại quầy thu ngân\nđể xác nhận lại món;
+else (Có)
+endif
+:Pha chế đồ uống theo yêu cầu;
+:Giao đồ uống cho khách;
+
+|Thu ngân|
+:Cuối ca cộng sổ giấy\nvà đối chiếu tiền thủ công;
+stop
+@enduml

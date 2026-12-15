@@ -1,0 +1,37 @@
+@startuml
+!include _style.puml
+left to right direction
+skinparam nodesep 16
+skinparam ranksep 55
+
+actor "Quản trị viên\n(Chủ quán)" as Admin
+
+rectangle "Phân hệ Quản trị viên" {
+  usecase "Đăng nhập" as UC_Login
+
+  usecase "Quản lý thực đơn &\nnguyên liệu" as UC_Menu
+  usecase "Thêm / sửa món ăn,\nđồ uống" as UC_EditItem
+  usecase "Cấu hình định mức\npha chế từng món" as UC_BOM
+  usecase "Nhập / xuất / kiểm kê\nkho nguyên liệu" as UC_Stock
+
+  usecase "Quản trị nhân sự,\nbàn & hệ thống" as UC_Sys
+  usecase "Quản lý tài khoản\nnhân viên & phân quyền" as UC_Account
+  usecase "Quản lý sơ đồ bàn &\nin mã QR bàn" as UC_TableQR
+  usecase "Cấu hình trợ lý AI &\nxem nhật ký hoạt động" as UC_AICfg
+  usecase "Xem báo cáo doanh thu &\ndự báo nhập kho" as UC_Stats
+}
+
+Admin -- UC_Menu
+Admin -- UC_Sys
+
+UC_Menu ..> UC_Login : <<include>>
+UC_Menu <.. UC_EditItem : <<extend>>
+UC_Menu <.. UC_BOM : <<extend>>
+UC_Menu <.. UC_Stock : <<extend>>
+
+UC_Sys ..> UC_Login : <<include>>
+UC_Sys <.. UC_Account : <<extend>>
+UC_Sys <.. UC_TableQR : <<extend>>
+UC_Sys <.. UC_AICfg : <<extend>>
+UC_Sys <.. UC_Stats : <<extend>>
+@enduml

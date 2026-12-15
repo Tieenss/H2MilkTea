@@ -1,0 +1,43 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Quản trị viên" as Admin
+boundary "Màn hình cấu\nhình & log AI" as UI
+control "Bộ xử lý AI,\nFAQ, RAG" as API
+entity "CSDL\n(Cấu hình, Log)" as DB
+
+alt Cấu hình / FAQ / RAG
+  Admin -> UI : Bật tắt AI hoặc\nsửa FAQ, RAG
+  activate UI
+  UI -> API : Gửi cấu hình mới
+  activate API
+  alt E1
+    API --> UI : Sai vai trò
+    UI --> Admin : Báo lỗi quyền
+  else <U+00A0><U+00A0>Đúng quyền
+    API -> DB : Lưu cấu hình\nvà kho tri thức
+    DB --> API : Đã lưu
+    API --> UI : Thành công
+    UI --> Admin : Đã áp dụng
+  end
+  deactivate API
+  deactivate UI
+else <U+00A0><U+00A0>Tra cứu nhật ký
+  Admin -> UI : Lọc nhật ký AI
+  activate UI
+  UI -> API : Tải nhật ký AI
+  activate API
+  alt E1
+    API --> UI : Lỗi phân quyền
+  else <U+00A0><U+00A0>Đúng quyền
+    API -> DB : Truy vấn log AI
+    DB --> API : Trả danh sách
+    API --> UI : Hiện bảng log
+  end
+  deactivate API
+  UI --> Admin : Xem chi tiết
+  deactivate UI
+end
+@enduml

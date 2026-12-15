@@ -1,0 +1,28 @@
+@startuml
+!include ../style.puml
+
+|Hệ thống|
+start
+:Đẩy đơn đã duyệt vào\nhàng đợi màn hình KDS;
+|Nhân viên pha chế|
+:Xem chi tiết món, đường,\nđá, topping trên KDS;
+:Bấm bắt đầu pha chế;
+|Hệ thống|
+:Chuyển trạng thái đơn\nsang đang pha chế;
+|Nhân viên pha chế|
+if (Cần in\ntem ly?) then ([Có])
+  :Bấm in tem dán ly;
+  |Hệ thống|
+  if (Máy in LAN\nsẵn sàng?) then ([Không: E1])
+    :Báo lỗi kết nối máy in;
+  else ([Có])
+    :Gửi lệnh in tem ly;
+  endif
+else ([Không])
+endif
+|Nhân viên pha chế|
+:Pha chế xong và bấm\nhoàn thành món;
+|Hệ thống|
+:Chuyển trạng thái sẵn sàng\nvà đồng bộ POS, khách;
+stop
+@enduml

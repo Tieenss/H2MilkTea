@@ -1,0 +1,31 @@
+@startuml
+!include ../style.puml
+
+|Thu ngân / Nhân viên POS|
+start
+:Mở sơ đồ bàn,\nchọn bàn nguồn;
+repeat
+  :Chọn bàn đích và xác nhận;
+  |Hệ thống|
+  if (Còn phiên?) then ([Không: E1])
+    :Báo lỗi\nhết phiên;
+  else ([Còn])
+    if (Hai bàn\nhợp lệ?) then ([Không: E2])
+      :Báo lỗi\nsai bàn;
+    else ([Hợp lệ])
+      :Khóa hai bàn theo\nthứ tự mã bàn;
+      if (Đích\ncó giỏ?) then ([Có])
+        :Gộp món vào giỏ\nbàn đích;
+      else ([Chưa])
+        :Chuyển giỏ sang\nbàn đích;
+      endif
+      :Cập nhật trạng thái\nhai bàn và đơn;
+      :Phát đồng bộ\nRealtime;
+    endif
+  endif
+  |Thu ngân / Nhân viên POS|
+  :Xem kết quả thao tác;
+repeat while (\nThất bại,\nthử lại?\n) is ([Có]) not (\n[Không])
+|Hệ thống|
+stop
+@enduml

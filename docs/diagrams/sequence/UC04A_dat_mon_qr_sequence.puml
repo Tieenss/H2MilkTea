@@ -1,0 +1,39 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Khách hàng\nquét QR" as Guest
+boundary "Trang đặt\nmón QR" as UI
+control "Bộ xử lý\nđơn QR" as API
+entity "CSDL\n(Bàn, Đơn)" as DB
+entity "Kênh\nRealtime" as RT
+
+Guest -> UI : Quét mã QR\ntại bàn
+activate UI
+UI -> API : Kiểm tra bàn,\ntải thực đơn
+activate API
+alt E1
+  API --> UI : Bàn ngừng\nphục vụ
+  UI --> Guest : Báo lỗi bàn
+else <U+00A0><U+00A0>Hợp lệ
+  API --> UI : Trả thực đơn
+  deactivate API
+  Guest -> UI : Chọn món và\nbấm gửi đơn
+  UI -> API : Gửi danh sách\nmón đặt
+  activate API
+  API -> API : Kiểm tra tần suất\nvà mã QR
+  alt E2
+    API --> UI : Quá 5 đơn/phút
+    UI --> Guest : Thử lại sau
+  else <U+00A0><U+00A0>Hợp lệ
+    API -> DB : Lưu đơn chờ\nquầy xác nhận
+    DB --> API : Trả mã theo dõi
+    API ->> RT : Báo đơn mới
+    API --> UI : Đã tiếp nhận
+    UI --> Guest : Hiện tiến độ
+  end
+  deactivate API
+end
+deactivate UI
+@enduml

@@ -1,0 +1,27 @@
+@startuml
+!include _style.puml
+
+|Khách hàng QR|
+start
+:Quét mã QR dán trên bàn\nđể mở thực đơn trực tuyến;
+:Chọn đồ uống, kích cỡ, đường, đá,\ntopping rồi bấm "Gửi đơn";
+
+|Hệ thống|
+:Kiểm tra tính hợp lệ của bàn,\nmã QR và giới hạn gửi đơn;
+:Tính lại giá bán chuẩn từ thực đơn\nvà lưu đơn trạng thái Chờ duyệt;
+:Báo đơn mới về màn hình thu ngân;
+
+|Thu ngân|
+:Kiểm tra đơn khách vừa gửi và\nchọn Duyệt đơn hoặc Từ chối kèm lý do;
+
+|Hệ thống|
+if (Thu ngân duyệt đơn?) then (Duyệt đơn)
+  :Gộp món vừa duyệt\nvào giỏ hàng bàn;
+  :Đẩy đơn sang bếp (KDS) &\ncập nhật tiến độ cho khách;
+else (Từ chối)
+  :Cập nhật trạng thái "Đã từ chối"\nvà báo về điện thoại khách;
+endif
+
+|Hệ thống|
+stop
+@enduml

@@ -1,0 +1,37 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Quản trị viên" as Admin
+boundary "Màn hình\nthực đơn & BOM" as UI
+control "Bộ xử lý\ndữ liệu & AI" as API
+entity "Cơ sở dữ liệu\n(Món, BOM)" as DB
+
+Admin -> UI : Mở form món\nvà định mức
+activate UI
+opt Dùng gợi ý AI
+  UI -> API : Gửi mô tả món\ncần tạo nhanh
+  activate API
+  API --> UI : Trả gợi ý món\nvà định mức
+  deactivate API
+end
+Admin -> UI : Bấm lưu
+UI -> API : Gửi dữ liệu món\nvà công thức
+activate API
+API -> API : Kiểm tra quyền\nvà dữ liệu
+alt E1
+  API --> UI : Báo lỗi quyền
+  UI --> Admin : Không đủ quyền
+else <U+00A0><U+00A0>E2
+  API --> UI : Báo lỗi dữ liệu
+  UI --> Admin : Nhập lại form
+else <U+00A0><U+00A0>Hợp lệ
+  API -> DB : Lưu món và\nđịnh mức BOM
+  DB --> API : Xác nhận lưu
+  API --> UI : Trả kết quả
+  UI --> Admin : Cập nhật menu
+end
+deactivate API
+deactivate UI
+@enduml

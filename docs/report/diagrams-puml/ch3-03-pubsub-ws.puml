@@ -1,0 +1,15 @@
+@startuml
+!include _style.puml
+top to bottom direction
+
+database "Cơ sở dữ liệu\n(Phát hiện thay đổi)" as DB
+rectangle "Kênh truyền phát thời gian thực\n(Publish / Subscribe)" as Hub
+rectangle "Màn hình Thu ngân\n(Nhận đơn chờ duyệt)" as POS
+rectangle "Màn hình Pha chế\n(Nhận đơn đã duyệt)" as KDS
+rectangle "Điện thoại Khách QR\n(Xem tiến độ món)" as Guest
+
+DB --> Hub : Phát sự kiện ngay khi lưu dữ liệu mới
+Hub --> POS : Cập nhật tức thời\n(dưới 1-2 giây)
+Hub --> KDS : Đẩy đơn vào hàng đợi\npha chế
+Hub --> Guest : Hiển thị trạng thái\nđang làm / hoàn thành
+@enduml
