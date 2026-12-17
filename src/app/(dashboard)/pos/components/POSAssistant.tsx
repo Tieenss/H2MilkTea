@@ -5,6 +5,12 @@ import { Bot, Check, Loader2, Mic, Send, X, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearanceSettings';
+import authUtils from '@/utils/authUtils';
+import {
+  resolveChatAccountKey,
+  getPosChatStorageKey,
+  purgeLegacyUnscopedChatStorage,
+} from '@/lib/ai/chatStorage';
 import type { Table, Product } from '../types/pos';
 
 interface SpeechRecognitionResultItem {
@@ -95,9 +101,32 @@ export function POSAssistant({
   const [autoSubmitVoice, setAutoSubmitVoice] = useState(true);
   const [voiceSilenceTimeoutMs, setVoiceSilenceTimeoutMs] = useState(1500);
 
-  const storageKey = `h2-pos-ai-chat:${selectedTableName}`;
-  const loadedStorageKeyRef = useRef<string | null>(null);
+  const [accountKey, setAccountKey] = useState<string | null>(null);
+  const [loadedStorageKey, setLoadedStorageKey] = useState<string | null>(null);
+  const storageKey = accountKey ? getPosChatStorageKey(accountKey, selectedTableName) : null;
   const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    const syncAccount = () => {
+      purgeLegacyUnscopedChatStorage();
+      const userData = authUtils.getUserData() as Record<string, unknown> | null;
+      setAccountKey(resolveChatAccountKey(userData));
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === 'userData' || e.key === 'authToken') {
+        syncAccount();
+      }
+    };
+
+    syncAccount();
+    window.addEventListener('h2_auth_changed', syncAccount);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('h2_auth_changed', syncAccount);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   // Đồng bộ cỡ chữ và font chữ Chatbot từ Appearance Settings
   useEffect(() => {
@@ -134,30 +163,41 @@ export function POSAssistant({
   }, []);
 
   useEffect(() => {
+    if (!storageKey) {
+      setMessages([]);
+      setItems([]);
+      setTargetTable(null);
+      setAction('none');
+      setLoadedStorageKey(null);
+      return;
+    }
+
     try {
       const saved = window.localStorage.getItem(storageKey);
       setMessages(saved ? (JSON.parse(saved) as ChatMessage[]) : []);
-      loadedStorageKeyRef.current = storageKey;
+      setLoadedStorageKey(storageKey);
     } catch (error) {
       console.error('Không thể tải lịch sử chat POS:', error);
       setMessages([]);
+      setLoadedStorageKey(storageKey);
     }
   }, [storageKey]);
 
   useEffect(() => {
-    if (loadedStorageKeyRef.current !== storageKey) return;
+    if (!storageKey || loadedStorageKey !== storageKey) return;
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(messages.slice(-20)));
     } catch (error) {
       console.error('Không thể lưu lịch sử chat POS:', error);
     }
-  }, [messages, storageKey]);
+  }, [messages, storageKey, loadedStorageKey]);
 
   function clearHistory() {
     setMessages([]);
     setItems([]);
     setTargetTable(null);
     setAction('none');
+    if (!storageKey) return;
     try {
       window.localStorage.removeItem(storageKey);
     } catch {}

@@ -59,3 +59,22 @@
 1. **Kiểm thử Live Gemini API thực tế:** Bộ adversarial hiện kiểm tra 100% logic deterministic, bảo mật, ERP, Customer Chat và trường hợp LLM trả JSON lỗi/vượt giới hạn (qua mock `fetch`), chưa chạy live call tốn quota tới Gemini API. Khi triển khai môi trường thật có `GEMINI_API_KEY`, cần chạy bổ sung kiểm thử live cho các câu diễn đạt quá tự do ngoài `ruleEngine`.
 2. **Đa dạng `store_recipes.json`:** Hiện `store_recipes.json` mới có 8 hồ sơ công thức chi tiết trong tổng số 53 món của `DMHH.json`. Các món chưa có hồ sơ chi tiết sẽ được bot trả lời trung thực là chưa công bố bảng thành phần — quán nên bổ sung dần trên màn hình cấu hình AI để khách QR tra cứu đầy đủ hơn.
 3. **Đồng bộ phản hồi thực tế từ nhân viên:** Nên gắn các câu nhân viên/khách ngoài quán khiến bot lúng túng từ `ai_audit_logs` bổ sung định kỳ vào `tests/eval/ai-adversarial.test.ts` trước mỗi lần trích lọc sang `master`.
+
+---
+
+## 4. Kế hoạch phát triển tương lai (Roadmap)
+
+### 4.1. Phương án 1 — Cô lập lịch sử chat AI theo tài khoản trên trình duyệt (Đã hoàn thành)
+- **Mục tiêu:** Chặn dứt điểm lỗi rò rỉ dữ liệu phân quyền (RBAC leak) trên máy POS dùng chung giữa Admin/Quản lý và Thu ngân.
+- **Đã triển khai:**
+  - Tách namespace lưu trữ `localStorage` theo tài khoản (`v2:<accountKey>` trong `src/lib/ai/chatStorage.ts`) cho cả `GlobalAssistant` và `POSAssistant`.
+  - Đồng bộ tức thì khi đăng nhập/đăng xuất qua sự kiện `h2_auth_changed` và `storage`, hủy các request AI đang chạy dở (`requestIdRef`) và reset trắng giao diện ngay lập tức khi đổi tài khoản.
+  - Tự động dọn sạch các key legacy không phân tài khoản (`h2_global_assistant_sessions_v1`, `h2_global_assistant_messages`, `h2_global_assistant_history`, `h2-pos-ai-chat:*`) khi đăng xuất trong `authUtils.clearAuthData()` (fail-closed, không migrate dữ liệu cũ sang tài khoản sau).
+- **Giới hạn còn lại (chủ động chấp nhận ở Phương án 1):** Dữ liệu hội thoại vẫn nằm cục bộ theo từng trình duyệt/thiết bị nên chưa đồng bộ giữa máy tính quầy và điện thoại, đồng thời người có quyền truy cập trực tiếp DevTools `localStorage` trên cùng trình duyệt vẫn có thể đọc các khóa `v2` cục bộ.
+
+### 4.2. Phương án 2 — Lưu & đồng bộ lịch sử chat AI theo tài khoản trên Supabase (Kế hoạch phát triển sau)
+- **Mục tiêu:** Đồng bộ lịch sử hội thoại AI xuyên suốt đa thiết bị (máy quầy, laptop quản lý, điện thoại) và tăng cường bảo mật ở tầng database.
+- **Phạm vi dự kiến:**
+  - Tạo bảng `ai_chat_sessions` trên Supabase (chỉ môi trường thí nghiệm/đồ án trước khi trích sang `master`) gồm `id`, `staff_id`, `account_key`, `title`, `messages` (JSONB), `updated_at`, bật RLS chặt theo từng tài khoản nhân viên.
+  - Bổ sung API `/api/ai/sessions` (`GET`, `POST`, `DELETE`) xác thực phiên đăng nhập server-side và lưu trữ/khôi phục các phiên chat.
+  - Giữ lớp cache cục bộ `localStorage` theo `accountKey` để mở cửa sổ chat tức thì, tự động đồng bộ nền với Supabase và dọn sạch cache cục bộ khi đăng xuất.

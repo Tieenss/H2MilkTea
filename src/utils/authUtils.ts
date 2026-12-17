@@ -1,5 +1,6 @@
 import config from '../config/config';
 import { createClient } from '../lib/supabase/client';
+import { purgeLegacyUnscopedChatStorage } from '../lib/ai/chatStorage';
 import * as XLSX from 'xlsx';
 import GoogleDriveUtils from './googleDriveUtils';
 // Import dữ liệu demo
@@ -1731,6 +1732,9 @@ class AuthUtils {
             }))}; expires=${expiryTime.toUTCString()}; path=/; SameSite=Lax`;
             document.cookie = staffUserCookie;
 
+            // Dọn sạch các key lịch sử chat AI legacy không gắn tài khoản để tránh rò rỉ dữ liệu giữa các ca
+            purgeLegacyUnscopedChatStorage();
+
             window.dispatchEvent(new Event('h2_auth_changed'));
         } catch (error) {
             console.error('Error saving auth data:', error);
@@ -1777,6 +1781,9 @@ class AuthUtils {
             } catch {
                 // Bỏ qua lỗi đọc/xóa cookie
             }
+
+            // Dọn sạch các key lịch sử chat AI legacy không gắn tài khoản để tránh rò rỉ dữ liệu giữa các ca
+            purgeLegacyUnscopedChatStorage();
 
             window.dispatchEvent(new Event('h2_auth_changed'));
         } catch (error) {

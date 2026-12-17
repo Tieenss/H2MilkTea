@@ -35,6 +35,13 @@ import toast from 'react-hot-toast';
 import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearanceSettings';
 import authUtils from '@/utils/authUtils';
 import {
+  resolveChatAccountKey,
+  purgeLegacyUnscopedChatStorage,
+  loadScopedGlobalChat,
+  saveScopedGlobalChatMessages,
+  saveScopedGlobalChatSessions,
+} from '@/lib/ai/chatStorage';
+import {
   dispatchPosCommand,
   requestPosSnapshot,
   type PosAiOperation,
@@ -206,10 +213,6 @@ const QUICK_TOPPINGS = [
   'Thạch củ năng',
 ];
 
-const SESSIONS_STORAGE_KEY = 'h2_global_assistant_sessions_v1';
-const MESSAGES_STORAGE_KEY = 'h2_global_assistant_messages';
-const LEGACY_HISTORY_KEY = 'h2_global_assistant_history';
-
 // Bảng ánh xạ ngữ cảnh các trang trong hệ thống (Mục #16)
 const PAGE_CONTEXT_MAP: Record<string, PageContextInfo> = {
   '/pos': {
@@ -352,6 +355,8 @@ export function GlobalAssistant() {
   const [sessions, setSessions] = useState<ChatSessionRecord[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string>(() => `sess_${Date.now()}`);
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
+  const [accountKey, setAccountKey] = useState<string | null>(null);
+  const [loadedAccountKey, setLoadedAccountKey] = useState<string | null>(null);
 
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -517,7 +522,34 @@ export function GlobalAssistant() {
     content: `Xin chào! Mình là Trợ lý AI H2 MilkTea. Hiện bạn đang ở **${pageContext.name}**. Bạn cần hỗ trợ gì hôm nay? 🧋`,
   }), [pageContext.name]);
 
-  // 1. Khôi phục kích thước, phiên chat và lịch sử chat từ localStorage
+  const getDefaultGreetingRef = useRef(getDefaultGreetingMessage);
+  getDefaultGreetingRef.current = getDefaultGreetingMessage;
+
+  // Đồng bộ tài khoản đang đăng nhập & dọn các key legacy không phân tài khoản
+  useEffect(() => {
+    const syncAccount = () => {
+      purgeLegacyUnscopedChatStorage();
+      const userData = authUtils.getUserData() as Record<string, unknown> | null;
+      const nextKey = resolveChatAccountKey(userData);
+      setAccountKey(nextKey);
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === 'userData' || e.key === 'authToken') {
+        syncAccount();
+      }
+    };
+
+    syncAccount();
+    window.addEventListener('h2_auth_changed', syncAccount);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('h2_auth_changed', syncAccount);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  // 1a. Khôi phục kích thước & vị trí cửa sổ chat (gắn theo thiết bị)
   useEffect(() => {
     try {
       const savedDim = localStorage.getItem('h2_global_assistant_size');
@@ -534,69 +566,84 @@ export function GlobalAssistant() {
           setWindowPosition(pw);
         }
       }
-
-      const savedSessions = localStorage.getItem(SESSIONS_STORAGE_KEY);
-      if (savedSessions) {
-        const parsedSessions = JSON.parse(savedSessions);
-        if (Array.isArray(parsedSessions)) {
-          setSessions(parsedSessions);
-        }
-      }
-
-      const savedChat =
-        localStorage.getItem(MESSAGES_STORAGE_KEY) ||
-        localStorage.getItem(LEGACY_HISTORY_KEY);
-      if (savedChat) {
-        const parsedChat = JSON.parse(savedChat);
-        if (Array.isArray(parsedChat) && parsedChat.length > 0) {
-          setMessages(parsedChat);
-          return;
-        }
-      }
-      setMessages([getDefaultGreetingMessage()]);
     } catch {
       // Bỏ qua lỗi truy cập storage
     }
-  }, [getDefaultGreetingMessage]);
+  }, []);
 
-  // Lưu lịch sử chat hiện tại & cập nhật vào danh sách phiên gần đây
+  // 1b. Khôi phục phiên chat và lịch sử chat cô lập theo từng tài khoản
   useEffect(() => {
-    if (messages.length > 0) {
-      try {
-        const trimmed = messages.slice(-25);
-        localStorage.setItem(MESSAGES_STORAGE_KEY, JSON.stringify(trimmed));
-        localStorage.setItem(LEGACY_HISTORY_KEY, JSON.stringify(trimmed));
+    // Hủy mọi request AI đang chạy dở khi đăng xuất hoặc chuyển tài khoản
+    requestIdRef.current += 1;
+    setIsLoading(false);
 
-        const firstUserMsg = trimmed.find((m) => m.role === 'user');
-        if (firstUserMsg) {
-          const title = firstUserMsg.content.slice(0, 42) + (firstUserMsg.content.length > 42 ? '...' : '');
-          const updatedAt = new Date().toLocaleTimeString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            day: '2-digit',
-            month: '2-digit',
-          });
-
-          setSessions((prev) => {
-            const filtered = prev.filter((s) => s.id !== currentSessionId);
-            const next: ChatSessionRecord[] = [
-              {
-                id: currentSessionId,
-                title,
-                updatedAt,
-                messages: trimmed,
-              },
-              ...filtered,
-            ].slice(0, 10);
-            try {
-              localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(next));
-            } catch {}
-            return next;
-          });
-        }
-      } catch {}
+    if (!accountKey) {
+      setLoadedAccountKey(null);
+      setSessions([]);
+      setMessages([]);
+      setCurrentSessionId(`sess_${Date.now()}`);
+      setShowHistoryPanel(false);
+      setInputValue('');
+      setIsOpen(false);
+      return;
     }
-  }, [messages, currentSessionId]);
+
+    const { messages: savedMessages, sessions: savedSessions } = loadScopedGlobalChat<
+      ChatMessage,
+      ChatSessionRecord
+    >(accountKey);
+
+    setSessions(savedSessions);
+    if (savedMessages.length > 0) {
+      setMessages(savedMessages);
+      if (savedMessages.some((m) => m.role === 'user') && savedSessions[0]?.id) {
+        setCurrentSessionId(savedSessions[0].id);
+      } else {
+        setCurrentSessionId(`sess_${Date.now()}`);
+      }
+    } else {
+      setMessages([getDefaultGreetingRef.current()]);
+      setCurrentSessionId(`sess_${Date.now()}`);
+    }
+    setShowHistoryPanel(false);
+    setLoadedAccountKey(accountKey);
+  }, [accountKey]);
+
+  // Lưu lịch sử chat hiện tại & cập nhật vào danh sách phiên gần đây theo tài khoản
+  useEffect(() => {
+    if (!accountKey || loadedAccountKey !== accountKey || messages.length === 0) return;
+
+    try {
+      const trimmed = messages.slice(-25);
+      saveScopedGlobalChatMessages(accountKey, trimmed);
+
+      const firstUserMsg = trimmed.find((m) => m.role === 'user');
+      if (firstUserMsg) {
+        const title = firstUserMsg.content.slice(0, 42) + (firstUserMsg.content.length > 42 ? '...' : '');
+        const updatedAt = new Date().toLocaleTimeString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          day: '2-digit',
+          month: '2-digit',
+        });
+
+        setSessions((prev) => {
+          const filtered = prev.filter((s) => s.id !== currentSessionId);
+          const next: ChatSessionRecord[] = [
+            {
+              id: currentSessionId,
+              title,
+              updatedAt,
+              messages: trimmed,
+            },
+            ...filtered,
+          ].slice(0, 10);
+          saveScopedGlobalChatSessions(accountKey, next);
+          return next;
+        });
+      }
+    } catch {}
+  }, [messages, currentSessionId, accountKey, loadedAccountKey]);
 
   // Tạo cuộc trò chuyện mới (+ Mới)
   const handleStartNewChat = () => {
@@ -612,11 +659,10 @@ export function GlobalAssistant() {
     setMessages([greeting]);
     setSessions((prev) => {
       const next = prev.filter((s) => s.id !== currentSessionId);
-      try {
-        localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(next));
-        localStorage.setItem(MESSAGES_STORAGE_KEY, JSON.stringify([greeting]));
-        localStorage.setItem(LEGACY_HISTORY_KEY, JSON.stringify([greeting]));
-      } catch {}
+      if (accountKey && loadedAccountKey === accountKey) {
+        saveScopedGlobalChatSessions(accountKey, next);
+        saveScopedGlobalChatMessages(accountKey, [greeting]);
+      }
       return next;
     });
     setCurrentSessionId(`sess_${Date.now()}`);
@@ -636,9 +682,9 @@ export function GlobalAssistant() {
     e.stopPropagation();
     setSessions((prev) => {
       const next = prev.filter((s) => s.id !== sessionId);
-      try {
-        localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(next));
-      } catch {}
+      if (accountKey && loadedAccountKey === accountKey) {
+        saveScopedGlobalChatSessions(accountKey, next);
+      }
       return next;
     });
     if (sessionId === currentSessionId) {
@@ -1235,6 +1281,7 @@ export function GlobalAssistant() {
       });
 
       const data = await response.json();
+      if (requestIdRef.current !== currentRequestId) return;
 
       if (response.ok && data.success) {
         const hasOps = Array.isArray(data.operations) && data.operations.length > 0;
@@ -1269,6 +1316,7 @@ export function GlobalAssistant() {
         ]);
       }
     } catch {
+      if (requestIdRef.current !== currentRequestId) return;
       setMessages((prev) => [
         ...prev,
         {
@@ -1277,7 +1325,9 @@ export function GlobalAssistant() {
         },
       ]);
     } finally {
-      setIsLoading(false);
+      if (requestIdRef.current === currentRequestId) {
+        setIsLoading(false);
+      }
     }
   };
 
