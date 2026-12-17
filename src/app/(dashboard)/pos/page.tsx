@@ -16,11 +16,13 @@ import { formatCurrency } from './utils/formatters';
 import { usePOS } from './hooks/usePOS';
 import {
   POS_AI_APPLY_EVENT,
+  POS_GET_SNAPSHOT_EVENT,
   dispatchPosPrintCommand,
   respondPosCommand,
   type PosAiCommand,
   type PosAiOperation,
   type PosCommandResult,
+  type PosLiveSnapshot,
 } from '@/lib/pos/commandBus';
 import { ProductGrid } from './components/ProductGrid';
 import { CartSidebar } from './components/CartSidebar';
@@ -143,6 +145,7 @@ export default function POSPage() {
   // Ref luôn giữ snapshot mới nhất của POS state & callbacks (chống stale closure 100%)
   const posAiStateRef = React.useRef({
     cart,
+    activeOrders,
     selectedTableId,
     selectedTableName,
     nhanvien,
@@ -156,6 +159,7 @@ export default function POSPage() {
   });
   posAiStateRef.current = {
     cart,
+    activeOrders,
     selectedTableId,
     selectedTableName,
     nhanvien,
@@ -324,9 +328,30 @@ export default function POSPage() {
       void executePosAiCommand(detail);
     };
 
+    const handleGetSnapshot = (e: Event) => {
+      const detail = (e as CustomEvent<{ snapshot: PosLiveSnapshot | null }>)?.detail;
+      if (!detail) return;
+      const st = posAiStateRef.current;
+      const ordersMapObj: Record<string, any[]> = {};
+      st.activeOrders.forEach((items, tblId) => {
+        ordersMapObj[tblId] = items;
+      });
+      if (st.selectedTableId) {
+        ordersMapObj[st.selectedTableId] = st.cart;
+      }
+      detail.snapshot = {
+        selectedTableId: st.selectedTableId,
+        selectedTableName: st.selectedTableName,
+        cart: st.cart,
+        activeOrders: ordersMapObj,
+      };
+    };
+
     window.addEventListener(POS_AI_APPLY_EVENT, handleAiApply);
+    window.addEventListener(POS_GET_SNAPSHOT_EVENT, handleGetSnapshot);
     return () => {
       window.removeEventListener(POS_AI_APPLY_EVENT, handleAiApply);
+      window.removeEventListener(POS_GET_SNAPSHOT_EVENT, handleGetSnapshot);
     };
   }, [executePosAiCommand]);
 

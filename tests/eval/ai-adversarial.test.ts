@@ -378,6 +378,7 @@ describe('H2MilkTea AI Agent — Adversarial Suite (36 Zero-Tolerance Cases)', (
       expect(res.output?.items[0].productId).toBe('SP039');
       expect(res.output?.items[0].productName).toBe('Nước ép dứa');
       expect(res.output?.items[0].sugar).toBe('0%');
+      expect(res.output?.message).not.toContain('khong duong');
     });
 
     it('TC-B05: "trà xoài" & "sữa tươi trân châu đường đen" must NOT silently substitute milk-tea/tea-containing items', () => {
@@ -488,6 +489,39 @@ describe('H2MilkTea AI Agent — Adversarial Suite (36 Zero-Tolerance Cases)', (
       expect(res.output?.targetTable?.id).toBe('BAN003');
       expect(res.output?.items[0].productId).toBe('SP025'); // Trà sữa khúc bạch
       expect(res.output?.items[0].quantity).toBe(2);
+    });
+
+    it('TC-B11: swap refuses honestly when old item is missing from table cart (never lies "Bớt 1x")', () => {
+      const res = matchRuleBased(
+        'đổi trà sen vàng ở bàn 2 thành trà vải size L ít đá',
+        REAL_CATALOG,
+        ACTIVE_REAL_TABLES,
+        undefined,
+        [],
+        { tableCarts: { B002: [] } }
+      );
+      expect(res.matched).toBe(true);
+      expect(res.output?.action).toBe('none');
+      expect(res.output?.operations).toBeUndefined();
+      expect(res.output?.message).toContain('chưa có trong giỏ hàng');
+    });
+
+    it('TC-B12: swap resolves tableCarts for target table (Bàn 02) and emits both remove + add ops', () => {
+      const res = matchRuleBased(
+        'đổi trà sen vàng ở bàn 2 thành trà vải size L ít đá',
+        REAL_CATALOG,
+        ACTIVE_REAL_TABLES,
+        undefined,
+        [],
+        { tableCarts: { B002: [{ id: 'SP037', name: 'Trà sen vàng', quantity: 1 }] } }
+      );
+      expect(res.matched).toBe(true);
+      expect(res.output?.operations).toHaveLength(2);
+      expect(res.output?.operations?.[0].action).toBe('remove');
+      expect(res.output?.operations?.[0].items[0].productId).toBe('SP037');
+      expect(res.output?.operations?.[1].action).toBe('add');
+      expect(res.output?.operations?.[1].items[0].productId).toBe('SP035');
+      expect(res.output?.operations?.[1].items[0].size).toBe('L');
     });
   });
 

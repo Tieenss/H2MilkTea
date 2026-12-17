@@ -22,6 +22,7 @@ export async function POST(request: NextRequest) {
       history?: unknown;
       table?: unknown;
       cart?: unknown;
+      tableCarts?: unknown;
       pathname?: unknown;
       pageContext?: unknown;
       tables?: unknown;
@@ -144,11 +145,40 @@ export async function POST(request: NextRequest) {
         )).slice(-6)
       : [];
 
+    // Lấy bản đồ giỏ hàng theo bàn (từ POS client hoặc fallback từ pos_cart_drafts trên DB)
+    let tableCarts: Record<string, unknown[]> | undefined =
+      body.tableCarts && typeof body.tableCarts === 'object' && !Array.isArray(body.tableCarts)
+        ? (body.tableCarts as Record<string, unknown[]>)
+        : undefined;
+
+    if (supabase && (!tableCarts || Object.keys(tableCarts).length === 0)) {
+      try {
+        const { data: draftsData } = await supabase
+          .from('pos_cart_drafts')
+          .select('table_id, cart')
+          .limit(100);
+        if (Array.isArray(draftsData) && draftsData.length > 0) {
+          const draftMap: Record<string, unknown[]> = {};
+          for (const d of draftsData as Array<{ table_id?: string; cart?: unknown }>) {
+            if (d.table_id && Array.isArray(d.cart) && d.cart.length > 0) {
+              draftMap[String(d.table_id)] = d.cart;
+            }
+          }
+          if (Object.keys(draftMap).length > 0) {
+            tableCarts = draftMap;
+          }
+        }
+      } catch {
+        // Bỏ qua nếu không đọc được pos_cart_drafts
+      }
+    }
+
     const result = await processAiPipeline({
       rawMessage: message,
       history,
       currentTable: typeof body.table === 'string' ? body.table : undefined,
       currentCart: Array.isArray(body.cart) ? body.cart : undefined,
+      tableCarts,
       currentRoute: typeof body.pathname === 'string' ? body.pathname : undefined,
       pageContext: typeof body.pageContext === 'string' ? body.pageContext : undefined,
       staff: {

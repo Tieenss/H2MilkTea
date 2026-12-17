@@ -14,11 +14,24 @@ export interface RuleMatchResult {
 export interface RuleEngineContextOptions {
   currentTable?: string;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  tableCarts?: Record<string, unknown[]>;
   customChunks?: ProjectKnowledgeChunk[] | null;
   customFaqs?: StoreFAQItem[] | null;
   customRecipes?: StoreRecipeNote[] | null;
   maxItemQuantity?: number;
   inactiveTables?: TableInfo[];
+}
+
+function getEffectiveCartForTable(
+  effectiveTable: TableInfo | null | undefined,
+  currentCart: unknown[] | undefined,
+  contextOptions?: RuleEngineContextOptions
+): unknown[] | undefined {
+  const tableCarts = contextOptions?.tableCarts;
+  if (effectiveTable?.id && tableCarts && Array.isArray(tableCarts[effectiveTable.id])) {
+    return tableCarts[effectiveTable.id];
+  }
+  return currentCart;
 }
 
 const GREETING_REGEX = /^(xin chào(\s+(bạn|bot|em|shop|ad|trợ lý|ai))?|chào(\s+(bạn|bot|em|shop|ad|trợ lý|ai|buổi sáng|buổi trưa|buổi chiều|buổi tối))?|hello(\s+(bạn|bot|trợ lý|ai))?|hi(\s+(bạn|bot))?|alo(\s+(bạn|bot))?|hey)[!. ]*$/i;
@@ -405,7 +418,7 @@ function extractNoteAndOptionsDetailed(text: string): ExtractedOptionsDetailed {
       notes.push(rawSugar);
       sugar = `${numMatch[1]}%`;
     } else if (/(?:khong|ko|dung)\s*(?:lay|bo|cho|can)?\s*(?:duong|ngot)/i.test(rawSugar)) {
-      notes.push(/(?:dung|lay|bo|cho|can)/i.test(rawSugar) ? 'Không đường' : rawSugar);
+      notes.push('Không đường');
       sugar = '0%';
     } else if (/rat\s*it/i.test(rawSugar)) {
       notes.push(rawSugar);
@@ -846,19 +859,31 @@ export function matchRuleBased(
         toppings: newOpts.toppings,
       };
 
+      const effectiveCart = getEffectiveCartForTable(effectiveTable, currentCart, contextOptions);
+      const tableSuffix = effectiveTable ? ` cho ${effectiveTable.name}` : '';
       const guardedRemove = applyNegativeCartGuard(
         'remove',
         [removeItem],
-        currentCart,
+        effectiveCart,
         ''
       );
+      if (guardedRemove.items.length === 0) {
+        return {
+          matched: true,
+          output: {
+            action: 'none',
+            targetTable: effectiveTable || null,
+            items: [],
+            message: `⚠️ Không thể đổi món vì "${removeItem.productName}" hiện chưa có trong giỏ hàng${effectiveTable ? ` của ${effectiveTable.name}` : ''}.`,
+            isBlocked: false,
+            blockedReason: null,
+          },
+        };
+      }
       const operations = [
-        ...(guardedRemove.items.length > 0
-          ? [{ action: 'remove' as const, targetTable: effectiveTable || null, items: guardedRemove.items }]
-          : []),
+        { action: 'remove' as const, targetTable: effectiveTable || null, items: guardedRemove.items },
         { action: 'add' as const, targetTable: effectiveTable || null, items: [addItem] },
       ];
-      const tableSuffix = effectiveTable ? ` cho ${effectiveTable.name}` : '';
       return {
         matched: true,
         output: {
@@ -866,7 +891,7 @@ export function matchRuleBased(
           targetTable: effectiveTable || null,
           items: [addItem],
           operations,
-          message: `Đã nhận diện đổi món${tableSuffix}: Bớt ${removeItem.quantity}x ${removeItem.productName} và Thêm ${addItem.quantity}x ${addItem.productName}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
+          message: `Đã nhận diện đổi món${tableSuffix}: Bớt ${guardedRemove.items[0].quantity}x ${removeItem.productName} và Thêm ${addItem.quantity}x ${addItem.productName}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
           isBlocked: false,
           blockedReason: null,
         },
@@ -916,7 +941,8 @@ export function matchRuleBased(
 
       if (allResolved && addItems.length > 0 && removeItems.length > 0) {
         const effectiveTable = tableRes?.table || inferTableFromContext(tables, contextOptions);
-        const guardedRemove = applyNegativeCartGuard('remove', removeItems, currentCart, '');
+        const effectiveCart = getEffectiveCartForTable(effectiveTable, currentCart, contextOptions);
+        const guardedRemove = applyNegativeCartGuard('remove', removeItems, effectiveCart, '');
         const operations = [
           ...(guardedRemove.items.length > 0
             ? [{ action: 'remove' as const, targetTable: effectiveTable || null, items: guardedRemove.items }]
@@ -924,6 +950,10 @@ export function matchRuleBased(
           { action: 'add' as const, targetTable: effectiveTable || null, items: addItems },
         ];
         const tableSuffix = effectiveTable ? ` cho ${effectiveTable.name}` : '';
+        const blockedRemoveNotice =
+          guardedRemove.items.length === 0
+            ? ` (Lưu ý: ${removeItems.map((i) => i.productName).join(', ')} chưa có trong giỏ nên không bớt)`
+            : '';
         return {
           matched: true,
           output: {
@@ -931,7 +961,7 @@ export function matchRuleBased(
             targetTable: effectiveTable || null,
             items: addItems,
             operations,
-            message: `Đã nhận diện ${operations.length} thao tác${tableSuffix}: Thêm ${addItems.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}${guardedRemove.items.length > 0 ? ` và Bớt ${guardedRemove.items.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}` : ''}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
+            message: `Đã nhận diện ${operations.length} thao tác${tableSuffix}: Thêm ${addItems.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}${guardedRemove.items.length > 0 ? ` và Bớt ${guardedRemove.items.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}` : ''}${blockedRemoveNotice}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
             isBlocked: false,
             blockedReason: null,
           },

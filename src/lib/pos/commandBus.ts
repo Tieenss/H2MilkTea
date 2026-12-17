@@ -60,9 +60,30 @@ export interface PosCommandResult {
 
 export const POS_AI_APPLY_EVENT = 'h2_pos_ai_apply';
 export const POS_AI_RESULT_EVENT = 'h2_pos_ai_result';
+export const POS_GET_SNAPSHOT_EVENT = 'h2_pos_get_snapshot';
 export const POS_PRINT_LABELS_EVENT = 'h2_pos_trigger_print_labels';
 export const POS_PRINT_RECEIPT_EVENT = 'h2_pos_trigger_print_receipt';
 export const POS_PRINT_RESULT_EVENT = 'h2_pos_print_result';
+
+export interface PosLiveSnapshot {
+  selectedTableId: string | null;
+  selectedTableName: string;
+  cart: CartItem[];
+  activeOrders: Record<string, CartItem[]>;
+}
+
+/**
+ * Đọc đồng bộ trạng thái giỏ hàng & bàn đang mở trực tiếp từ React state của POS (0ms).
+ * Tránh đọc nhầm localStorage cũ khi đang thao tác trên /pos.
+ */
+export function requestPosSnapshot(): PosLiveSnapshot | null {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') {
+    return null;
+  }
+  const holder: { snapshot: PosLiveSnapshot | null } = { snapshot: null };
+  window.dispatchEvent(new CustomEvent(POS_GET_SNAPSHOT_EVENT, { detail: holder }));
+  return holder.snapshot;
+}
 
 function createRequestId(prefix = 'poscmd'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

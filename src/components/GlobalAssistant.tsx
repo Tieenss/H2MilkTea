@@ -36,6 +36,7 @@ import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearan
 import authUtils from '@/utils/authUtils';
 import {
   dispatchPosCommand,
+  requestPosSnapshot,
   type PosAiOperation,
   type PosAiCommand,
 } from '@/lib/pos/commandBus';
@@ -1150,7 +1151,7 @@ export function GlobalAssistant() {
     }
 
     try {
-      // Đọc danh sách bàn, bàn đang mở và giỏ hàng hiện tại từ localStorage
+      // Đọc snapshot thật từ POS state (hoặc fallback từ localStorage posState / DSBAN)
       let clientTables: Array<{ id: string; name: string }> | undefined = undefined;
       let activeTableName: string | undefined = undefined;
       let activeCart: Array<{
@@ -1164,9 +1165,19 @@ export function GlobalAssistant() {
         toppings?: string[];
         note?: string;
       }> = [];
+      let tableCarts: Record<string, unknown[]> | undefined = undefined;
 
       try {
-        const activeTableId = typeof window !== 'undefined' ? localStorage.getItem('h2_pos_active_table_id') : null;
+        const liveSnapshot = pathname === '/pos' ? requestPosSnapshot() : null;
+        if (liveSnapshot) {
+          activeTableName = liveSnapshot.selectedTableName || liveSnapshot.selectedTableId || undefined;
+          activeCart = Array.isArray(liveSnapshot.cart) ? liveSnapshot.cart : [];
+          tableCarts = liveSnapshot.activeOrders;
+        }
+
+        const activeTableId =
+          liveSnapshot?.selectedTableId ||
+          (typeof window !== 'undefined' ? localStorage.getItem('h2_pos_active_table_id') : null);
         const { rows: liveTables } = await fetchLiveTableData('DSBAN');
         if (liveTables.length > 0) {
           clientTables = liveTables
@@ -1177,7 +1188,7 @@ export function GlobalAssistant() {
             }))
             .filter((t: any) => t.id && t.name);
 
-          if (activeTableId && clientTables) {
+          if (!activeTableName && activeTableId && clientTables) {
             const foundTbl = clientTables.find((t) => t.id === activeTableId);
             if (foundTbl) activeTableName = foundTbl.name;
           }
@@ -1186,22 +1197,26 @@ export function GlobalAssistant() {
           activeTableName = activeTableId;
         }
 
-        // Đọc giỏ hàng hiện tại nếu có lưu trong localStorage
-        const cartsStr = typeof window !== 'undefined' ? localStorage.getItem('h2_pos_carts_v1') : null;
-        if (cartsStr && activeTableId) {
-          const parsedCarts = JSON.parse(cartsStr);
-          if (parsedCarts && Array.isArray(parsedCarts[activeTableId])) {
-            activeCart = parsedCarts[activeTableId];
-          }
-        } else if (activeTableId && typeof window !== 'undefined') {
-          const singleCartStr = localStorage.getItem(`pos_cart_${activeTableId}`);
-          if (singleCartStr) {
-            const parsedSingle = JSON.parse(singleCartStr);
-            if (Array.isArray(parsedSingle)) activeCart = parsedSingle;
+        if (!liveSnapshot && typeof window !== 'undefined') {
+          const posStateStr = localStorage.getItem('posState');
+          if (posStateStr) {
+            const parsedPosState = JSON.parse(posStateStr);
+            if (Array.isArray(parsedPosState?.activeOrders)) {
+              const mapped: Record<string, unknown[]> = {};
+              for (const [tblKey, items] of parsedPosState.activeOrders) {
+                if (typeof tblKey === 'string' && Array.isArray(items)) {
+                  mapped[tblKey] = items;
+                }
+              }
+              tableCarts = mapped;
+              if (activeTableId && Array.isArray(mapped[activeTableId])) {
+                activeCart = mapped[activeTableId] as typeof activeCart;
+              }
+            }
           }
         }
       } catch {
-        // Bỏ qua lỗi đọc localStorage
+        // Bỏ qua lỗi đọc snapshot/localStorage
       }
 
       const response = await fetch('/api/ai/chat', {
@@ -1215,6 +1230,7 @@ export function GlobalAssistant() {
           tables: clientTables,
           table: activeTableName,
           cart: activeCart,
+          ...(tableCarts ? { tableCarts } : {}),
         }),
       });
 
@@ -1789,6 +1805,22 @@ export function GlobalAssistant() {
                         delta: signedDelta,
                       };
                     })
+                  : msg.operations && msg.operations.length > 0
+                  ? msg.operations.flatMap((op) =>
+                      (op.items || []).map((it) => {
+                        const qty = Number(it.quantity) || 1;
+                        const signedDelta = op.action === 'remove' ? -qty : qty;
+                        const beforeQty = op.action === 'remove' ? qty : 0;
+                        const afterQty = Math.max(0, beforeQty + signedDelta);
+                        return {
+                          productId: it.productId,
+                          productName: it.productName,
+                          beforeQty,
+                          afterQty,
+                          delta: signedDelta,
+                        };
+                      })
+                    )
                   : (msg.items || []).map((it) => {
                       const qty = Number(it.quantity) || 1;
                       const signedDelta = msg.action === 'remove' ? -qty : qty;

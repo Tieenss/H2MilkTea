@@ -72,6 +72,7 @@ export interface PipelineParams {
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   currentTable?: string;
   currentCart?: unknown[];
+  tableCarts?: Record<string, unknown[]>;
   currentRoute?: string;
   pageContext?: string;
   staff: { id: string; name?: string; role?: string; isAdmin?: boolean };
@@ -120,6 +121,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     liveErpResponder,
     apiKey,
     currentCart,
+    tableCarts,
   } = params;
   const maxItemQuantity = Math.max(1, Math.min(Number(params.maxItemQuantity) || 10, 100));
   const message = rawMessage.trim();
@@ -221,6 +223,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
   const ruleResult = matchRuleBased(message, catalog, tables, customAliases, currentCart, {
     currentTable: params.currentTable,
     history: params.history,
+    tableCarts,
     customChunks: customRagChunks,
     customFaqs: Array.isArray(customFaqs) ? (customFaqs as any) : null,
     maxItemQuantity,
