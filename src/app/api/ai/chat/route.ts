@@ -97,8 +97,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Chưa tải được danh sách món đang bán.' }, { status: 503 });
     }
 
-    // 4. Tải danh sách bàn (DSBAN)
+    // 4. Tải danh sách bàn (DSBAN) — tách rõ bàn hoạt động & bàn đang Bảo trì/Ngừng hoạt động
     let tables: TableInfo[] = [];
+    const inactiveTables: TableInfo[] = [];
+
+    const { data: liveTables } = supabase
+      ? await supabase.from('DSBAN').select('IDBAN, "Tên bàn", "Trạng thái", "Sức chứa tối đa", "Khu vực"')
+      : { data: null };
+    const rawTables = liveTables?.length ? liveTables : tableData;
+    for (const t of rawTables as Array<{ IDBAN?: string; 'Tên bàn'?: string; 'Trạng thái'?: string }>) {
+      const id = String(t.IDBAN || '').trim();
+      const name = String(t['Tên bàn'] || '').trim();
+      const status = String(t['Trạng thái'] || '').trim();
+      if (!id || !name) continue;
+      if (['Bảo trì', 'Ngừng hoạt động'].includes(status)) {
+        inactiveTables.push({ id, name, status });
+      }
+    }
 
     // Nếu client truyền danh sách bàn thực tế (vừa cập nhật / đổi tên bàn trong Quản lý bàn)
     if (Array.isArray(body.tables) && body.tables.length > 0) {
@@ -111,10 +126,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (tables.length === 0) {
-      const { data: liveTables } = supabase
-        ? await supabase.from('DSBAN').select('IDBAN, "Tên bàn", "Trạng thái", "Sức chứa tối đa", "Khu vực"')
-        : { data: null };
-      const rawTables = liveTables?.length ? liveTables : tableData;
       tables = (rawTables as Array<{ IDBAN?: string; 'Tên bàn'?: string; 'Trạng thái'?: string }>)
         .filter((t) => !['Bảo trì', 'Ngừng hoạt động'].includes(String(t['Trạng thái'] || '').trim()))
         .map((t) => ({
@@ -148,6 +159,7 @@ export async function POST(request: NextRequest) {
       },
       catalog: activeCatalogProducts,
       tables,
+      inactiveTables,
       customFaqs,
       customAliases,
       customRagChunks,
@@ -168,6 +180,7 @@ export async function POST(request: NextRequest) {
       action: result.action,
       targetTable: result.targetTable,
       items: result.items,
+      operations: result.operations,
       message: result.message,
       logId: result.logId,
       source: result.source,

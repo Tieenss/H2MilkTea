@@ -34,7 +34,11 @@ import { Badge } from '@/components/ui/badge';
 import toast from 'react-hot-toast';
 import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearanceSettings';
 import authUtils from '@/utils/authUtils';
-import { detectTableArea, DEFAULT_AREAS } from '@/app/(dashboard)/tables/utils/constants';
+import {
+  dispatchPosCommand,
+  type PosAiOperation,
+  type PosAiCommand,
+} from '@/lib/pos/commandBus';
 import { installRuntimeErrorListeners } from '@/lib/ai/runtimeErrorBuffer';
 import {
   shouldInvokeSupportClassifier,
@@ -100,6 +104,7 @@ export interface ChatMessage {
   action?: 'add' | 'remove' | 'select_table' | 'clear_cart' | 'qa' | 'none';
   targetTable?: { id: string; name: string } | null;
   items?: AssistantOrderItem[];
+  operations?: PosAiOperation[];
   logId?: string;
   disambiguation?: DisambiguationCandidate[];
   originalRequest?: string;
@@ -744,15 +749,17 @@ export function GlobalAssistant() {
   const parseAndExecuteInstantCommand = async (rawText: string): Promise<boolean> => {
     const text = rawText.trim().toLowerCase();
 
-    // Lệnh 1: In tem nhãn dán ly
+    // Lệnh 1: In tem nhãn dán ly (có ACK kết quả thật từ POS)
     if (/^(in\s*(tem|nhãn|tem\s*ly|label|tem\s*dán)|print\s*label)/i.test(text) || text === 'in tem dán ly') {
       if (pathname === '/pos') {
-        window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: { action: 'print_labels' } }));
+        const res = await dispatchPosCommand({ action: 'print_labels' });
         setMessages((prev) => [
           ...prev,
           {
             role: 'assistant',
-            content: '🖨️ **Đang mở hộp thoại in tem nhãn ly!**\nĐã sẵn sàng tạo lệnh in tem cho các ly đồ uống trong giỏ hàng.',
+            content: res.ok
+              ? `🖨️ **${res.message || 'Đã mở hộp thoại in tem nhãn ly!'}**`
+              : `⚠️ **Chưa thể in tem nhãn ly:** ${res.message}`,
             source: 'rule',
           },
         ]);
@@ -763,21 +770,24 @@ export function GlobalAssistant() {
             role: 'assistant',
             content: '🖨️ **Lệnh in tem dán ly chỉ khả dụng trên màn hình Bán hàng POS.**\nBạn hãy chuyển sang màn hình POS để in tem cho đơn nhé.',
             source: 'rule',
+            quickNav: { label: 'Mở Máy Bán Hàng POS (/pos)', route: '/pos' },
           },
         ]);
       }
       return true;
     }
 
-    // Lệnh 2: In hóa đơn / bill
+    // Lệnh 2: In hóa đơn / bill (có ACK kết quả thật từ POS)
     if (/^(in\s*(hóa\s*đơn|bill|phiếu\s*tính\s*tiền|receipt)|print\s*receipt)/i.test(text) || text === 'in hóa đơn thanh toán') {
       if (pathname === '/pos') {
-        window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: { action: 'print_receipt' } }));
+        const res = await dispatchPosCommand({ action: 'print_receipt' });
         setMessages((prev) => [
           ...prev,
           {
             role: 'assistant',
-            content: '🧾 **Đang kích hoạt lệnh in hóa đơn thanh toán!**\nDữ liệu đơn hàng đang được chuyển tới mẫu in nhiệt.',
+            content: res.ok
+              ? `🧾 **${res.message || 'Đã kích hoạt lệnh in hóa đơn thanh toán!'}**`
+              : `⚠️ **Chưa thể in hóa đơn:** ${res.message}`,
             source: 'rule',
           },
         ]);
@@ -788,21 +798,24 @@ export function GlobalAssistant() {
             role: 'assistant',
             content: '🧾 **Lệnh in hóa đơn chỉ khả dụng trên màn hình Bán hàng POS hoặc Quản lý đơn hàng.**',
             source: 'rule',
+            quickNav: { label: 'Mở Máy Bán Hàng POS (/pos)', route: '/pos' },
           },
         ]);
       }
       return true;
     }
 
-    // Lệnh 3: Gửi đơn sang Bếp / Pha chế
-    if (/^(gửi\s*(đến|sang)?\s*(bếp|pha\s*chế)|chuyển\s*(sang)?\s*bếp|bếp\s*làm\s*món)/i.test(text) || text === 'gửi đơn sang bếp pha chế') {
+    // Lệnh 3: Gửi đơn sang Bếp / Pha chế (có ACK kết quả thật từ POS & API /api/orders)
+    if (/^(gửi\s*(đơn\s*)?(đến|sang|về|lên)?\s*(bếp|pha\s*chế)|chuyển\s*(đơn\s*)?(sang|lên)?\s*bếp|bếp\s*làm\s*món)/i.test(text) || text === 'gửi đơn sang bếp pha chế') {
       if (pathname === '/pos') {
-        window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: { action: 'send_kitchen' } }));
+        const res = await dispatchPosCommand({ action: 'send_kitchen' }, 8000);
         setMessages((prev) => [
           ...prev,
           {
             role: 'assistant',
-            content: '👨‍🍳 **Đã gửi danh sách món sang Màn hình Bếp KDS!**\nCác món đã được xếp vào hàng chờ pha chế của quán.',
+            content: res.ok
+              ? `👨‍🍳 **${res.message}**`
+              : `⚠️ **Chưa gửi được đơn sang bếp:** ${res.message}`,
             source: 'rule',
           },
         ]);
@@ -813,21 +826,24 @@ export function GlobalAssistant() {
             role: 'assistant',
             content: '👨‍🍳 **Lệnh chuyển bếp chỉ hoạt động khi bạn đang mở bàn trên màn hình POS.**',
             source: 'rule',
+            quickNav: { label: 'Mở Máy Bán Hàng POS (/pos)', route: '/pos' },
           },
         ]);
       }
       return true;
     }
 
-    // Lệnh 4: Mở thanh toán tại quầy
-    if (/^(thanh\s*toán|tính\s*tiền|mở\s*thanh\s*toán|checkout)/i.test(text) || text === 'thanh toán tại quầy') {
+    // Lệnh 4: Mở thanh toán tại quầy (chỉ xác nhận nếu POS thực sự mở modal thanh toán)
+    if (/^(thanh\s*toán|tính\s*tiền|mở\s*thanh\s*toán|checkout)(?:\s+(?:tại\s*quầy|giúp|gium|em|nha|nhé|đi))?$/i.test(text) || text === 'thanh toán tại quầy') {
       if (pathname === '/pos') {
-        window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: { action: 'checkout' } }));
+        const res = await dispatchPosCommand({ action: 'checkout' });
         setMessages((prev) => [
           ...prev,
           {
             role: 'assistant',
-            content: '💳 **Đã mở hộp thoại thanh toán!**\nBạn có thể thu Tiền mặt hoặc hiển thị mã VietQR để SePay tự động báo có.',
+            content: res.ok
+              ? `💳 **${res.message}**\nBạn có thể thu Tiền mặt hoặc hiển thị mã VietQR để SePay tự động báo có.`
+              : `⚠️ **Chưa thể mở thanh toán:** ${res.message}`,
             source: 'rule',
           },
         ]);
@@ -845,8 +861,11 @@ export function GlobalAssistant() {
       return true;
     }
 
-    // Lệnh 5: Xóa sạch giỏ hàng (Yêu cầu xác nhận trên /pos, thông báo rõ khi ở trang khác)
-    if (/^(xóa\s*(sạch)?\s*giỏ(\s*hàng)?|hủy\s*giỏ|clear\s*cart)/i.test(text)) {
+    // Lệnh 5: Xóa sạch giỏ hàng (nhận diện cả câu nói lịch sự, không yêu cầu ^xóa đầu câu)
+    const isClearCartCommand =
+      /\b(?:xóa|xoa|hủy|huy|dọn|don)\s+(?:hết\s+|toàn\s+bộ\s+|sạch\s+)?giỏ(?:\s*hàng)?\b/i.test(text) ||
+      /\bclear\s*cart\b/i.test(text);
+    if (isClearCartCommand) {
       if (pathname === '/pos') {
         setMessages((prev) => [
           ...prev,
@@ -1008,339 +1027,8 @@ export function GlobalAssistant() {
       return true;
     }
 
-    // Lệnh 6.6: Tra cứu trạng thái bàn theo khu vực (Ưu tiên dữ liệu live từ /api/db)
-    if (/(danh\s*sách\s*bàn|bàn\s*khu|bàn\s*trống|tình\s*trạng\s*bàn)/i.test(text)) {
-      const { rows: allTables, source: tableSource } = await fetchLiveTableData('DSBAN');
-
-      if (allTables.length === 0) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content:
-              '⚠️ Hiện chưa lấy được danh sách bàn từ hệ thống `/api/db`. Vui lòng kiểm tra kết nối hoặc mở trang **Quản lý bàn (`/tables`)**.',
-            source: 'rule',
-          },
-        ]);
-        return true;
-      }
-
-      const areaStats: Record<string, { total: number; active: number; empty: number }> = {
-        'Phòng hát': { total: 0, active: 0, empty: 0 },
-        'Quầy': { total: 0, active: 0, empty: 0 },
-        'Vườn': { total: 0, active: 0, empty: 0 },
-        'Mang về': { total: 0, active: 0, empty: 0 },
-      };
-
-      allTables.forEach((t) => {
-        const a = detectTableArea(t['Tên bàn'], t['Khu vực']);
-        if (!areaStats[a]) {
-          areaStats[a] = { total: 0, active: 0, empty: 0 };
-        }
-        areaStats[a].total++;
-        if (t['Trạng thái'] === 'Đang hoạt động' || t['Trạng thái'] === 'Trống') {
-          areaStats[a].empty++;
-        } else {
-          areaStats[a].active++;
-        }
-      });
-
-      const summaryLines = Object.entries(areaStats).map(([areaName, stat]) => {
-        const icon = areaName === 'Phòng hát' ? '🎤' : areaName === 'Vườn' ? '🌿' : areaName === 'Quầy' ? '☕' : '🛍️';
-        return `• **${icon} ${areaName}:** ${stat.total} bàn (${stat.empty} bàn sẵn sàng, ${stat.active} bàn đang phục vụ/bảo trì)`;
-      }).join('\n');
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content: `📊 **TÌNH TRẠNG CÁC KHU VỰC BÀN HIỆN TẠI:**\n\n` +
-            summaryLines +
-            `\n\n💡 **Gợi ý:** Bạn có thể ra lệnh *"tạo bàn nhanh khu phòng hát"* hoặc *"mở bàn 01"* để thao tác ngay! *[Nguồn: ${tableSource === 'api' ? 'Dữ liệu Live /api/db (DSBAN)' : 'Bộ nhớ cục bộ'}]*`,
-          source: 'rule',
-        },
-      ]);
-      return true;
-    }
-
-    // Lệnh 6.7: Truy vấn Báo cáo Doanh thu Live (Phân quyền Admin & Quản lý, lấy từ /api/db)
-    if (
-      /(doanh\s*thu\s*(hôm\s*nay|thế\s*nào|hiện\s*tại|tổng)?|hôm\s*nay\s*bán\s*được\s*bao\s*nhiêu|báo\s*cáo\s*nhanh\s*doanh\s*thu|tổng\s*doanh\s*thu)/i.test(text) &&
-      !/(mở|vào|đến|chuyển\s*sang|đi\s*tới)\s*(trang|màn\s*hình)?\s*báo\s*cáo/i.test(text)
-    ) {
-      const userData = authUtils.getUserData();
-      const isAdmin = userData?.['Phân quyền'] === 'Admin';
-      const isManager =
-        userData?.['Phân quyền'] === 'Quản lý' ||
-        userData?.['Chức vụ']?.toLowerCase().includes('quản lý');
-
-      if (!isAdmin && !isManager) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content:
-              `⛔ **CHỨC NĂNG DÀNH CHO QUẢN LÝ & ADMIN**\n` +
-              `Tài khoản hiện tại (**${userData?.['Họ và Tên'] || 'Nhân viên'}** - *${userData?.['Phân quyền'] || 'Thu ngân'}*) không có quyền tra cứu tổng doanh thu cửa hàng qua AI.`,
-            source: 'rule',
-          },
-        ]);
-        return true;
-      }
-
-      const { rows: invoices, source: invSource } = await fetchLiveTableData('HOADON');
-
-      if (invoices.length === 0) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content:
-              '📈 **CHƯA CÓ DỮ LIỆU HÓA ĐƠN TRONG HỆ THỐNG**\n' +
-              'Hiện tại bảng `HOADON` trên `/api/db` chưa ghi nhận giao dịch nào.',
-            source: 'rule',
-          },
-        ]);
-        return true;
-      }
-
-      const isPaidStatus = (s: any) => {
-        const norm = String(s || '').trim();
-        return !norm || norm === 'Đã thanh toán' || norm === 'Đã hoàn thành' || norm === 'Hoàn thành';
-      };
-
-      const paidInvoices = invoices.filter((inv) => isPaidStatus(inv['Trạng thái']));
-      const canceledInvoices = invoices.filter((inv) =>
-        String(inv['Trạng thái'] || '').toLowerCase().includes('hủy')
-      );
-
-      const now = new Date();
-      let todayRevenue = 0;
-      let todayOrders = 0;
-      let totalRevenue = 0;
-      let cashRevenue = 0;
-      let transferRevenue = 0;
-
-      for (const inv of paidInvoices) {
-        const amount =
-          Number(String(inv['Tổng tiền'] ?? inv['Khách trả'] ?? 0).replace(/[^0-9.-]+/g, '')) || 0;
-        totalRevenue += amount;
-
-        const rawDate = inv['Ngày'] || inv['Thời gian'];
-        const parsedDate = rawDate ? authUtils.parseFlexibleDate(String(rawDate)) : null;
-        if (
-          parsedDate &&
-          !isNaN(parsedDate.getTime()) &&
-          parsedDate.getDate() === now.getDate() &&
-          parsedDate.getMonth() === now.getMonth() &&
-          parsedDate.getFullYear() === now.getFullYear()
-        ) {
-          todayRevenue += amount;
-          todayOrders += 1;
-        }
-
-        const payType = String(inv['Loại thanh toán'] || inv['Hình thức thanh toán'] || '').toLowerCase();
-        if (payType.includes('chuyển khoản') || payType.includes('qr') || payType.includes('vietqr')) {
-          transferRevenue += amount;
-        } else {
-          cashRevenue += amount;
-        }
-      }
-
-      const avgOrder = paidInvoices.length > 0 ? Math.round(totalRevenue / paidInvoices.length) : 0;
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content:
-            `📈 **BÁO CÁO DOANH THU TRỰC TIẾP (LIVE BI):**\n\n` +
-            `• **Doanh thu hôm nay:** **${todayRevenue.toLocaleString('vi-VN')} đ** (${todayOrders} đơn)\n` +
-            `• **Tổng doanh thu thuần ghi nhận:** **${totalRevenue.toLocaleString('vi-VN')} đ**\n` +
-            `• **Số hóa đơn thành công:** ${paidInvoices.length} đơn (Hủy: ${canceledInvoices.length} đơn)\n` +
-            `• **Giá trị trung bình/đơn (AOV):** ${avgOrder.toLocaleString('vi-VN')} đ\n` +
-            `• **Tiền mặt:** ${cashRevenue.toLocaleString('vi-VN')} đ\n` +
-            `• **Chuyển khoản / VietQR:** ${transferRevenue.toLocaleString('vi-VN')} đ\n\n` +
-            `💡 *[Nguồn: ${invSource === 'api' ? 'Dữ liệu Live /api/db (HOADON)' : 'Bộ nhớ cục bộ'}]*`,
-          source: 'rule',
-        },
-      ]);
-      return true;
-    }
-
-    // Lệnh 6.8: Cảnh báo Nguyên liệu sắp hết / Kiểm tra tồn kho Live (Lấy từ /api/db)
-    if (
-      /(nguyên\s*liệu\s*(nào\s*)?(sắp\s*hết|cần\s*nhập|cảnh\s*báo)|kiểm\s*tra\s*tồn\s*kho|cảnh\s*báo\s*tồn\s*kho)/i.test(text)
-    ) {
-      const [{ rows: ingredients, source: ingSource }, { rows: transactions }] = await Promise.all([
-        fetchLiveTableData('NGUYENLIEU'),
-        fetchLiveTableData('NHAPXUATKHO'),
-      ]);
-
-      if (ingredients.length === 0) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content:
-              '📦 **CHƯA CÓ DỮ LIỆU NGUYÊN LIỆU TỪ HỆ THỐNG**\n' +
-              'Không tìm thấy danh mục `NGUYENLIEU` trên `/api/db`. Vui lòng kiểm tra lại tại mục **Kho hàng (`/inventory`)**.',
-            source: 'rule',
-          },
-        ]);
-        return true;
-      }
-
-      // Tổng hợp nhập/xuất theo IDNguyenLieu nếu bản ghi NGUYENLIEU chưa lưu trực tiếp Số lượng tồn
-      const netStockMap = new Map<string, number>();
-      for (const tx of transactions) {
-        const type = String(tx?.LoaiGiaoDich || '');
-        const sign = type === 'Nhập kho' ? 1 : type === 'Xuất kho' ? -1 : 0;
-        if (!sign || !Array.isArray(tx?.ChiTiet)) continue;
-        for (const line of tx.ChiTiet) {
-          const matId = String(line?.IDNguyenLieu || '');
-          const qty = Number(line?.SoLuong) || 0;
-          if (matId) {
-            netStockMap.set(matId, (netStockMap.get(matId) || 0) + sign * qty);
-          }
-        }
-      }
-
-      const enriched = ingredients.map((item) => {
-        const id = String(item.IDNguyenLieu || '');
-        const hasExplicitStock = item['Số lượng tồn'] !== undefined || item['Tồn kho'] !== undefined;
-        const currentQty = hasExplicitStock
-          ? Number(item['Số lượng tồn'] ?? item['Tồn kho'] ?? 0)
-          : (netStockMap.get(id) ?? 0);
-        const warnThreshold = Number(item['Số lượng cảnh báo'] ?? 5);
-        return {
-          ...item,
-          _computedStock: currentQty,
-          _warnThreshold: warnThreshold,
-          _isLow: currentQty <= warnThreshold,
-        };
-      });
-
-      const lowStockList = enriched.filter((item) => item._isLow);
-      const previewItems = (lowStockList.length > 0 ? lowStockList : enriched).slice(0, 6);
-      const lines = previewItems
-        .map((it) => {
-          const unit = it['Đơn vị tính'] || '';
-          return `• **${it['Tên nguyên liệu']}** (\`${it.IDNguyenLieu}\`): Tồn **${it._computedStock} ${unit}** *(Ngưỡng cảnh báo: ${it._warnThreshold} ${unit})*`;
-        })
-        .join('\n');
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content:
-            `📦 **KIỂM TRA TỒN KHO & NGUYÊN LIỆU CẦN LƯU Ý (${lowStockList.length}/${enriched.length} mặt hàng chạm ngưỡng):**\n\n` +
-            lines +
-            `\n\n💡 Bạn có thể vào mục **Kho hàng (\`/inventory\`)** để lập phiếu nhập kho hoặc kiểm kê định kỳ. *[Nguồn: ${ingSource === 'api' ? 'Dữ liệu Live /api/db (NGUYENLIEU)' : 'Bộ nhớ cục bộ'}]*`,
-          source: 'rule',
-        },
-      ]);
-      return true;
-    }
-
-    // Lệnh 6.9: Kiểm tra giỏ hàng của một bàn cụ thể ("bàn 3 đang có món gì", "kiểm tra giỏ hàng bàn 2")
-    const inspectCartMatch = text.match(
-      /(?:kiểm\s*tra\s*giỏ\s*hàng|xem\s*đơn|xem\s*giỏ\s*hàng|đang\s*có\s*món\s*gì).*?\b(?:bàn\s*([a-z0-9]+))|\b(?:bàn\s*([a-z0-9]+))\s*(?:đang\s*có\s*món\s*gì|gọi\s*món\s*gì|có\s*đơn\s*gì)/i
-    );
-    if (inspectCartMatch) {
-      const requestedNum = (inspectCartMatch[1] || inspectCartMatch[2] || '').trim();
-      const isNumericRequest = /^\d+$/.test(requestedNum);
-      const requestedNumericVal = isNumericRequest ? Number(requestedNum) : NaN;
-      let targetTblName = `Bàn ${requestedNum}`;
-      let matchedTableId: string | null = null;
-      let cartItems: any[] = [];
-
-      // Ưu tiên tra cứu IDBAN chính xác từ danh sách bàn live (DSBAN)
-      try {
-        const { rows: liveTables } = await fetchLiveTableData('DSBAN');
-        if (liveTables.length > 0) {
-          const foundLive = liveTables.find((t: any) => {
-            const idStr = String(t.IDBAN || '').trim();
-            const nameStr = String(t['Tên bàn'] || '').trim();
-            if (idStr.toLowerCase() === requestedNum.toLowerCase()) return true;
-            if (nameStr.toLowerCase() === `bàn ${requestedNum}`.toLowerCase()) return true;
-            if (isNumericRequest) {
-              const nameNumMatch = nameStr.match(/(\d+)/);
-              if (nameNumMatch && Number(nameNumMatch[1]) === requestedNumericVal) return true;
-              const idNumMatch = idStr.match(/(\d+)$/);
-              if (idNumMatch && Number(idNumMatch[1]) === requestedNumericVal) return true;
-            }
-            return false;
-          });
-          if (foundLive) {
-            matchedTableId = String(foundLive.IDBAN || '').trim() || null;
-            targetTblName = String(foundLive['Tên bàn'] || targetTblName);
-          }
-        }
-      } catch {}
-
-      try {
-        const cartsStr = typeof window !== 'undefined' ? localStorage.getItem('h2_pos_carts_v1') : null;
-        if (cartsStr) {
-          const parsedCarts = JSON.parse(cartsStr);
-          if (matchedTableId && Array.isArray(parsedCarts?.[matchedTableId]) && parsedCarts[matchedTableId].length > 0) {
-            cartItems = parsedCarts[matchedTableId];
-          } else {
-            for (const [tblKey, items] of Object.entries(parsedCarts || {})) {
-              if (!Array.isArray(items) || items.length === 0) continue;
-              const keyLower = tblKey.trim().toLowerCase();
-              const reqLower = requestedNum.toLowerCase();
-
-              let isExactMatch = false;
-              if (matchedTableId && keyLower === matchedTableId.toLowerCase()) {
-                isExactMatch = true;
-              } else if (isNumericRequest) {
-                const keyNumMatch = tblKey.match(/(\d+)$/);
-                if (keyNumMatch && Number(keyNumMatch[1]) === requestedNumericVal) {
-                  isExactMatch = true;
-                }
-              } else if (keyLower === reqLower || keyLower === `ban${reqLower}` || keyLower === `bàn ${reqLower}`) {
-                isExactMatch = true;
-              }
-
-              if (isExactMatch) {
-                cartItems = items;
-                if (!matchedTableId) targetTblName = tblKey;
-                break;
-              }
-            }
-          }
-        }
-      } catch {}
-
-      if (cartItems.length === 0) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: `🍽️ **${targetTblName}** hiện đang trống hoặc chưa có món nào lưu tạm trong giỏ hàng máy POS.`,
-            source: 'rule',
-          },
-        ]);
-      } else {
-        const itemLines = cartItems
-          .map(
-            (c: any, idx: number) =>
-              `${idx + 1}. **${c.quantity || 1}x ${c.name || c.productName}** (${Number(c.price || 0).toLocaleString('vi-VN')}đ)`
-          )
-          .join('\n');
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: `🧾 **GIỎ HÀNG HIỆN TẠI CỦA ${targetTblName.toUpperCase()}:**\n\n${itemLines}`,
-            source: 'rule',
-          },
-        ]);
-      }
-      return true;
-    }
+    // Các truy vấn dữ liệu thật (trạng thái bàn, doanh thu, tồn kho, giỏ hàng/món theo bàn) được chuyển thống nhất
+    // lên /api/ai/chat -> Server Live ERP Engine (erpTools.ts) để đảm bảo RBAC server-side và 1 nguồn sự thật duy nhất.
 
     // Lệnh 7: Điều hướng siêu tốc sang các màn hình chức năng khác
     // Bảo vệ (Fix BUG-96672): KHÔNG bao giờ kích hoạt điều hướng nếu câu lệnh mang ý định đặt/gọi/thêm/bớt món hoặc chỉ định số bàn cụ thể (vd: "đặt 3 trà sữa khoai môn vào bàn 3")
@@ -1533,7 +1221,9 @@ export function GlobalAssistant() {
       const data = await response.json();
 
       if (response.ok && data.success) {
+        const hasOps = Array.isArray(data.operations) && data.operations.length > 0;
         const hasActionableItems = Boolean(
+          hasOps ||
           (data.items && data.items.length > 0) ||
           (data.action === 'select_table' && data.targetTable)
         );
@@ -1544,6 +1234,7 @@ export function GlobalAssistant() {
           action: data.action,
           targetTable: data.targetTable,
           items: data.items,
+          operations: data.operations,
           logId: data.logId,
           disambiguation: data.disambiguation,
           originalRequest:
@@ -1574,43 +1265,80 @@ export function GlobalAssistant() {
     }
   };
 
-  // Xác nhận duyệt đơn bằng tay & gửi Audit Log
-  const handleApproveOrder = (index: number) => {
+  // Xác nhận duyệt đơn bằng tay & chờ ACK thực tế từ POS trước khi báo thành công
+  const handleApproveOrder = async (index: number) => {
     const msg = messages[index];
     if (!msg || !msg.action) return;
 
-    if (msg.logId) {
-      void fetch('/api/ai/audit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logId: msg.logId, status: 'confirmed' }),
-      }).catch(() => {});
-    }
-
-    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-
-    setMessages((prev) =>
-      prev.map((m, idx) =>
-        idx === index
-          ? {
-              ...m,
-              approvalStatus: 'confirmed',
-              approvalTimestamp: timeStr,
-            }
-          : m
-      )
-    );
-
-    const payload = {
-      action: msg.action,
-      items: msg.items || [],
-      targetTable: msg.targetTable,
-    };
+    const hasOps = Array.isArray(msg.operations) && msg.operations.length > 0;
+    const payload: PosAiCommand = hasOps
+      ? {
+          action: 'multi_op',
+          targetTable: msg.targetTable,
+          operations: msg.operations,
+        }
+      : {
+          action: msg.action === 'clear_cart' ? 'clear_cart' : (msg.action as PosAiCommand['action']),
+          items: msg.items || [],
+          targetTable: msg.targetTable,
+        };
 
     if (pathname === '/pos') {
-      window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: payload }));
-      toast.success(`Đã duyệt đơn và nạp vào ${msg.targetTable?.name || 'bàn'}!`);
+      const execResult = await dispatchPosCommand(payload);
+      if (!execResult.ok) {
+        toast.error(execResult.message || 'Không thể áp dụng đơn vào POS.');
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: `⚠️ **Chưa thể áp dụng thao tác lên POS:** ${execResult.message}`,
+            source: 'rule',
+          },
+        ]);
+        return;
+      }
+
+      if (msg.logId) {
+        void fetch('/api/ai/audit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ logId: msg.logId, status: 'confirmed' }),
+        }).catch(() => {});
+      }
+
+      const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      setMessages((prev) =>
+        prev.map((m, idx) =>
+          idx === index
+            ? {
+                ...m,
+                approvalStatus: 'confirmed',
+                approvalTimestamp: timeStr,
+              }
+            : m
+        )
+      );
+      toast.success(`Đã duyệt và áp dụng vào ${execResult.targetTableName || msg.targetTable?.name || 'bàn'}!`);
     } else {
+      if (msg.logId) {
+        void fetch('/api/ai/audit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ logId: msg.logId, status: 'confirmed' }),
+        }).catch(() => {});
+      }
+      const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      setMessages((prev) =>
+        prev.map((m, idx) =>
+          idx === index
+            ? {
+                ...m,
+                approvalStatus: 'confirmed',
+                approvalTimestamp: timeStr,
+              }
+            : m
+        )
+      );
       try {
         localStorage.setItem('h2_pending_ai_pos_order', JSON.stringify(payload));
       } catch (err) {
@@ -1646,8 +1374,27 @@ export function GlobalAssistant() {
     toast('Đã hủy bỏ thao tác gọi món của AI.', { icon: 'ℹ️' });
   };
 
-  // Xác nhận xóa sạch giỏ hàng POS (chỉ khi nhân viên chủ động bấm nút xác nhận)
-  const handleConfirmClearCart = (index: number) => {
+  // Xác nhận xóa sạch giỏ hàng POS (chờ ACK từ POS trước khi đánh dấu đã xóa)
+  const handleConfirmClearCart = async (index: number) => {
+    if (pathname !== '/pos') {
+      toast.error('Bạn đã rời khỏi màn hình POS (/pos), không thể xóa giỏ hàng.');
+      return;
+    }
+
+    const res = await dispatchPosCommand({ action: 'clear_cart' });
+    if (!res.ok) {
+      toast.error(res.message || 'Không thể xóa giỏ hàng.');
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: `⚠️ **Chưa xóa được giỏ hàng:** ${res.message}`,
+          source: 'rule',
+        },
+      ]);
+      return;
+    }
+
     const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     setMessages((prev) =>
       prev.map((m, idx) =>
@@ -1660,12 +1407,7 @@ export function GlobalAssistant() {
           : m
       )
     );
-    if (pathname === '/pos') {
-      window.dispatchEvent(new CustomEvent('h2_pos_ai_apply', { detail: { action: 'clear_cart' } }));
-      toast.success('Đã dọn sạch giỏ hàng của bàn hiện tại.');
-    } else {
-      toast.error('Bạn đã rời khỏi màn hình POS (/pos), không thể xóa giỏ hàng.');
-    }
+    toast.success(res.message || 'Đã dọn sạch giỏ hàng của bàn hiện tại.');
   };
 
   const handleRejectClearCart = (index: number) => {
@@ -2197,7 +1939,8 @@ export function GlobalAssistant() {
 
                   {/* Thẻ Duyệt Đơn Bằng Tay (Manual Approval Card) */}
                   {!isUser &&
-                    ((msg.items && msg.items.length > 0) ||
+                    ((msg.operations && msg.operations.length > 0) ||
+                      (msg.items && msg.items.length > 0) ||
                       (msg.action === 'select_table' && msg.targetTable)) && (
                       <div className="mt-2.5 w-full max-w-[96%] rounded-xl border-2 border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 shadow-md p-3 text-xs space-y-2.5">
                         {/* Tiêu đề thẻ & Bàn mục tiêu */}
@@ -2214,7 +1957,30 @@ export function GlobalAssistant() {
                         </div>
 
                         {/* Thông tin chi tiết món & Bộ chỉnh sửa trực tiếp (Interactive Options Editor) */}
-                        {msg.items && msg.items.length > 0 ? (
+                        {msg.operations && msg.operations.length > 0 ? (
+                          <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                              Chuỗi thao tác kết hợp ({msg.operations.length} bước):
+                            </div>
+                            {msg.operations.map((op, opIdx) => (
+                              <div key={opIdx} className="space-y-1 border-b border-slate-200/60 dark:border-slate-700/60 pb-1.5 last:border-b-0 last:pb-0">
+                                <div className={`text-[11px] font-bold ${op.action === 'remove' ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                  {op.action === 'remove' ? '➖ Bớt món:' : op.action === 'add' ? '➕ Thêm món:' : '📍 Chọn bàn:'}
+                                </div>
+                                {(op.items || []).map((it, iIdx) => (
+                                  <div key={iIdx} className="flex items-center justify-between text-xs text-slate-900 dark:text-white pl-2">
+                                    <span>{it.quantity}x {it.productName}</span>
+                                    <span className="text-[10px] text-slate-500">
+                                      Size {(it.size || 'M').toUpperCase()}
+                                      {it.ice && it.ice !== '100% đá' ? ` · ${it.ice}` : ''}
+                                      {it.sugar && it.sugar !== '100%' ? ` · ${it.sugar}` : ''}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        ) : msg.items && msg.items.length > 0 ? (
                           <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
                             <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
                               <span>
@@ -2393,7 +2159,7 @@ export function GlobalAssistant() {
                           </div>
                         ) : (
                           <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2 rounded-lg">
-                            Chuyển đến làm việc với bàn: <strong>{msg.targetTable?.name}</strong> (chưa có món)
+                            Chuyển đến làm việc với bàn: <strong>{msg.targetTable?.name}</strong>
                           </div>
                         )}
 

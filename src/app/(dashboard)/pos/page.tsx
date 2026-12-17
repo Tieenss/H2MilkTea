@@ -14,6 +14,14 @@ import { Badge } from '@/components/ui/badge';
 import { formatCurrency } from './utils/formatters';
 
 import { usePOS } from './hooks/usePOS';
+import {
+  POS_AI_APPLY_EVENT,
+  dispatchPosPrintCommand,
+  respondPosCommand,
+  type PosAiCommand,
+  type PosAiOperation,
+  type PosCommandResult,
+} from '@/lib/pos/commandBus';
 import { ProductGrid } from './components/ProductGrid';
 import { CartSidebar } from './components/CartSidebar';
 import { NoteModal } from './components/NoteModal';
@@ -94,6 +102,7 @@ export default function POSPage() {
     addToCart,
     removeFromCart,
     adjustQuantity,
+    applyAiOrderOperations,
     clearCart,
     updateItemsPrintStatus,
     updateItemsKitchenStatus,
@@ -131,95 +140,215 @@ export default function POSPage() {
   const [showMobileCart, setShowMobileCart] = React.useState(false);
   const [isSearchExpanded, setIsSearchExpanded] = React.useState(false);
 
-  // Lắng nghe sự kiện duyệt đơn từ Trợ lý AI (GlobalAssistant)
-  React.useEffect(() => {
-    const handleAiApply = (e: any) => {
-      const detail = e.detail;
-      if (!detail) return;
+  // Ref luôn giữ snapshot mới nhất của POS state & callbacks (chống stale closure 100%)
+  const posAiStateRef = React.useRef({
+    cart,
+    selectedTableId,
+    selectedTableName,
+    nhanvien,
+    tables,
+    products,
+    canUseKitchenPrint,
+    applyAiOrderOperations,
+    sendToKitchen,
+    clearCart,
+    setShowCheckoutModal,
+  });
+  posAiStateRef.current = {
+    cart,
+    selectedTableId,
+    selectedTableName,
+    nhanvien,
+    tables,
+    products,
+    canUseKitchenPrint,
+    applyAiOrderOperations,
+    sendToKitchen,
+    clearCart,
+    setShowCheckoutModal,
+  };
 
-      const { action, targetTable, items } = detail;
+  const executePosAiCommand = React.useCallback(async (detail: PosAiCommand): Promise<void> => {
+    const state = posAiStateRef.current;
+    const { action, targetTable, items, operations, requestId } = detail;
 
-      // 1. Chuyển sang bàn mục tiêu nếu có
-      if (targetTable?.id) {
-        selectTable(targetTable.id);
-      }
-
-      // 2. Thêm hoặc bớt món
-      if (action === 'add' && Array.isArray(items) && items.length > 0) {
-        items.forEach((item: any) => {
-          const qty = Math.max(1, Number(item.quantity) || 1);
-          for (let i = 0; i < qty; i++) {
-            addToCart(item.productId, {
-              size: item.size,
-              sugar: item.sugar,
-              ice: item.ice,
-              toppings: item.toppings,
-              note: item.note,
-            });
-          }
-        });
-        toast.success(`Đã nạp ${items.length} món từ Trợ lý AI vào ${targetTable?.name || 'bàn'}!`);
-      } else if (action === 'remove' && Array.isArray(items) && items.length > 0) {
-        items.forEach((item: any) => {
-          const qty = Math.max(1, Number(item.quantity) || 1);
-          adjustQuantity(item.productId, -qty);
-        });
-        toast.success(`Đã bớt món theo lệnh của Trợ lý AI!`);
-      } else if (action === 'select_table') {
-        toast.success(`Đã chuyển sang ${targetTable?.name || 'bàn'}!`);
-      } else if (action === 'send_kitchen') {
-        if (!selectedTableId) {
-          toast.error('Vui lòng chọn một bàn trước khi gửi bếp!');
-          return;
-        }
-        if (cart.length === 0) {
-          toast.error('Giỏ hàng đang trống, chưa có món để gửi bếp!');
-          return;
-        }
-        void sendToKitchen({
-          tableId: selectedTableId,
-          tableName: selectedTableName,
-          items: cart,
-          employee: nhanvien || 'Thu ngân',
-        });
-      } else if (action === 'checkout') {
-        if (cart.length === 0) {
-          toast.error('Giỏ hàng đang trống, không thể thanh toán!');
-          return;
-        }
-        setShowCheckoutModal(true);
-      } else if (action === 'clear_cart') {
-        clearCart();
-        toast.success('Đã dọn sạch giỏ hàng theo lệnh AI!');
-      } else if (action === 'print_labels') {
-        window.dispatchEvent(new CustomEvent('h2_pos_trigger_print_labels'));
-      } else if (action === 'print_receipt') {
-        window.dispatchEvent(new CustomEvent('h2_pos_trigger_print_receipt'));
-      }
+    const finish = (result: Omit<PosCommandResult, 'requestId'>) => {
+      respondPosCommand(requestId, result);
     };
 
-    window.addEventListener('h2_pos_ai_apply', handleAiApply);
+    try {
+      if (action === 'multi_op' && Array.isArray(operations) && operations.length > 0) {
+        const res = state.applyAiOrderOperations(operations);
+        if (res.ok) {
+          toast.success(`Đã áp dụng ${res.appliedCount || operations.length} thao tác cho ${res.targetTableName || 'bàn'}!`);
+        }
+        finish(res);
+        return;
+      }
 
-    // Kiểm tra pending AI order nếu được duyệt từ một trang khác chuyển sang
+      if (action === 'add' || action === 'remove' || action === 'select_table') {
+        const ops: PosAiOperation[] = [
+          {
+            action,
+            targetTable: targetTable || null,
+            items: Array.isArray(items) ? items : [],
+          },
+        ];
+        const res = state.applyAiOrderOperations(ops);
+        if (res.ok) {
+          if (action === 'select_table') {
+            toast.success(`Đã chuyển sang ${res.targetTableName || targetTable?.name || 'bàn'}!`);
+          } else if (action === 'remove') {
+            toast.success(`Đã bớt món theo lệnh của Trợ lý AI!`);
+          } else {
+            toast.success(`Đã nạp ${items?.length || 0} món từ Trợ lý AI vào ${res.targetTableName || targetTable?.name || 'bàn'}!`);
+          }
+        }
+        finish(res);
+        return;
+      }
+
+      if (action === 'send_kitchen') {
+        if (!state.canUseKitchenPrint) {
+          const msg = 'Tính năng Bếp KDS hiện đang được Admin tạm tắt.';
+          toast.error(msg);
+          finish({ ok: false, code: 'KDS_DISABLED', message: msg });
+          return;
+        }
+        if (!state.selectedTableId) {
+          const msg = 'Vui lòng chọn một bàn trước khi gửi bếp!';
+          toast.error(msg);
+          finish({ ok: false, code: 'NO_TABLE', message: msg });
+          return;
+        }
+        if (state.cart.length === 0) {
+          const msg = 'Giỏ hàng đang trống, chưa có món để gửi bếp!';
+          toast.error(msg);
+          finish({ ok: false, code: 'EMPTY_CART', message: msg });
+          return;
+        }
+        await state.sendToKitchen({
+          tableId: state.selectedTableId,
+          tableName: state.selectedTableName,
+          items: state.cart,
+          employee: state.nhanvien || 'Thu ngân',
+        });
+        finish({
+          ok: true,
+          code: 'OK',
+          message: `Đã gửi ${state.cart.length} dòng món của ${state.selectedTableName || 'bàn'} sang Màn hình Bếp KDS!`,
+          targetTableName: state.selectedTableName,
+          currentItemCount: state.cart.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+        });
+        return;
+      }
+
+      if (action === 'checkout') {
+        if (!state.selectedTableId) {
+          const msg = 'Vui lòng chọn bàn trước khi mở thanh toán!';
+          toast.error(msg);
+          finish({ ok: false, code: 'NO_TABLE', message: msg });
+          return;
+        }
+        if (state.cart.length === 0) {
+          const msg = 'Giỏ hàng đang trống, không thể thanh toán!';
+          toast.error(msg);
+          finish({ ok: false, code: 'EMPTY_CART', message: msg });
+          return;
+        }
+        state.setShowCheckoutModal(true);
+        finish({
+          ok: true,
+          code: 'OK',
+          message: `Đã mở hộp thoại thanh toán cho ${state.selectedTableName || 'bàn hiện tại'}.`,
+          targetTableName: state.selectedTableName,
+          currentItemCount: state.cart.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+        });
+        return;
+      }
+
+      if (action === 'clear_cart') {
+        if (!state.selectedTableId) {
+          const msg = 'Chưa chọn bàn nào để xóa giỏ hàng.';
+          toast.error(msg);
+          finish({ ok: false, code: 'NO_TABLE', message: msg });
+          return;
+        }
+        if (state.cart.length === 0) {
+          const msg = 'Giỏ hàng của bàn hiện tại vốn đang trống.';
+          finish({ ok: false, code: 'EMPTY_CART', message: msg });
+          return;
+        }
+        state.clearCart();
+        toast.success('Đã dọn sạch giỏ hàng theo lệnh AI!');
+        finish({
+          ok: true,
+          code: 'OK',
+          message: `Đã xóa sạch giỏ hàng của ${state.selectedTableName || 'bàn hiện tại'}.`,
+          targetTableName: state.selectedTableName,
+          currentItemCount: 0,
+        });
+        return;
+      }
+
+      if (action === 'print_labels' || action === 'print_receipt') {
+        if (state.cart.length === 0) {
+          const msg = action === 'print_labels'
+            ? 'Giỏ hàng trống, chưa có món để in tem!'
+            : 'Giỏ hàng trống, chưa có món để in hóa đơn!';
+          toast.error(msg);
+          finish({ ok: false, code: 'EMPTY_CART', message: msg });
+          return;
+        }
+        const printRes = await dispatchPosPrintCommand(action === 'print_labels' ? 'labels' : 'receipt');
+        finish(printRes);
+        return;
+      }
+
+      finish({
+        ok: false,
+        code: 'EXECUTION_FAILED',
+        message: 'Lệnh POS không hợp lệ.',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi thực thi lệnh trên POS.';
+      finish({ ok: false, code: 'EXECUTION_FAILED', message: msg });
+    }
+  }, []);
+
+  // Lắng nghe sự kiện duyệt đơn từ Trợ lý AI (GlobalAssistant) — không stale closure
+  React.useEffect(() => {
+    const handleAiApply = (e: Event) => {
+      const detail = (e as CustomEvent<PosAiCommand>)?.detail;
+      if (!detail) return;
+      void executePosAiCommand(detail);
+    };
+
+    window.addEventListener(POS_AI_APPLY_EVENT, handleAiApply);
+    return () => {
+      window.removeEventListener(POS_AI_APPLY_EVENT, handleAiApply);
+    };
+  }, [executePosAiCommand]);
+
+  // Thực thi đơn AI đang chờ (khi duyệt từ trang khác chuyển sang /pos) ngay khi tables & products đã tải xong
+  const pendingOrderConsumedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (pendingOrderConsumedRef.current) return;
+    if (tables.length === 0 || products.length === 0) return;
+
     try {
       const pendingStr = localStorage.getItem('h2_pending_ai_pos_order');
-      if (pendingStr) {
-        localStorage.removeItem('h2_pending_ai_pos_order');
-        const pending = JSON.parse(pendingStr);
-        if (pending) {
-          setTimeout(() => {
-            handleAiApply(new CustomEvent('h2_pos_ai_apply', { detail: pending }));
-          }, 350);
-        }
+      if (!pendingStr) return;
+      pendingOrderConsumedRef.current = true;
+      localStorage.removeItem('h2_pending_ai_pos_order');
+      const pending = JSON.parse(pendingStr) as PosAiCommand | null;
+      if (pending) {
+        void executePosAiCommand(pending);
       }
     } catch (err) {
       console.warn('Lỗi xử lý pending AI order:', err);
     }
-
-    return () => {
-      window.removeEventListener('h2_pos_ai_apply', handleAiApply);
-    };
-  }, [selectTable, addToCart, adjustQuantity]);
+  }, [tables.length, products.length, executePosAiCommand]);
 
   // Quản lý hàng đợi hóa đơn ngoại tuyến (Local-First Offline Resilience)
   const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(0);

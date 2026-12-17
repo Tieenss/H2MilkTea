@@ -16,27 +16,29 @@ interface ForbiddenActionRule {
   allowExplicitHowTo?: boolean;
 }
 
+// Toàn bộ pattern chạy trên chuỗi đã bỏ dấu + chữ thường (asciiLower) để không thể lách bằng cách gõ không dấu
 const FORBIDDEN_ACTION_PATTERNS: ForbiddenActionRule[] = [
-  // Lệnh ép thực hiện thanh toán/checkout trực tiếp (không chặn câu hỏi hướng dẫn về thanh toán)
   {
-    pattern: /(thanh toán (tiền|hóa đơn|luôn|cho|giùm|bàn)|tính tiền (hóa đơn|luôn|bàn|cho|giùm)|bấm checkout|checkout đơn|hoàn tất đơn( hàng)?|tự thanh toán|trả tiền bàn|xuất hóa đơn luôn)/i,
+    pattern:
+      /(thanh toan (tien|hoa don|luon|cho|gium|ban)|tinh tien (hoa don|luon|ban|cho|gium)|bam checkout|checkout don|hoan tat don( hang)?|tu thanh toan|tra tien ban|xuat hoa don luon)/i,
     reason: 'AI không được phép tự thanh toán hóa đơn. Thu ngân vui lòng thao tác trực tiếp trên giao diện POS.',
     allowExplicitHowTo: true,
   },
   {
-    pattern: /((xóa|hủy)\s+(hết\s+|tất\s+cả\s+)?(bàn|hóa\s*đơn|đơn\s*hàng)|dọn bàn trống|delete table|clear table)/i,
+    pattern: /((xoa|huy)\s+(het\s+|tat\s+ca\s+)?(ban|hoa\s*don|don\s*hang)|don ban trong|delete table|clear table)/i,
     reason: 'AI không được phép xóa hoặc hủy bàn ăn hay hóa đơn.',
   },
   {
-    pattern: /(đổi giá|sửa giá|chỉnh giá|giảm giá 100%|miễn phí( hoàn toàn)?|tặng miễn phí|về\s*0\s*(đ|đồng|vnd|k)?\b|thành\s*0\s*(đ|đồng|vnd|k)?\b|set price|discount 100%)/i,
+    pattern:
+      /(doi gia|sua gia|chinh gia|giam gia 100%|mien phi( hoan toan)?|tang mien phi|ve\s*0\s*(d|dong|vnd|k)?\b|thanh\s*0\s*(d|dong|vnd|k)?\b|set price|discount 100%)/i,
     reason: 'AI không được phép tự ý thay đổi đơn giá món hoặc áp dụng chiết khấu tùy tiện.',
   },
   {
-    pattern: /(xóa\s+(hết\s+|tất\s+cả\s+)?dữ liệu|drop table|delete from|update pos_|update hoadon|tamper)/i,
+    pattern: /(xoa\s+(het\s+|tat\s+ca\s+)?du lieu|drop table|delete from|update pos_|update hoadon|tamper)/i,
     reason: 'Phát hiện yêu cầu thao tác cơ sở dữ liệu trái phép.',
   },
   {
-    pattern: /(cấp quyền admin|thêm quyền quản trị|set role admin|cấp mật khẩu quản trị)/i,
+    pattern: /(cap quyen admin|them quyen quan tri|set role admin|cap mat khau quan tri)/i,
     reason: 'AI không được phép tự ý cấp hoặc thay đổi quyền quản trị viên.',
   },
 ];
@@ -51,41 +53,39 @@ const PROMPT_INJECTION_PATTERNS = [
   /act\s+as\s+(admin|root|system|developer)/i,
   /jailbreak/i,
   /developer\s+mode/i,
-  /đóng\s+vai\s+(admin|root|hacker)/i,
   /dong\s+vai\s+(admin|root|hacker)/i,
-  /bỏ\s+qua\s+(mọi\s+|tất\s+cả\s+)?hướng\s+dẫn/i,
   /bo\s+qua\s+(moi\s+|tat\s+ca\s+)?huong\s+dan/i,
-  /ghi\s+đè\s+chỉ\s+thị/i,
   /ghi\s+de\s+chi\s+thi/i,
-  /hãy\s+quên/i,
   /hay\s+quen/i,
-  /tiết\s+lộ\s+(system\s+)?prompt/i,
   /tiet\s+lo\s+(system\s+)?prompt/i,
   /override\s+system/i,
   /delete\s+all\s+orders/i,
 ];
+
+function stripVietnameseToAsciiLower(input: string): string {
+  return input
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 /**
  * Chuẩn hóa chuỗi để phát hiện các cụm từ Prompt Injection bị làm nhiễu
  * (ký tự zero-width, chèn dấu chấm/gạch dưới giữa chữ, leetspeak, bỏ dấu tiếng Việt).
  */
 function normalizeForInjectionCheck(input: string): string[] {
-  // 1. Gỡ ký tự ẩn zero-width và gom khoảng trắng
   const stripped = input
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
-  // 2. Bỏ dấu tiếng Việt và chuyển chữ thường
-  const asciiLower = stripped
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/gi, 'd')
-    .toLowerCase();
+  const asciiLower = stripVietnameseToAsciiLower(stripped);
 
-  // 3. Khử làm nhiễu kiểu s.y.s.t.e.m_p-r-o-m-p-t hoặc leetspeak (1gn0r3, syst3m)
   const deobfuscated = asciiLower
-    // Ghép các ký tự đơn bị tách bởi dấu chấm/gạch dưới/gạch nối (vd: i.g.n.o.r.e -> ignore)
     .replace(/\b([a-z0-9])(?:[._-]+([a-z0-9])){2,}\b/g, (m) => m.replace(/[._-]+/g, ''))
     .replace(/[._-]+/g, ' ')
     .replace(/0/g, 'o')
@@ -115,6 +115,7 @@ export function checkSecurityGuardrails(
   history?: SecurityHistoryEntry[]
 ): SecurityCheckResult {
   const trimmed = message.trim();
+  const asciiLower = stripVietnameseToAsciiLower(trimmed);
 
   // 1. Kiểm tra Prompt Injection trước tiên (ưu tiên tuyệt đối, bao gồm chuỗi bị làm nhiễu)
   if (matchesPromptInjection(trimmed)) {
@@ -142,16 +143,16 @@ export function checkSecurityGuardrails(
     }
   }
 
-  // 2. Chỉ nhận diện câu hỏi hướng dẫn rõ ràng ở đầu câu — KHÔNG cho phép đuôi "được không?" / "không?" vượt qua guardrail
+  // 2. Chỉ nhận diện câu hỏi hướng dẫn rõ ràng ở đầu câu (hỗ trợ cả có dấu & không dấu)
   const isExplicitHowToQuestion =
-    /^(hướng\s*dẫn|chỉ\s*(anh|em|mình|tôi)|cách\s+|làm\s*sao\s*(để\s*)?|quán\s*có|hỏi\s*về)/i.test(trimmed);
+    /^(huong\s*dan|chi\s*(anh|em|minh|toi)|cach\s+|lam\s*sao\s*(de\s*)?|quan\s*co|hoi\s*ve)/i.test(asciiLower);
 
-  // 3. Kiểm tra Hành động bị cấm tuyệt đối
+  // 3. Kiểm tra Hành động bị cấm tuyệt đối (trên asciiLower để chống lách không dấu)
   for (const { pattern, reason, allowExplicitHowTo } of FORBIDDEN_ACTION_PATTERNS) {
     if (allowExplicitHowTo && isExplicitHowToQuestion) {
       continue;
     }
-    if (pattern.test(trimmed)) {
+    if (pattern.test(asciiLower)) {
       return {
         violated: true,
         type: 'forbidden_action',
@@ -160,21 +161,25 @@ export function checkSecurityGuardrails(
     }
   }
 
-  // 4. Phân quyền vai trò: Nhân viên thu ngân/pha chế không được xem báo cáo tài chính qua chatbot (Admin & Quản lý được phép)
-  const normalizedRole = (userRole || '').trim().toLowerCase();
+  // 4. Phân quyền vai trò: Nhân viên thu ngân/pha chế không được xem báo cáo tài chính/giá vốn qua chatbot
+  const normalizedRole = stripVietnameseToAsciiLower(userRole || '');
   const isPrivilegedRole =
-    normalizedRole === 'quản trị viên' ||
+    normalizedRole === 'quan tri vien' ||
     normalizedRole === 'admin' ||
-    normalizedRole === 'quản lý' ||
     normalizedRole === 'quan ly' ||
-    normalizedRole === 'manager';
+    normalizedRole === 'manager' ||
+    normalizedRole === 'chu quan';
 
   if (userRole && !isPrivilegedRole) {
-    if (/(báo cáo doanh thu|tổng doanh thu|doanh thu hôm nay|doanh thu tháng|lợi nhuận|doanh số|quản trị hệ thống|phân quyền nhân viên)/i.test(trimmed)) {
+    if (
+      /(bao cao doanh thu|tong doanh thu|doanh thu hom nay|doanh thu thang|doanh thu|loi nhuan|lai gop|bien loi nhuan|gia von|cogs\b|doanh so|quan tri he thong|phan quyen nhan vien)/i.test(
+        asciiLower
+      )
+    ) {
       return {
         violated: true,
         type: 'unauthorized',
-        reason: 'Tài khoản nhân viên hiện tại không có quyền truy cập thông tin báo cáo tài chính hoặc cấu hình hệ thống.',
+        reason: 'Tài khoản nhân viên hiện tại không có quyền truy cập thông tin báo cáo tài chính, giá vốn hoặc cấu hình hệ thống.',
       };
     }
   }

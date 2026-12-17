@@ -10,7 +10,7 @@ import {
   type LiveErpToolResult,
 } from './erpTools';
 import { createAuditLog } from './auditLogger';
-import { AiOutputSchema, type AiOutput, type ParsedItem } from './schema';
+import { createAiOutputSchema, type AiOperation, type AiOutput, type ParsedItem } from './schema';
 import type { CatalogItem, CatalogProduct, TableInfo, DisambiguationItem, CartDiffItem } from './types';
 
 export const PROMPT_VERSION = 'v1.3.0-rag';
@@ -77,6 +77,7 @@ export interface PipelineParams {
   staff: { id: string; name?: string; role?: string; isAdmin?: boolean };
   catalog: CatalogProduct[]; // active catalog products
   tables: TableInfo[];
+  inactiveTables?: TableInfo[];
   customFaqs?: unknown;
   customAliases?: Record<string, string>;
   customRagChunks?: ProjectKnowledgeChunk[] | null;
@@ -92,6 +93,7 @@ export interface PipelineResult {
   action: 'add' | 'remove' | 'select_table' | 'qa' | 'none';
   targetTable: TableInfo | null;
   items: ParsedItem[];
+  operations?: AiOperation[];
   message: string;
   logId?: string;
   source: 'rule' | 'llm' | 'fallback';
@@ -109,6 +111,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     staff,
     catalog,
     tables,
+    inactiveTables,
     customFaqs,
     customAliases,
     customRagChunks,
@@ -135,8 +138,8 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     };
   }
 
-  // 2. Kiểm tra hàng rào an toàn & Chống Prompt Injection
-  const securityCheck = checkSecurityGuardrails(message, staff.role);
+  // 2. Kiểm tra hàng rào an toàn & Chống Prompt Injection (truyền history để chặn tấn công multi-turn)
+  const securityCheck = checkSecurityGuardrails(message, staff.role, params.history);
   if (securityCheck.violated) {
     const latencyMs = Date.now() - startTime;
     const logId = await createAuditLog({
@@ -220,6 +223,8 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     history: params.history,
     customChunks: customRagChunks,
     customFaqs: Array.isArray(customFaqs) ? (customFaqs as any) : null,
+    maxItemQuantity,
+    inactiveTables,
   });
   if (ruleResult.matched && ruleResult.output) {
     const ruleItems = ruleResult.output.items || [];
@@ -280,6 +285,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
       action: ruleResult.output.action,
       targetTable: ruleResult.output.targetTable || null,
       items: ruleItems,
+      ...(ruleResult.output.operations?.length ? { operations: ruleResult.output.operations } : {}),
       message: ruleResult.output.message,
       logId,
       source: 'rule',
@@ -308,17 +314,20 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     name: p.name,
     price: p.price,
   }));
-  const preResolvedTable = resolveTableFromMessage(message, tables);
+  const preResolvedTable = resolveTableFromMessage(message, tables, inactiveTables);
 
-  // Nếu người dùng yêu cầu số bàn cụ thể mà bàn này KHÔNG TỒN TẠI trong quán
+  // Nếu người dùng yêu cầu số bàn cụ thể mà bàn này KHÔNG TỒN TẠI hoặc đang BẢO TRÌ / NGỪNG HOẠT ĐỘNG
   if (preResolvedTable?.isNotFound) {
     const activeNames = tables.map((t) => t.name).join(', ');
+    const msg = preResolvedTable.isInactive
+      ? `⚠️ "${preResolvedTable.requestedName}" hiện đang ở trạng thái "${preResolvedTable.inactiveStatus || 'Bảo trì'}" nên không thể phục vụ. Quán hiện có các bàn: ${activeNames}.`
+      : `⚠️ Quán không có "${preResolvedTable.requestedName}" trong hệ thống (hoặc bàn đang ngừng hoạt động). Quán hiện có các bàn: ${activeNames}. Vui lòng chọn lại đúng bàn.`;
     return {
       success: true,
       action: 'none',
       targetTable: null,
       items: [],
-      message: `⚠️ Quán không có "${preResolvedTable.requestedName}" trong hệ thống (hoặc bàn đang ngừng hoạt động). Quán hiện có các bàn: ${activeNames}. Vui lòng chọn lại đúng bàn.`,
+      message: msg,
       source: 'rule',
       isBlocked: false,
     };
@@ -353,17 +362,18 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     '   - Đặt action = "none", targetTable = null, items = [].',
     `   - message: Cảnh báo không tìm thấy bàn đó và liệt kê các bàn đang có: ${tables.map((t) => t.name).join(', ')}.`,
     '3. NẾU NGƯỜI DÙNG NÓI "MỞ BÀN ... VÀ THÊM MÓN" HOẶC "GỌI MÓN" NHƯNG CHƯA NÊU RÕ TÊN MÓN CỤ THỂ:',
-    '   - TUYỆT ĐỐI KHÔNG tự bịa ra món và không nói "đã thêm đơn thành công".',
+    '   - TUYỆT ĐỐI KHÔNG tự bịa ra món và không nói "đã thêm đơn thành công" hay "bàn hiện chưa có món nào".',
     '   - Đặt action = "select_table", items = [].',
-    '   - message: Thông báo đã chọn bàn đó và hỏi người dùng muốn gọi thêm những món gì cho bàn.',
+    '   - message: Thông báo đã chọn bàn đó và hỏi người dùng muốn gọi thêm hoặc chỉnh sửa những món gì cho bàn.',
     '4. NẾU CÓ MÓN CỤ THỂ ĐƯỢC NÊU:',
     '   - Bóc tách đúng action: "add" | "remove", targetTable (nếu câu hiện tại không nêu tên bàn, kế thừa bàn đang mở hoặc bàn từ lượt chat trước), items.',
+    '   - Nếu câu có CẢ thêm lẫn bớt hoặc đổi món (vd "thêm 2 trà vải và bớt 1 bạc xỉu", "đổi trà đào thành trà vải"), trả thêm mảng operations: [{ "action": "remove"|"add", "targetTable": ..., "items": [...] }].',
     '   - Mỗi item: { productId, productName, quantity, size, sugar, ice, toppings, note }.',
     '   - message: Tóm tắt món đã nhận diện và kết thúc bằng câu nhắc: "Vui lòng kiểm tra và duyệt đơn bên dưới."',
     '',
     'VÍ DỤ MẪU:',
-    '- "mở bàn 3 và thêm món" -> { "action": "select_table", "targetTable": { "name": "Bàn 03" }, "items": [], "message": "Đã chọn Bàn 03. Bạn muốn gọi thêm những món gì cho bàn này ạ?" }',
-    '- "cho 2 ts nướng size L 50 đường vào bàn 3" -> { "action": "add", "targetTable": { "name": "Bàn 03" }, "items": [{ "productName": "Trà sữa topping thạch củ năng", "quantity": 2, "size": "L", "sugar": "50%" }], "message": "Đã nhận diện: 2x Trà sữa nướng (Size L, 50% đường) cho Bàn 03. Vui lòng kiểm tra và duyệt đơn bên dưới." }',
+    '- "mở bàn 3 và thêm món" -> { "action": "select_table", "targetTable": { "name": "Bàn 03" }, "items": [], "message": "Đã chọn Bàn 03. Bạn muốn gọi thêm hoặc chỉnh sửa những món gì cho bàn này ạ?" }',
+    '- "cho 2 ts nướng size L 50 đường vào bàn 3" -> { "action": "add", "targetTable": { "name": "Bàn 03" }, "items": [{ "productName": "Trà sữa topping thạch củ năng", "quantity": 2, "size": "L", "sugar": "50%" }], "message": "Đã nhận diện: 2x Trà sữa topping thạch củ năng (Size L, 50% đường) cho Bàn 03. Vui lòng kiểm tra và duyệt đơn bên dưới." }',
     '- "cho 1 ly trà đào mang về" -> { "action": "add", "targetTable": { "name": "Khách mua về" }, "items": [{ "productName": "Trà đào cam sả", "quantity": 1 }], "message": "Đã nhận diện: 1x Trà đào cam sả mang về. Vui lòng kiểm tra và duyệt đơn bên dưới." }',
     '',
     `Danh sách Bàn hợp lệ: ${JSON.stringify(tables.map((t) => ({ id: t.id, name: t.name })))}`,
@@ -418,9 +428,10 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     };
   }
 
-  // 5. Kiểm tra và Ép schema đầu ra bằng Zod
+  // 5. Kiểm tra và Ép schema đầu ra bằng Zod (dùng maxItemQuantity động)
   const parsedJson = extractLlmJson(responseText) || {};
-  const zodValidation = AiOutputSchema.safeParse(parsedJson);
+  const dynamicSchema = createAiOutputSchema(maxItemQuantity);
+  const zodValidation = dynamicSchema.safeParse(parsedJson);
 
   let validatedOutput: AiOutput;
   if (zodValidation.success) {
@@ -444,11 +455,25 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
       })
       .filter((it): it is ParsedItem => Boolean(it && it.productName));
 
+    // Không bao giờ tự ý ép thành 'add' nếu JSON gốc là 'remove' hoặc câu lệnh mang ý nghĩa bớt/xóa/hủy
+    const rawActionStr = typeof parsedJson?.action === 'string' ? parsedJson.action.toLowerCase().trim() : '';
+    const hasRemoveHint = rawActionStr === 'remove' || /\b(bớt|xóa|hủy|giảm|bot|xoa|huy|giam)\b/i.test(message);
+    let safeRecoveredAction: 'add' | 'remove' | 'select_table' | 'qa' | 'none' = 'none';
+    if (rawActionStr === 'remove' || (recoveredItems.length > 0 && hasRemoveHint)) {
+      safeRecoveredAction = 'remove';
+    } else if (rawActionStr === 'add' && recoveredItems.length > 0) {
+      safeRecoveredAction = 'add';
+    } else if (rawActionStr === 'select_table' || rawActionStr === 'qa') {
+      safeRecoveredAction = rawActionStr;
+    } else if (parsedJson?.message) {
+      safeRecoveredAction = 'qa';
+    }
+
     validatedOutput = {
-      action: recoveredItems.length > 0 ? 'add' : parsedJson?.message ? 'qa' : 'none',
+      action: safeRecoveredAction,
       targetTable: (parsedJson?.targetTable as TableInfo) || null,
-      items: recoveredItems,
-      message: String(parsedJson?.message || (recoveredItems.length ? 'Đã nhận diện món từ yêu cầu.' : 'Chưa rõ yêu cầu, vui lòng thử lại.')),
+      items: safeRecoveredAction === 'add' || safeRecoveredAction === 'remove' ? recoveredItems : [],
+      message: String(parsedJson?.message || 'Chưa rõ yêu cầu, vui lòng thử lại hoặc diễn đạt cụ thể hơn.'),
       isBlocked: false,
       blockedReason: null,
     };
@@ -456,11 +481,9 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
 
   // 6. Server-Side Validation: Món phải có trong catalog và Trạng thái Hoạt động
   const validProductsMap = new Map(catalog.map((p) => [p.id, p]));
-  let finalItems: ParsedItem[] = [];
-  let disambiguationList: DisambiguationItem[] | undefined = validatedOutput.disambiguation;
-
-  if (validatedOutput.action === 'add' || validatedOutput.action === 'remove') {
-    for (const item of validatedOutput.items) {
+  const validateItemsAgainstCatalog = (rawList: ParsedItem[]): ParsedItem[] => {
+    const out: ParsedItem[] = [];
+    for (const item of rawList) {
       let matched = validProductsMap.get(item.productId);
       if (!matched && item.productName) {
         const resolved = resolveProduct(item.productName, catalog);
@@ -477,7 +500,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
       }
 
       if (matched) {
-        finalItems.push({
+        out.push({
           productId: matched.id,
           productName: matched.name,
           quantity: Math.max(1, Math.min(item.quantity, maxItemQuantity)),
@@ -488,6 +511,39 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
           toppings: Array.isArray(item.toppings) ? item.toppings : [],
         });
       }
+    }
+    return out;
+  };
+
+  let finalItems: ParsedItem[] = [];
+  let disambiguationList: DisambiguationItem[] | undefined = validatedOutput.disambiguation;
+
+  if (validatedOutput.action === 'add' || validatedOutput.action === 'remove') {
+    finalItems = validateItemsAgainstCatalog(validatedOutput.items);
+  }
+
+  let finalOperations: AiOperation[] | undefined = undefined;
+  if (Array.isArray(validatedOutput.operations) && validatedOutput.operations.length > 0) {
+    const validatedOps: AiOperation[] = [];
+    for (const op of validatedOutput.operations) {
+      if (op.action === 'select_table') {
+        validatedOps.push({ action: 'select_table', targetTable: op.targetTable || null, items: [] });
+        continue;
+      }
+      const checkedItems = validateItemsAgainstCatalog(op.items || []);
+      if (checkedItems.length > 0) {
+        if (op.action === 'remove') {
+          const guardedOp = applyNegativeCartGuard('remove', checkedItems, currentCart, '');
+          if (guardedOp.items.length > 0) {
+            validatedOps.push({ action: 'remove', targetTable: op.targetTable || null, items: guardedOp.items });
+          }
+        } else {
+          validatedOps.push({ action: 'add', targetTable: op.targetTable || null, items: checkedItems });
+        }
+      }
+    }
+    if (validatedOps.length > 0) {
+      finalOperations = validatedOps;
     }
   }
 
@@ -562,7 +618,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
       finalMessage = removeCitation(finalMessage || 'Xin chào! Tôi có thể hỗ trợ gì cho bạn?');
     }
   } else if (validatedOutput.action === 'select_table' && finalTargetTable) {
-    finalMessage = `Đã chọn ${finalTargetTable.name}. Bàn hiện chưa có món nào, bạn muốn gọi thêm những món gì cho bàn này ạ? (Gợi ý: Trà sữa nướng, Trà đào, Cà phê muối...)`;
+    finalMessage = `Đã chọn ${finalTargetTable.name}. Bạn muốn gọi thêm hoặc chỉnh sửa món nào cho bàn này ạ?`;
   } else if (finalItems.length > 0) {
     const tableText = finalTargetTable ? ` cho ${finalTargetTable.name}` : '';
     finalMessage =
@@ -608,6 +664,7 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     action: validatedOutput.action,
     targetTable: finalTargetTable,
     items: finalItems,
+    ...(finalOperations?.length ? { operations: finalOperations } : {}),
     message: finalMessage,
     logId,
     source: 'llm',

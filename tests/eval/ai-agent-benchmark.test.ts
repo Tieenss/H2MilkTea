@@ -24,82 +24,80 @@ const MOCK_ERP_DB: Record<string, Record<string, unknown>[]> = {
   HOADON: [
     {
       IDHOADON: 'HD001',
-      'Ngày tạo': new Date().toISOString(),
+      'Ngày': new Date().toISOString(),
       'Tổng tiền': 125000,
       'Trạng thái': 'Đã thanh toán',
-      'Phương thức thanh toán': 'Tiền mặt',
+      'Loại thanh toán': 'Tiền mặt',
       'Nhân viên': 'Nguyễn Thu Ngân',
       IDBAN: 'BAN01',
     },
     {
       IDHOADON: 'HD002',
-      'Ngày tạo': new Date().toISOString(),
+      'Ngày': new Date().toISOString(),
       'Tổng tiền': 210000,
       'Trạng thái': 'Đã thanh toán',
-      'Phương thức thanh toán': 'Chuyển khoản',
+      'Loại thanh toán': 'Chuyển khoản',
       'Nhân viên': 'Nguyễn Thu Ngân',
       IDBAN: 'BAN02',
     },
     {
       IDHOADON: 'HD003',
-      'Ngày tạo': new Date(Date.now() - 25 * 60 * 1000).toISOString(),
+      'Ngày': new Date(Date.now() - 25 * 60 * 1000).toISOString(),
       'Tổng tiền': 70000,
       'Trạng thái': 'Chờ pha chế',
-      'Trạng thái bếp': 'Đang chờ',
+      'Trạng thái sự dụng bàn': 'Đang sử dụng',
       IDBAN: 'BAN03',
     },
   ],
-  CTHD: [
-    { IDHOADON: 'HD001', IDSP: 'SP001', 'Tên sản phẩm': 'Trà sữa trân châu đường đen', 'Số lượng': 3, 'Đơn giá': 35000 },
-    { IDHOADON: 'HD001', IDSP: 'SP003', 'Tên sản phẩm': 'Bạc xỉu', 'Số lượng': 1, 'Đơn giá': 25000 },
-    { IDHOADON: 'HD002', IDSP: 'SP002', 'Tên sản phẩm': 'Trà đào cam sả', 'Số lượng': 6, 'Đơn giá': 35000 },
+  HOADONDETAIL: [
+    { IDHOADON: 'HD001', IDSP: 'SP001', 'Tên sản phẩm': 'Trà sữa trân châu đường đen', 'Số lượng': 3, 'Đơn giá': 35000, 'Thành tiền': 105000 },
+    { IDHOADON: 'HD001', IDSP: 'SP003', 'Tên sản phẩm': 'Bạc xỉu', 'Số lượng': 1, 'Đơn giá': 25000, 'Thành tiền': 25000 },
+    { IDHOADON: 'HD002', IDSP: 'SP002', 'Tên sản phẩm': 'Trà đào cam sả', 'Số lượng': 6, 'Đơn giá': 35000, 'Thành tiền': 210000 },
   ],
   NGUYENLIEU: [
     { IDNguyenLieu: 'NL01', 'Tên nguyên liệu': 'Trà đen đặc biệt', 'Số lượng tồn': 2, 'Số lượng cảnh báo': 5, 'Đơn vị tính': 'kg', 'Đơn giá': 180000 },
     { IDNguyenLieu: 'NL02', 'Tên nguyên liệu': 'Sữa đặc ngôi sao', 'Số lượng tồn': 18, 'Số lượng cảnh báo': 10, 'Đơn vị tính': 'lon', 'Đơn giá': 22000 },
     { IDNguyenLieu: 'NL03', 'Tên nguyên liệu': 'Trân châu đen', 'Số lượng tồn': 1, 'Số lượng cảnh báo': 4, 'Đơn vị tính': 'kg', 'Đơn giá': 65000 },
   ],
-  CONGTHUC: [
-    { IDSP: 'SP001', 'Tên sản phẩm': 'Trà sữa trân châu đường đen', IDNguyenLieu: 'NL01', 'Định lượng': 0.03 },
-    { IDSP: 'SP001', 'Tên sản phẩm': 'Trà sữa trân châu đường đen', IDNguyenLieu: 'NL03', 'Định lượng': 0.08 },
+  CAUHINH: [
+    { IDSP: 'SP001', 'Tên sản phẩm': 'Trà sữa trân châu đường đen', IDNguyenLieu: 'NL01', 'Tên nguyên liệu': 'Trà đen đặc biệt', 'Số lượng cần': 0.03, 'Đơn vị sử dụng': 'kg', 'Trạng thái': 'Hoạt động' },
+    { IDSP: 'SP001', 'Tên sản phẩm': 'Trà sữa trân châu đường đen', IDNguyenLieu: 'NL03', 'Tên nguyên liệu': 'Trân châu đen', 'Số lượng cần': 0.08, 'Đơn vị sử dụng': 'kg', 'Trạng thái': 'Hoạt động' },
   ],
   KHACHHANG: [
-    { IDKH: 'KH01', 'Tên khách hàng': 'Trần Minh Anh', 'Công nợ': 450000, 'Hạng thành viên': 'VIP' },
-    { IDKH: 'KH02', 'Tên khách hàng': 'Lê Văn Bình', 'Công nợ': 120000, 'Hạng thành viên': 'Thường' },
-    { IDKH: 'KH03', 'Tên khách hàng': 'Phạm Thu Hà', 'Công nợ': 0, 'Hạng thành viên': 'Kim cương' },
+    { IDKHACHHANG: 'KH01', 'Tên khách hàng': 'Trần Minh Anh', 'Công nợ': 450000, 'Loại khách hàng': 'VIP', 'Điểm tích lũy': 120, 'Tổng chi tiêu': 3500000 },
+    { IDKHACHHANG: 'KH02', 'Tên khách hàng': 'Lê Văn Bình', 'Công nợ': 120000, 'Loại khách hàng': 'Thường', 'Điểm tích lũy': 40, 'Tổng chi tiêu': 800000 },
+    { IDKHACHHANG: 'KH03', 'Tên khách hàng': 'Phạm Thu Hà', 'Công nợ': 0, 'Loại khách hàng': 'Kim cương', 'Điểm tích lũy': 450, 'Tổng chi tiêu': 9200000 },
   ],
   DSBAN: [
-    { IDBAN: 'BAN01', 'Tên bàn': 'Bàn 1', 'Khu vực': 'Trong nhà', 'Trạng thái': 'Đang phục vụ', 'Sức chứa': 4 },
-    { IDBAN: 'BAN02', 'Tên bàn': 'Bàn 2', 'Khu vực': 'Vườn', 'Trạng thái': 'Trống', 'Sức chứa': 4 },
-    { IDBAN: 'BAN03', 'Tên bàn': 'Bàn 3', 'Khu vực': 'Vườn', 'Trạng thái': 'Trống', 'Sức chứa': 6 },
-    { IDBAN: 'BAN07', 'Tên bàn': 'Bàn 7', 'Khu vực': 'Phòng hát', 'Trạng thái': 'Trống', 'Sức chứa': 8 },
-    { IDBAN: 'VIP01', 'Tên bàn': 'Bàn VIP (1)', 'Khu vực': 'Phòng hát', 'Trạng thái': 'Trống', 'Sức chứa': 10 },
+    { IDBAN: 'BAN01', 'Tên bàn': 'Bàn 1', 'Khu vực': 'Trong nhà', 'Trạng thái': 'Đang sử dụng', 'Sức chứa tối đa': 4 },
+    { IDBAN: 'BAN02', 'Tên bàn': 'Bàn 2', 'Khu vực': 'Vườn', 'Trạng thái': 'Đang hoạt động', 'Sức chứa tối đa': 4 },
+    { IDBAN: 'BAN03', 'Tên bàn': 'Bàn 3', 'Khu vực': 'Vườn', 'Trạng thái': 'Đang hoạt động', 'Sức chứa tối đa': 6 },
+    { IDBAN: 'BAN07', 'Tên bàn': 'Bàn 7', 'Khu vực': 'Phòng hát', 'Trạng thái': 'Đang hoạt động', 'Sức chứa tối đa': 8 },
+    { IDBAN: 'VIP01', 'Tên bàn': 'Bàn VIP (1)', 'Khu vực': 'Phòng hát', 'Trạng thái': 'Đang hoạt động', 'Sức chứa tối đa': 10 },
   ],
-  KITCHEN_ORDERS: [
+  pos_orders: [
     {
       id: 'KO-101',
+      table_id: 'BAN03',
       table_name: 'Bàn 3',
-      status: 'pending',
+      order_status: 'accepted',
+      kitchen_status: 'pending',
+      payment_status: 'unpaid',
       created_at: new Date(Date.now() - 28 * 60 * 1000).toISOString(),
-      items: [{ name: 'Trà đào cam sả', quantity: 2 }],
+      items: [{ productName: 'Trà đào cam sả', quantity: 2 }],
     },
     {
       id: 'KO-102',
+      table_id: 'BAN01',
       table_name: 'Bàn 1',
-      status: 'pending',
+      order_status: 'accepted',
+      kitchen_status: 'pending',
+      payment_status: 'unpaid',
       created_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-      items: [{ name: 'Bạc xỉu', quantity: 1 }],
+      items: [{ productName: 'Bạc xỉu', quantity: 1 }],
     },
   ],
-  CA_LAM_VIEC: [
-    {
-      IDCA: 'CA001',
-      'Nhân viên': 'Nguyễn Thu Ngân',
-      'Giờ mở ca': new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
-      'Tiền đầu ca': 1000000,
-      'Trạng thái': 'Đang mở',
-    },
-  ],
+  pos_cart_drafts: [],
 };
 
 function createMockSupabaseQueryBuilder(tableName: string) {
@@ -656,9 +654,10 @@ describe('H2 MilkTea AI Agent — Real-World Benchmark Suite', () => {
       expect(assistantSrc).toContain("quickNav: { label:");
     });
 
-    it('7.3 uses exact numeric / IDBAN matching for table cart inspection instead of substring .includes()', () => {
+    it('7.3 delegates live table/cart inspection to server ERP and uses dispatchPosCommand ACK', () => {
       expect(assistantSrc).not.toContain('tblKey.toLowerCase().includes(requestedNum.toLowerCase())');
-      expect(assistantSrc).toContain('Number(keyNumMatch[1]) === requestedNumericVal');
+      expect(assistantSrc).toContain('dispatchPosCommand');
+      expect(assistantSrc).not.toContain('inspectCartMatch');
     });
 
     it('7.4 preserves requested quantity and target table on disambiguation chip click', () => {

@@ -14,6 +14,11 @@ import { PrintSelectionModal, PrintActionType } from './PrintSelectionModal';
 import { printReceiptWithSettings } from '../utils/receiptPrint';
 import toast from 'react-hot-toast';
 import {
+  POS_PRINT_LABELS_EVENT,
+  POS_PRINT_RECEIPT_EVENT,
+  respondPosPrintCommand,
+} from '@/lib/pos/commandBus';
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -116,32 +121,58 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({
     setIsPrintModalOpen(true);
   };
 
-  // Lắng nghe lệnh in từ Trợ lý AI Copilot
+  // Lắng nghe lệnh in từ Trợ lý AI Copilot (có trả ACK kết quả thật)
   useEffect(() => {
-    const handleTriggerLabels = () => {
+    const handleTriggerLabels = (e: Event) => {
+      const requestId = (e as CustomEvent<{ requestId?: string }>)?.detail?.requestId;
       if (cart.length === 0) {
-        toast.error('Giỏ hàng trống, chưa có món để in tem!');
+        const msg = 'Giỏ hàng trống, chưa có món để in tem!';
+        toast.error(msg);
+        respondPosPrintCommand(requestId, { ok: false, code: 'EMPTY_CART', message: msg });
         return;
       }
-      handlePrintAllLabels();
+      setIsPrintModalOpen(true);
+      respondPosPrintCommand(requestId, {
+        ok: true,
+        code: 'OK',
+        message: 'Đã mở hộp thoại in tem nhãn ly cho các món trong giỏ.',
+        currentItemCount: cart.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+      });
     };
 
-    const handleTriggerReceipt = () => {
+    const handleTriggerReceipt = (e: Event) => {
+      const requestId = (e as CustomEvent<{ requestId?: string }>)?.detail?.requestId;
       if (cart.length === 0) {
-        toast.error('Giỏ hàng trống, chưa có món để in hóa đơn!');
+        const msg = 'Giỏ hàng trống, chưa có món để in hóa đơn!';
+        toast.error(msg);
+        respondPosPrintCommand(requestId, { ok: false, code: 'EMPTY_CART', message: msg });
         return;
       }
-      void handleConfirmPrintFromModal('receipt', cart);
+      void handleConfirmPrintFromModal('receipt', cart)
+        .then(() => {
+          respondPosPrintCommand(requestId, {
+            ok: true,
+            code: 'OK',
+            message: 'Đã gửi lệnh in hóa đơn thanh toán.',
+          });
+        })
+        .catch((err) => {
+          respondPosPrintCommand(requestId, {
+            ok: false,
+            code: 'EXECUTION_FAILED',
+            message: err instanceof Error ? err.message : 'Không thể in hóa đơn lúc này.',
+          });
+        });
     };
 
-    window.addEventListener('h2_pos_trigger_print_labels', handleTriggerLabels);
-    window.addEventListener('h2_pos_trigger_print_receipt', handleTriggerReceipt);
+    window.addEventListener(POS_PRINT_LABELS_EVENT, handleTriggerLabels);
+    window.addEventListener(POS_PRINT_RECEIPT_EVENT, handleTriggerReceipt);
 
     return () => {
-      window.removeEventListener('h2_pos_trigger_print_labels', handleTriggerLabels);
-      window.removeEventListener('h2_pos_trigger_print_receipt', handleTriggerReceipt);
+      window.removeEventListener(POS_PRINT_LABELS_EVENT, handleTriggerLabels);
+      window.removeEventListener(POS_PRINT_RECEIPT_EVENT, handleTriggerReceipt);
     };
-  }, [cart]);
+  }, [cart, selectedTableName, employee]);
 
   // Xử lý in từ Modal lựa chọn (Chỉ in tem, Chỉ in hóa đơn, hoặc In cả hai)
   const handleConfirmPrintFromModal = async (action: PrintActionType, selectedItems: CartItem[]) => {

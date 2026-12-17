@@ -16,6 +16,7 @@ export interface CatalogItem {
 export interface TableInfo {
   id: string;
   name: string;
+  status?: string;
 }
 
 export interface OrderItemRequest {

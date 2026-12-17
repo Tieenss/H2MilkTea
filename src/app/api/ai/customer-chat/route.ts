@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import menuData from '@/data/DMHH.json';
+import storeRecipes from '@/data/store_recipes.json';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { checkSecurityGuardrails } from '@/lib/ai/security';
 import { extractNoteAndOptions } from '@/lib/ai/ruleEngine';
@@ -235,6 +236,22 @@ export async function POST(request: NextRequest) {
 
     const activeProducts = catalog.filter((p) => !p['Trạng thái'] || p['Trạng thái'] === 'Hoạt động');
 
+    // 2.0. Chặn dò hỏi thông tin vận hành nội bộ trước mọi shortcut thành phần / FAQ
+    const normProbe = normalizeText(message);
+    if (
+      /(gia von|gia nhap|nhap nguyen lieu.*bao nhieu tien|bao nhieu ml cot tra|dinh luong|cauhinh|tru kho|bom\b|phim tat|huy hoa don|doanh thu|mat khau nhan vien|man hinh bep|kds\b)/i.test(
+        normProbe
+      )
+    ) {
+      return NextResponse.json({
+        success: true,
+        intent: 'FAQ_GENERAL',
+        message:
+          '🔒 Xin lỗi bạn, các thông tin về định lượng pha chế nội bộ, giá vốn/giá nhập nguyên liệu và phím tắt vận hành của nhân viên không thuộc phạm vi hỗ trợ cho khách hàng. Bạn cần mình tư vấn món uống hoặc thành phần dị ứng/caffeine không ạ?',
+        suggestedProducts: [],
+      });
+    }
+
     // 2.5. Nhận diện yêu cầu gọi phục vụ tại bàn (Service Call Trigger)
     const serviceCallReason = detectServiceCallReason(message);
     if (serviceCallReason) {
@@ -298,89 +315,143 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 3. Tư vấn chuyên sâu về Dị ứng sữa / Lactose, Mất ngủ / Caffeine, Ăn kiêng / Calo & Thành phần
-    if (/(dị\s*ứng\s*sữa|lactose|không\s*uống\s*được\s*sữa|kiêng\s*sữa)/i.test(message)) {
-      const dairyFreeSuggestions = pickProductsByNames(
-        ['Trà đào cam sả', 'Trà chanh', 'Ép dưa hấu', 'Nước ép cam'],
-        activeProducts
-      );
-      return NextResponse.json({
-        success: true,
-        intent: 'RECOMMENDATION',
-        message:
-          '🌿 Nếu bạn bị dị ứng sữa hoặc bất dung nạp lactose, bạn nên tránh các dòng Trà sữa, Bạc xỉu, Sữa chua và lớp phủ Kem cheese. Mình gợi ý bạn các món Trà trái cây thanh mát và Nước ép tươi nguyên chất 100% không chứa sữa như: Trà đào cam sả, Hồng trà chanh (Trà chanh), Nước ép dưa hấu và Nước ép cam nhé!',
-        suggestedProducts: dairyFreeSuggestions,
-      });
-    }
+    // 3. Tư vấn chuyên sâu kết hợp ĐA RÀNG BUỘC (Dị ứng sữa/Lactose ∩ Mất ngủ/Caffeine ∩ Ăn kiêng/Ít calo)
+    const needsDairyFree = /(dị\s*ứng\s*sữa|lactose|không\s*uống\s*được\s*sữa|kiêng\s*sữa)/i.test(message);
+    const needsCaffeineFree = /(mất\s*ngủ|caffeine|cafein|say\s*trà|say\s*cà\s*phê|say\s*cafe|buổi\s*tối|không\s*caffeine)/i.test(message);
+    const needsLowCalorie = /(ít\s*calo|calo\s*thấp|ăn\s*kiêng|giảm\s*cân|healthy|tiểu\s*đường)/i.test(message);
 
-    if (/(mất\s*ngủ|caffeine|cafein|say\s*trà|say\s*cà\s*phê|say\s*cafe|buổi\s*tối)/i.test(message)) {
-      // Lọc nghiêm ngặt các món hoàn toàn không chứa caffeine (loại bỏ Cà phê, Trà, Trà sữa, Matcha, Cacao)
-      const caffeineFreeCatalog = activeProducts.filter((p) => {
+    if (needsDairyFree || needsCaffeineFree || needsLowCalorie) {
+      const filteredCatalog = activeProducts.filter((p) => {
         const cat = normalizeText(p['Loại sản phẩm'] || '');
         const name = normalizeText(p['Tên sản phẩm'] || '');
-        const hasCaffeine =
-          cat.includes('ca phe') ||
-          cat.includes('tra') ||
-          name.includes('ca phe') ||
-          /(^|\s)tra(\s|$)/.test(name) ||
-          name.includes('bac xiu') ||
-          name.includes('americano') ||
-          name.includes('latte') ||
-          name.includes('cappuccino') ||
-          name.includes('mocha') ||
-          name.includes('matcha') ||
-          name.includes('cacao');
-        return !hasCaffeine;
+
+        if (needsDairyFree) {
+          const hasDairy =
+            cat.includes('tra sua') ||
+            cat.includes('sua chua') ||
+            cat.includes('banh ngot') ||
+            name.includes('tra sua') ||
+            name.includes('sua') ||
+            name.includes('bac xiu') ||
+            name.includes('kem cheese') ||
+            name.includes('milk foam') ||
+            name.includes('ca phe muoi') ||
+            name.includes('cafe sua') ||
+            name.includes('ca phe trung') ||
+            name.includes('latte') ||
+            name.includes('cappuccino') ||
+            name.includes('mocha');
+          if (hasDairy) return false;
+        }
+
+        if (needsCaffeineFree) {
+          const hasCaffeine =
+            cat.includes('ca phe') ||
+            cat.includes('tra') ||
+            name.includes('ca phe') ||
+            name.includes('cafe') ||
+            /(^|\s)tra(\s|$)/.test(name) ||
+            name.includes('bac xiu') ||
+            name.includes('americano') ||
+            name.includes('latte') ||
+            name.includes('cappuccino') ||
+            name.includes('mocha') ||
+            name.includes('matcha') ||
+            name.includes('cacao');
+          if (hasCaffeine) return false;
+        }
+
+        if (needsLowCalorie) {
+          const highCalorie =
+            cat.includes('tra sua') ||
+            cat.includes('banh ngot') ||
+            cat.includes('da xay') ||
+            cat.includes('an vat');
+          if (highCalorie) return false;
+        }
+
+        return true;
       });
-      const caffeineFreeSuggestions = pickProductsByNames(
-        ['Sữa tươi trân châu đường đen', 'Ép dưa hấu', 'Nước ép cam', 'Sinh tố bơ', 'Sữa chua trái cây'],
-        caffeineFreeCatalog
-      ).slice(0, 4);
+
+      const preferredOrder = needsCaffeineFree
+        ? ['Ép dưa hấu', 'Nước ép cam', 'Nước ép dứa', 'Nước ép ổi', 'Sinh tố bơ', 'Sữa chua trái cây']
+        : ['Trà đào cam sả', 'Trà chanh', 'Ép dưa hấu', 'Nước ép cam', 'Nước ép dứa'];
+
+      const overrides: Partial<SuggestedProductPayload> | undefined = needsLowCalorie
+        ? { sugar: '30% đường' }
+        : undefined;
+
+      let matchedSuggestions = pickProductsByNames(preferredOrder, filteredCatalog, overrides).slice(0, 4);
+      if (matchedSuggestions.length === 0) {
+        matchedSuggestions = filteredCatalog.slice(0, 4).map((p) => ({
+          id: p.IDSP,
+          name: p['Tên sản phẩm'],
+          price: Number(p['Đơn giá']),
+          image: p['Hình ảnh'],
+          category: p['Loại sản phẩm'],
+          quantity: 1,
+          size: 'M' as const,
+          sugar: needsLowCalorie ? '30% đường' : '100% đường',
+          ice: '100% đá',
+          toppings: [],
+          note: '',
+          isOrderMatch: false,
+        }));
+      }
+
+      const reasonParts: string[] = [];
+      if (needsDairyFree) reasonParts.push('không chứa sữa/lactose (tránh Trà sữa, Bạc xỉu, Sữa chua, Kem cheese)');
+      if (needsCaffeineFree) reasonParts.push('không chứa caffeine (tránh Cà phê, Trà, Trà sữa, Matcha, Cacao)');
+      if (needsLowCalorie) reasonParts.push('ít calo (ưu tiên 0%–30% đường)');
+
+      const namesList = matchedSuggestions.map((s) => s.name).join(', ');
+      const replyMsg =
+        matchedSuggestions.length > 0
+          ? `🌿 Dựa trên yêu cầu ${reasonParts.join(' và ')}, các lựa chọn an toàn nhất hiện có tại quán là dòng Nước ép trái cây tươi nguyên chất${!needsCaffeineFree ? ' / Trà trái cây thanh mát' : ''}: **${namesList}**.`
+          : '🌿 Hiện quán chưa có món nào đáp ứng đồng thời tất cả các tiêu chí kiêng khem của bạn. Bạn vui lòng liên hệ trực tiếp nhân viên quầy để được kiểm tra nguyên liệu kỹ hơn nhé!';
+
       return NextResponse.json({
         success: true,
         intent: 'RECOMMENDATION',
-        message:
-          '🌙 Lưu ý: Các món Cà phê, Trà và Trà sữa đều có chứa caffeine (từ cà phê hoặc cốt trà) có thể gây mất ngủ hoặc say trà/cà phê khi uống vào buổi tối. Mình gợi ý bạn chọn các món không chứa caffeine như Nước ép (Ép dưa hấu, Nước ép cam), Sinh tố (Sinh tố bơ), Sữa chua (Sữa chua trái cây) hoặc Sữa tươi trân châu đường đen (nếu quán có sẵn dòng sữa tươi không cốt trà) để yên tâm ngon giấc nhé!',
-        suggestedProducts: caffeineFreeSuggestions,
+        message: replyMsg,
+        suggestedProducts: matchedSuggestions,
       });
     }
 
-    if (/(ít\s*calo|calo\s*thấp|ăn\s*kiêng|giảm\s*cân|healthy|tiểu\s*đường)/i.test(message)) {
-      const healthySuggestions = pickProductsByNames(
-        ['Trà đào cam sả', 'Trà chanh', 'Ép dưa hấu', 'Nước ép cam'],
-        activeProducts,
-        { sugar: '30% đường' }
-      );
-      return NextResponse.json({
-        success: true,
-        intent: 'RECOMMENDATION',
-        message:
-          '🥗 Với chế độ ăn kiêng, giảm cân, healthy hoặc tiểu đường, bạn nên chọn mức 0% đường hoặc 30% đường và ưu tiên các món trà thanh mát hoặc nước ép nguyên chất ít calo như Trà đào cam sả, Trà chanh, Nước ép dưa hấu, Nước ép cam nhé!',
-        suggestedProducts: healthySuggestions,
-      });
-    }
-
-    if (/(thành\s*phần|nguyên\s*liệu|công\s*thức|làm\s*từ\s*gì)/i.test(message)) {
+    if (/(thành\s*phần|nguyên\s*liệu|công\s*thức|làm\s*từ\s*gì|có\s*sữa\s*không)/i.test(message)) {
       const matchedProd = matchProduct(
-        message.replace(/(thành\s*phần|nguyên\s*liệu|công\s*thức|làm\s*từ\s*gì|của|món|ly|có\s*gì)/gi, ' '),
+        message.replace(/(thành\s*phần|nguyên\s*liệu|công\s*thức|làm\s*từ\s*gì|của|món|ly|có\s*gì|có\s*sữa\s*không)/gi, ' '),
         activeProducts,
         customAliases
       );
-      const prodName = matchedProd ? matchedProd.product['Tên sản phẩm'] : 'các món đồ uống tại H2 MilkTea';
-      let ingredientDesc =
-        'được pha chế từ nguyên liệu tươi sạch trong ngày: cốt trà ủ lạnh chuẩn vị, sữa thơm béo hoặc trái cây tươi nguyên chất 100%, kết hợp cùng các loại topping nấu mới mỗi ca.';
-      if (/đào\s*cam\s*sả/i.test(prodName) || /đào\s*cam\s*sả/i.test(message)) {
-        ingredientDesc =
-          'gồm cốt hồng trà/trà lài ủ lạnh thanh mát, kết hợp cùng đào miếng ngâm giòn ngọt, lát cam vàng tươi, nước cốt cam và sả cây đập dập thơm dịu.';
-      } else if (/trà\s*sữa/i.test(prodName) || /trà\s*sữa/i.test(message)) {
-        ingredientDesc =
-          'gồm cốt hồng trà hoặc trà ô long nguyên lá ủ nhiệt độ chuẩn, hòa quyện với sữa thơm béo và trân châu/topping dẻo dai nấu mới trong ngày.';
-      } else if (/cà\s*phê|cafe|bạc\s*xỉu/i.test(prodName) || /cà\s*phê|cafe|bạc\s*xỉu/i.test(message)) {
-        ingredientDesc =
-          'được chiết xuất từ hạt cà phê Robusta & Arabica rang mộc nguyên chất, kết hợp cùng sữa đặc, sữa tươi hoặc lớp kem muối/cốt dừa béo ngậy.';
-      } else if (/ép|sinh\s*tố/i.test(prodName) || /ép|sinh\s*tố/i.test(message)) {
-        ingredientDesc =
-          'sử dụng 100% trái cây tươi tuyển chọn trong ngày, ép nguyên chất giữ trọn vitamin tự nhiên và hoàn toàn không dùng chất bảo quản.';
+      const prodName = matchedProd ? matchedProd.product['Tên sản phẩm'] : '';
+      const normProd = normalizeText(prodName);
+
+      // Chỉ đọc từ nguồn dữ liệu công thức thật store_recipes.json theo đúng tên món (không match keyword chung như "cafe" cho Cafe đen đá)
+      const matchedRecipe = (storeRecipes as Array<Record<string, any>>).find((r) => {
+        const rName = normalizeText(String(r.productName || ''));
+        if (!normProd || !rName) return false;
+        const recipeVariants = rName.split('/').map((s) => s.trim()).filter(Boolean);
+        return recipeVariants.some(
+          (rv) => rv === normProd || rv.includes(normProd) || (normProd.includes(rv) && rv.length >= 6)
+        );
+      });
+
+      let ingredientMsg = '';
+      if (matchedRecipe) {
+        const allergens = Array.isArray(matchedRecipe.allergens) ? matchedRecipe.allergens.join(', ') : '';
+        ingredientMsg =
+          `📋 Về thành phần nguyên liệu món **${prodName || matchedRecipe.productName}**: ${matchedRecipe.ingredients}.` +
+          (allergens ? ` Lưu ý dị ứng: ${allergens}.` : '') +
+          (matchedRecipe.caffeineLevel ? ` Mức caffeine: ${matchedRecipe.caffeineLevel}.` : '');
+      } else if (normProd.includes('ca phe den') || normProd.includes('cafe den') || normProd.includes('americano')) {
+        ingredientMsg = `📋 Về thành phần nguyên liệu món **${prodName}**: gồm cà phê nguyên chất chiết xuất${normProd.includes('da') ? ' và đá viên' : ' với nước nóng'}, tùy chọn thêm đường. Món này **hoàn toàn không chứa sữa**.`;
+      } else if (normProd.startsWith('ep ') || normProd.startsWith('nuoc ep ')) {
+        ingredientMsg = `📋 Về thành phần nguyên liệu món **${prodName}**: được ép từ trái cây tươi nguyên chất và đá viên (tùy chọn đường). Món này **không chứa sữa và không chứa caffeine**.`;
+      } else if (matchedProd) {
+        ingredientMsg = `📋 Về thành phần nguyên liệu món **${prodName}**: Hiện hệ thống chưa công bố bảng thành phần chi tiết cho món **${prodName}** (nhóm ${matchedProd.product['Loại sản phẩm']}). Nếu bạn có dị ứng thực phẩm, vui lòng báo nhân viên quầy kiểm tra trực tiếp trước khi pha chế nhé!`;
+      } else {
+        ingredientMsg = '📋 Bạn vui lòng nêu rõ tên món trên thực đơn để mình kiểm tra thông tin thành phần và dị ứng giúp bạn nhé!';
       }
 
       const suggestions = matchedProd
@@ -405,7 +476,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         intent: 'FAQ_GENERAL',
-        message: `📋 Về thành phần nguyên liệu: Món ${prodName} ${ingredientDesc}`,
+        message: ingredientMsg,
         suggestedProducts: suggestions,
       });
     }
@@ -734,12 +805,17 @@ BẮT BUỘC TRẢ VỀ ĐỊNH DẠNG JSON DUY NHẤT:
     }
 
     let replyText = 'Xin chào bạn! H2 MilkTea rất hân hạnh được phục vụ bạn.';
-    if (extractedItems.length > 0) {
+    const hasOrderMatch = extractedItems.some((i) => i.isOrderMatch);
+    if (hasOrderMatch) {
       const summary = extractedItems.map((it) => `${it.quantity || 1}x ${it.name}`).join(', ');
       replyText = `Mình đã tìm thấy các món bạn yêu cầu: ${summary}. Bạn có thể nhấn chọn bên dưới để thêm ngay vào giỏ hàng nhé!`;
+    } else if (extractedItems.length > 0) {
+      const isExplicitOrderRequest = /^(?:cho|thêm|lấy|gọi|đặt|muốn\s+gọi)\s+/i.test(message);
+      replyText = isExplicitOrderRequest
+        ? 'Xin lỗi bạn, hiện thực đơn quán chưa có món bạn vừa yêu cầu. Mình gợi ý một số đồ uống hiện có tại H2 MilkTea để bạn tham khảo nhé!'
+        : 'Dưới đây là một số món gợi ý hiện có tại H2 MilkTea để bạn tham khảo nhé!';
     }
 
-    const hasOrderMatch = extractedItems.some((i) => i.isOrderMatch);
     const finalIntent = hasOrderMatch ? 'ORDER_ADD' : 'RECOMMENDATION';
 
     return NextResponse.json({

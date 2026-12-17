@@ -1,7 +1,7 @@
 /**
  * Module nhận diện và phân giải Bàn (Table Resolver) cho AI POS
  * Ưu tiên tuyệt đối Tên Bàn (name) thay vì Mã Bàn (id) vì mã bàn trong CSDL
- * có thể không trùng khớp với số thứ tự hiển thị, hoặc bàn đã được quản lý đổi tên.
+ * có thể không trùng khớp với số thứ tự hiển thị (vd BAN001 = Bàn 03), hoặc bàn đã đổi tên.
  */
 
 import { normalizeSearchText } from './catalog';
@@ -9,6 +9,7 @@ import { normalizeSearchText } from './catalog';
 export interface TableInfo {
   id: string;
   name: string;
+  status?: string;
 }
 
 export interface TableMatchResult {
@@ -16,6 +17,8 @@ export interface TableMatchResult {
   confidence: number;
   matchedText: string;
   isNotFound?: boolean;
+  isInactive?: boolean;
+  inactiveStatus?: string;
   requestedName?: string;
   availableTables?: string[];
 }
@@ -29,17 +32,17 @@ export interface TransferTablesResult {
 }
 
 const NUMBER_WORDS: Record<string, number> = {
-  'mot': 1,
-  'hai': 2,
-  'ba': 3,
-  'bon': 4,
-  'tu': 4,
-  'nam': 5,
-  'sau': 6,
-  'bay': 7,
-  'tam': 8,
-  'chin': 9,
-  'muoi': 10,
+  mot: 1,
+  hai: 2,
+  ba: 3,
+  bon: 4,
+  tu: 4,
+  nam: 5,
+  sau: 6,
+  bay: 7,
+  tam: 8,
+  chin: 9,
+  muoi: 10,
   'muoi mot': 11,
   'muoi hai': 12,
   'muoi ba': 13,
@@ -72,14 +75,56 @@ const NUMBER_WORD_REGEX_PART = Object.keys(NUMBER_WORDS)
   .map((k) => k.replace(/\s+/g, '\\s+'))
   .join('|');
 
+function buildFlexibleNameRegex(normTableName: string): RegExp {
+  const flexibleNamePattern = normTableName
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\b0*([0-9]+)\b/g, '0*$1');
+  return new RegExp(`(^|\\s|[^a-z0-9])${flexibleNamePattern}($|\\s|[^a-z0-9])`, 'i');
+}
+
+function matchSpecialOrNamedTable(
+  normalized: string,
+  tables: TableInfo[]
+): { table: TableInfo; matchedText: string; confidence: number } | null {
+  const sortedByNameLength = [...tables].sort(
+    (a, b) => b.name.trim().length - a.name.trim().length
+  );
+
+  // 1. Khớp tên đầy đủ (không có ngoặc đơn nếu bàn có phần khu vực trong ngoặc như "Bàn 09 (Ngoài trời)", "Sofa 01 (Tầng 2)")
+  for (const t of sortedByNameLength) {
+    const normFull = normalizeSearchText(t.name);
+    if (!normFull) continue;
+    if (buildFlexibleNameRegex(normFull).test(normalized)) {
+      return { table: t, matchedText: t.name, confidence: 0.99 };
+    }
+  }
+
+  // 2. Khớp phần tên chính trước dấu ngoặc (vd "Sofa 01 (Tầng 2)" khớp với "sofa 1" hoặc "sofa 1 tầng 2",
+  // "Phòng VIP 02" khớp với "phòng vip 2")
+  for (const t of sortedByNameLength) {
+    const strippedParen = t.name.replace(/\([^)]*\)/g, '').trim();
+    const normBase = normalizeSearchText(strippedParen);
+    if (!normBase || normBase.length < 3) continue;
+    // Bỏ qua các tên chung "ban 01" ở bước này để xử lý chuẩn hóa số bàn ở bước sau
+    if (/^ban\s+0*\d+$/i.test(normBase)) continue;
+    if (buildFlexibleNameRegex(normBase).test(normalized)) {
+      return { table: t, matchedText: strippedParen, confidence: 0.97 };
+    }
+  }
+
+  return null;
+}
+
 /**
- * Trích xuất và khớp bàn mục tiêu từ câu nói của người dùng
+ * Trích xuất và khớp bàn mục tiêu từ câu nói của người dùng.
+ * Hỗ trợ `inactiveTables` để từ chối rõ bàn đang Bảo trì / Ngừng hoạt động thay vì map nhầm sang bàn khác.
  */
 export function resolveTableFromMessage(
   message: string,
   tables: TableInfo[],
+  inactiveTables?: TableInfo[]
 ): TableMatchResult | null {
-  if (!message || !tables.length) return null;
+  if (!message || (!tables.length && !(inactiveTables && inactiveTables.length))) return null;
 
   const normalized = normalizeSearchText(message);
 
@@ -106,35 +151,33 @@ export function resolveTableFromMessage(
     }
   }
 
-  // 2. So khớp trực tiếp theo TÊN BÀN (name) đầy đủ hoặc tên tùy biến
-  // Sắp xếp các bàn theo độ dài tên giảm dần (để "Bàn VIP 1" được ưu tiên trước "Bàn 1")
-  const sortedByNameLength = [...tables].sort(
-    (a, b) => b.name.trim().length - a.name.trim().length,
-  );
+  // 2. So khớp ưu tiên theo TÊN BÀN đầy đủ hoặc tên khu vực/phòng đặc biệt ("Sofa 01 (Tầng 2)", "Phòng VIP 01", "Ghế quầy bar 01")
+  const namedActive = matchSpecialOrNamedTable(normalized, tables);
+  if (namedActive) {
+    return {
+      table: namedActive.table,
+      confidence: namedActive.confidence,
+      matchedText: namedActive.matchedText,
+    };
+  }
 
-  for (const t of sortedByNameLength) {
-    const normTableName = normalizeSearchText(t.name);
-    if (!normTableName) continue;
-
-    // Ranh giới từ hoặc bắt đầu/kết thúc chuỗi để không bị nhầm (ví dụ: "bàn 1" không khớp vào "bàn 10")
-    // Cho phép số có hoặc không có số 0 ở đầu (ví dụ "02" khớp với "2")
-    const flexibleNamePattern = normTableName
-      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replace(/\b0*([0-9]+)\b/g, '0*$1');
-
-    const nameRegex = new RegExp(`(^|\\s|[^a-z0-9])${flexibleNamePattern}($|\\s|[^a-z0-9])`, 'i');
-
-    if (nameRegex.test(normalized)) {
+  // Kiểm tra bàn đang Bảo trì / Ngừng hoạt động có tên khớp trực tiếp (vd: "Phòng VIP 02", "Bàn 07")
+  if (inactiveTables && inactiveTables.length > 0) {
+    const namedInactive = matchSpecialOrNamedTable(normalized, inactiveTables);
+    if (namedInactive) {
       return {
-        table: t,
-        confidence: 0.98,
-        matchedText: t.name,
+        confidence: 1.0,
+        matchedText: namedInactive.matchedText,
+        isNotFound: true,
+        isInactive: true,
+        inactiveStatus: namedInactive.table.status || 'Ngừng hoạt động',
+        requestedName: namedInactive.table.name,
+        availableTables: tables.map((t) => t.name).filter(Boolean),
       };
     }
   }
 
-  // 3. Kiểm tra mẫu câu gọi bàn bằng số hoặc từ ngữ:
-  // "bàn 3", "bàn 03", "bàn số 3", "b3", "table 3", "bàn số bảy", "bàn mười một".."bàn hai mươi"
+  // 3. Kiểm tra mẫu câu gọi bàn bằng số hoặc từ ngữ: "bàn 3", "bàn 03", "bàn số 3", "b3", "table 3"
   const tableRegex = new RegExp(
     `\\b(?:ban|table|b)\\s*(?:so\\s*)?([0-9]{1,3}|${NUMBER_WORD_REGEX_PART})\\b`,
     'gi'
@@ -148,43 +191,41 @@ export function resolveTableFromMessage(
     if (Number.isInteger(tableNumber) && tableNumber > 0) {
       const formattedNum2 = tableNumber < 10 ? `0${tableNumber}` : `${tableNumber}`;
 
-      // 3.1. ƯU TIÊN TUYỆT ĐỐI THEO TÊN BÀN (t.name):
-      // Người dùng gọi "bàn 3", tìm bàn có TÊN là "Bàn 03", "Bàn 3", "B3", "Bàn số 3"...
-      let matchedTable = tables.find((t) => {
-        const normName = normalizeSearchText(t.name);
-        return (
-          normName === `ban ${formattedNum2}` ||
-          normName === `ban ${tableNumber}` ||
-          normName === `b${formattedNum2}` ||
-          normName === `b${tableNumber}` ||
-          normName === `ban so ${formattedNum2}` ||
-          normName === `ban so ${tableNumber}`
-        );
-      });
-
-      // 3.2. Nếu chưa thấy, tìm bàn mà TÊN chứa số thứ tự này (như "Bàn VIP 3", "Sân thượng 03", "Khu A Bàn 3")
-      if (!matchedTable) {
-        matchedTable = tables.find((t) => {
+      const matchByTableNumber = (list: TableInfo[]): TableInfo | undefined => {
+        // 3.1. ƯU TIÊN TUYỆT ĐỐI THEO TÊN BÀN CHÍNH XÁC (t.name)
+        let found = list.find((t) => {
           const normName = normalizeSearchText(t.name);
-          const numPattern = new RegExp(`(^|\\D)0*${tableNumber}(\\D|$)`, 'i');
-          return numPattern.test(normName);
-        });
-      }
-
-      // 3.3. CHỈ FALLBACK tìm theo IDBAN khi và chỉ khi KHÔNG có bàn nào trùng tên
-      // và ID thực sự khớp mã người dùng đọc (ví dụ người dùng đọc mã kỹ thuật BAN003)
-      if (!matchedTable) {
-        matchedTable = tables.find((t) => {
-          const normId = t.id.toLowerCase();
+          const normBase = normalizeSearchText(t.name.replace(/\([^)]*\)/g, '').trim());
           return (
-            normId === `b00${tableNumber}` ||
-            normId === `ban00${tableNumber}` ||
-            normId === `b${tableNumber}` ||
-            normId === `ban${tableNumber}`
+            normName === `ban ${formattedNum2}` ||
+            normName === `ban ${tableNumber}` ||
+            normBase === `ban ${formattedNum2}` ||
+            normBase === `ban ${tableNumber}` ||
+            normName === `b${formattedNum2}` ||
+            normName === `b${tableNumber}` ||
+            normName === `ban so ${formattedNum2}` ||
+            normName === `ban so ${tableNumber}`
           );
         });
-      }
 
+        // 3.2. Nếu chưa thấy, tìm bàn mà TÊN chứa từ khóa "ban" + số thứ tự này (tránh nhầm "Sofa 01" với "Bàn 01")
+        if (!found) {
+          const banNumPattern = new RegExp(`\\bban\\s*(?:so\\s*)?0*${tableNumber}\\b`, 'i');
+          found = list.find((t) => banNumPattern.test(normalizeSearchText(t.name)));
+        }
+
+        // 3.3. CHỈ khớp theo IDBAN khi người dùng thực sự gõ rõ mã kỹ thuật IDBAN trong câu (vd: "BAN001")
+        if (!found) {
+          found = list.find((t) => {
+            const normId = normalizeSearchText(t.id);
+            return normId.length >= 3 && new RegExp(`\\b${normId}\\b`, 'i').test(normalized);
+          });
+        }
+
+        return found;
+      };
+
+      const matchedTable = matchByTableNumber(tables);
       if (matchedTable) {
         return {
           table: matchedTable,
@@ -193,7 +234,22 @@ export function resolveTableFromMessage(
         };
       }
 
-      // Không tìm thấy bàn nào có tên phù hợp
+      // Kiểm tra xem số bàn đó có đang nằm trong danh sách Bảo trì / Ngừng hoạt động hay không
+      if (inactiveTables && inactiveTables.length > 0) {
+        const inactiveMatch = matchByTableNumber(inactiveTables);
+        if (inactiveMatch) {
+          return {
+            confidence: 1.0,
+            matchedText: match[0],
+            isNotFound: true,
+            isInactive: true,
+            inactiveStatus: inactiveMatch.status || 'Bảo trì',
+            requestedName: inactiveMatch.name,
+            availableTables: tables.map((t) => t.name).filter(Boolean),
+          };
+        }
+      }
+
       const availableTableNames = tables.map((t) => t.name).filter(Boolean);
       return {
         confidence: 1.0,
@@ -206,7 +262,9 @@ export function resolveTableFromMessage(
   }
 
   // 4. Khớp tên tùy biến khi người dùng chỉ gọi cụm từ đặc biệt của bàn
-  // (Ví dụ quán có bàn tên là: "VIP 1", "Sân Vườn", "Góc Cửa Sổ")
+  const sortedByNameLength = [...tables].sort(
+    (a, b) => b.name.trim().length - a.name.trim().length
+  );
   for (const t of sortedByNameLength) {
     const normTableName = normalizeSearchText(t.name);
     if (normTableName.length < 3) continue;
@@ -224,11 +282,10 @@ export function resolveTableFromMessage(
 
 /**
  * Nhận diện cặp bàn nguồn -> bàn đích trong câu lệnh chuyển bàn hoặc gộp bàn
- * Ví dụ: "chuyển bàn 2 sang bàn 5", "gộp bàn 1 vào bàn 4", "chuyển bàn số bảy sang bàn mười một"
  */
 export function resolveTransferTables(
   message: string,
-  tables: TableInfo[],
+  tables: TableInfo[]
 ): TransferTablesResult | null {
   if (!message || !tables.length) return null;
 

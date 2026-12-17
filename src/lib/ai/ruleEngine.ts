@@ -18,6 +18,7 @@ export interface RuleEngineContextOptions {
   customFaqs?: StoreFAQItem[] | null;
   customRecipes?: StoreRecipeNote[] | null;
   maxItemQuantity?: number;
+  inactiveTables?: TableInfo[];
 }
 
 const GREETING_REGEX = /^(xin chào(\s+(bạn|bot|em|shop|ad|trợ lý|ai))?|chào(\s+(bạn|bot|em|shop|ad|trợ lý|ai|buổi sáng|buổi trưa|buổi chiều|buổi tối))?|hello(\s+(bạn|bot|trợ lý|ai))?|hi(\s+(bạn|bot))?|alo(\s+(bạn|bot))?|hey)[!. ]*$/i;
@@ -117,9 +118,155 @@ function normalizeForRuleEngine(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('vi')
     .replace(/đ/g, 'd')
-    .replace(/[^a-z0-9,+%]+/g, ' ')
+    .replace(/\bduog\b/g, 'duong')
+    .replace(/\bcha\s+dao\b/g, 'tra dao')
+    .replace(
+      /\b(\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(?:ni|li)\b/g,
+      '$1 ly'
+    )
+    .replace(/[^a-z0-9,:+%]+/g, ' ')
     .trim()
     .replace(/\s+/g, ' ');
+}
+
+function stripTrailingConversationalFillers(text: string): string {
+  return text
+    .replace(/\b(?:nhe|nha|nua|thoi|di|luon|giup|gium|ho|em|chi|anh|oi|a|ạ)\b$/i, '')
+    .replace(/\b(?:nhe|nha|nua|thoi|di|luon|giup|gium|ho|em|chi|anh|oi|a|ạ)\b$/i, '')
+    .trim();
+}
+
+function stripTableTextFromClause(
+  clause: string,
+  tableRes: ReturnType<typeof resolveTableFromMessage>
+): string {
+  if (!tableRes || !tableRes.matchedText) return clause;
+  const normMatched = normalizeSearchText(tableRes.matchedText);
+  const escapedCandidates = Array.from(
+    new Set([escapeRegExp(tableRes.matchedText), escapeRegExp(normMatched)].filter(Boolean))
+  );
+  if (escapedCandidates.length === 0) return clause;
+  const tablePattern = new RegExp(
+    `(?:cho|vao|va|o|sang|mo|len)?\\s*(?:${escapedCandidates.join('|')})`,
+    'gi'
+  );
+  return clause.replace(tablePattern, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function resolveSingleClauseProduct(
+  cleanText: string,
+  catalog: CatalogProduct[],
+  customAliases?: Record<string, string>
+):
+  | { status: 'resolved'; product: CatalogProduct }
+  | { status: 'ambiguous'; candidates: DisambiguationItem[] }
+  | { status: 'not_found' } {
+  const cleaned = stripTrailingConversationalFillers(cleanText);
+  if (!cleaned) return { status: 'not_found' };
+
+  const genericCandidates = findGenericCategoryCandidates(cleaned, catalog);
+  if (genericCandidates.length >= 2) {
+    return {
+      status: 'ambiguous',
+      candidates: genericCandidates.slice(0, 5).map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        category: p.category,
+      })),
+    };
+  }
+
+  const directResolved = resolveProduct(cleaned, catalog);
+  if (directResolved.status === 'resolved' && directResolved.score >= 0.78) {
+    return { status: 'resolved', product: directResolved.product };
+  }
+
+  const expanded = expandAliasesWithDict(cleaned, customAliases);
+  const resolved = resolveProduct(expanded, catalog);
+  if (resolved.status === 'resolved' && resolved.score >= 0.7) {
+    return { status: 'resolved', product: resolved.product };
+  }
+  if (directResolved.status === 'resolved' && directResolved.score >= 0.7) {
+    return { status: 'resolved', product: directResolved.product };
+  }
+
+  if (resolved.status === 'ambiguous' || directResolved.status === 'ambiguous') {
+    const rawCandidates =
+      directResolved.status === 'ambiguous'
+        ? directResolved.candidates
+        : (resolved as Extract<typeof resolved, { status: 'ambiguous' }>).candidates;
+    return {
+      status: 'ambiguous',
+      candidates: rawCandidates.slice(0, 5).map((c) => ({
+        id: c.product.id,
+        name: c.product.name,
+        price: c.product.price,
+        category: c.product.category,
+      })),
+    };
+  }
+
+  return { status: 'not_found' };
+}
+
+function parseQuantityAndQueryPart(part: string): {
+  quantity: number;
+  queryPart: string;
+  hasExplicitQty: boolean;
+} {
+  const cleanPart = part
+    .replace(
+      /^(?:(?:cho|lay|them|order|goi|doi|thay|bot|xoa|huy|giam)\s+)?(?:cho\s+|gium\s+|ho\s+)?(?:toi|tao|minh|em|anh|chi|khach|ban)\s+/i,
+      ''
+    )
+    .trim();
+
+  let quantity = 1;
+  let queryPart = cleanPart;
+  let hasExplicitQty = false;
+
+  const leadingNumMatch = cleanPart.match(/^(\d+)\s*(ly|coc|phan|chai|suat|dia|tach)?\s*(.*)$/i);
+  if (leadingNumMatch) {
+    quantity = parseInt(leadingNumMatch[1], 10);
+    queryPart = leadingNumMatch[3] || '';
+    hasExplicitQty = true;
+  } else {
+    const leadingWordMatch = cleanPart.match(
+      /^(mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(?:(ly|coc|phan|chai|suat|dia|tach)\s+)?(.+)$/i
+    );
+    if (leadingWordMatch) {
+      const wordVal = VIET_ITEM_NUMBER_WORDS[leadingWordMatch[1].toLowerCase()];
+      if (wordVal) {
+        quantity = wordVal;
+        queryPart = leadingWordMatch[3] || '';
+        hasExplicitQty = true;
+      }
+    }
+  }
+
+  if (!hasExplicitQty) {
+    const trailingNumMatch = queryPart.match(/\b(\d+)\s*(ly|coc|phan|chai|suat|dia|tach)\b/i);
+    if (trailingNumMatch) {
+      quantity = parseInt(trailingNumMatch[1], 10);
+      queryPart = queryPart.replace(trailingNumMatch[0], ' ').replace(/\s+/g, ' ').trim();
+      hasExplicitQty = true;
+    } else {
+      const trailingWordMatch = queryPart.match(
+        /\b(mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+(ly|coc|phan|chai|suat|dia|tach)\b/i
+      );
+      if (trailingWordMatch) {
+        const wordVal = VIET_ITEM_NUMBER_WORDS[trailingWordMatch[1].toLowerCase()];
+        if (wordVal) {
+          quantity = wordVal;
+          queryPart = queryPart.replace(trailingWordMatch[0], ' ').replace(/\s+/g, ' ').trim();
+          hasExplicitQty = true;
+        }
+      }
+    }
+  }
+
+  return { quantity, queryPart, hasExplicitQty };
 }
 
 interface ExtractedOptionsDetailed {
@@ -595,19 +742,22 @@ export function matchRuleBased(
     }
   }
 
-  // Phân giải bàn từ câu lệnh
-  const tableRes = resolveTableFromMessage(trimmed, tables);
+  // Phân giải bàn từ toàn bộ câu lệnh gốc (giữ lại bàn kể cả khi có cụm tự sửa phía sau)
+  const tableRes = resolveTableFromMessage(trimmed, tables, contextOptions?.inactiveTables);
 
-  // 2. Nếu người dùng chỉ định một bàn KHÔNG TỒN TẠI trong quán -> Báo lỗi ngay lập tức
+  // 2. Nếu người dùng chỉ định một bàn KHÔNG TỒN TẠI hoặc đang BẢO TRÌ / NGỪNG HOẠT ĐỘNG -> Báo lỗi ngay lập tức
   if (tableRes?.isNotFound) {
     const activeNames = tables.map((t) => t.name).join(', ');
+    const msg = tableRes.isInactive
+      ? `⚠️ "${tableRes.requestedName}" hiện đang ở trạng thái "${tableRes.inactiveStatus || 'Bảo trì'}" nên không thể phục vụ. Quán hiện có các bàn đang hoạt động: ${activeNames}. Vui lòng chọn bàn khác.`
+      : `⚠️ Quán không có "${tableRes.requestedName}" trong hệ thống (hoặc bàn đang ngừng hoạt động). Quán hiện có các bàn: ${activeNames}. Vui lòng chọn lại đúng bàn.`;
     return {
       matched: true,
       output: {
         action: 'none',
         targetTable: null,
         items: [],
-        message: `⚠️ Quán không có "${tableRes.requestedName}" trong hệ thống (hoặc bàn đang ngừng hoạt động). Quán hiện có các bàn: ${activeNames}. Vui lòng chọn lại đúng bàn.`,
+        message: msg,
         isBlocked: false,
         blockedReason: null,
       },
@@ -622,7 +772,7 @@ export function matchRuleBased(
         action: 'select_table',
         targetTable: tableRes.table,
         items: [],
-        message: `Đã chọn ${tableRes.table.name}. Bàn hiện chưa có món nào, bạn muốn gọi thêm những món gì cho bàn này ạ? (Gợi ý: Trà sữa nướng, Trà đào, Cà phê muối...)`,
+        message: `Đã chọn ${tableRes.table.name}. Bạn muốn gọi thêm hoặc chỉnh sửa món nào cho bàn này ạ?`,
         isBlocked: false,
         blockedReason: null,
       },
@@ -639,8 +789,17 @@ export function matchRuleBased(
 
   let workingText = normalizeForRuleEngine(trimmed);
 
+  // 4.1. Xử lý câu tự sửa ý định ("à khoan thôi hủy khoai môn lấy 1 trà sen vàng thôi", "thôi bỏ ... lấy ...")
+  let didSelfCorrect = false;
+  const selfCorrectionRegex =
+    /(?:^|\s)(?:a\s+)?(?:khoan(?:\s+da)?|thoi(?:\s+khoan)?|nham)\s+(?:(?:huy|bo|khong\s+lay)\s+.*?\s+(?:lay|doi\s+sang|cho|them)\s+|(?:doi\s+sang|lay|cho|them)\s+)(.+)$/i;
+  const selfCorrectionMatch = workingText.match(selfCorrectionRegex);
+  if (selfCorrectionMatch && selfCorrectionMatch[1]) {
+    workingText = stripTrailingConversationalFillers(selfCorrectionMatch[1].trim());
+    didSelfCorrect = true;
+  }
+
   // Bảo vệ câu hỗn hợp thêm + bớt hoặc câu đổi món (vd: "thêm 2 trà vải bớt 1 cà phê sữa đá", "đổi trà đào thành trà vải")
-  // Không để rule engine gán nhầm toàn bộ câu thành remove hoặc add -> chuyển LLM xử lý có cấu trúc
   const textWithoutToppingClauses = workingText
     .replace(NEGATED_TOPPING_REGEX, ' ')
     .replace(MULTI_TOPPING_CLAUSE_REGEX, ' ');
@@ -649,34 +808,205 @@ export function matchRuleBased(
     /\b(?:them|lay|dat|goi|order|len\s+don)\s+|\bcho\s+(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+/i.test(
       textWithoutToppingClauses
     );
-  const isSwapIntent = /\b(?:doi|thay)\b.+\b(?:thanh|sang|bang)\b/i.test(normMsg);
-  if ((hasRemoveVerb && hasAddVerb) || isSwapIntent) {
+  const swapMatch = workingText.match(/^(?:doi|thay)\s+(.+?)\s+(?:thanh|sang|bang)\s+(.+)$/i);
+
+  // 4.2. Xử lý câu ĐỔI MÓN ("đổi trà đào cam sả ở bàn 3 thành trà vải size L ít đá") thành multi-operation
+  if (swapMatch) {
+    const oldPartRaw = stripTableTextFromClause(swapMatch[1], tableRes);
+    const newPartRaw = stripTableTextFromClause(swapMatch[2], tableRes);
+
+    const oldParsed = parseQuantityAndQueryPart(oldPartRaw);
+    const newParsed = parseQuantityAndQueryPart(newPartRaw);
+    const oldOpts = extractNoteAndOptionsDetailed(oldParsed.queryPart);
+    const newOpts = extractNoteAndOptionsDetailed(newParsed.queryPart);
+
+    const oldProdRes = resolveSingleClauseProduct(oldOpts.cleanText, catalog, customAliases);
+    const newProdRes = resolveSingleClauseProduct(newOpts.cleanText, catalog, customAliases);
+
+    if (oldProdRes.status === 'resolved' && newProdRes.status === 'resolved') {
+      const effectiveTable = tableRes?.table || inferTableFromContext(tables, contextOptions);
+      const removeItem: ParsedItem = {
+        productId: oldProdRes.product.id,
+        productName: oldProdRes.product.name,
+        quantity: oldParsed.quantity,
+        note: oldOpts.note,
+        size: oldOpts.size,
+        sugar: oldOpts.sugar,
+        ice: oldOpts.ice,
+        toppings: oldOpts.toppings,
+      };
+      const addItem: ParsedItem = {
+        productId: newProdRes.product.id,
+        productName: newProdRes.product.name,
+        quantity: newParsed.quantity,
+        note: newOpts.note,
+        size: newOpts.size,
+        sugar: newOpts.sugar,
+        ice: newOpts.ice,
+        toppings: newOpts.toppings,
+      };
+
+      const guardedRemove = applyNegativeCartGuard(
+        'remove',
+        [removeItem],
+        currentCart,
+        ''
+      );
+      const operations = [
+        ...(guardedRemove.items.length > 0
+          ? [{ action: 'remove' as const, targetTable: effectiveTable || null, items: guardedRemove.items }]
+          : []),
+        { action: 'add' as const, targetTable: effectiveTable || null, items: [addItem] },
+      ];
+      const tableSuffix = effectiveTable ? ` cho ${effectiveTable.name}` : '';
+      return {
+        matched: true,
+        output: {
+          action: 'add',
+          targetTable: effectiveTable || null,
+          items: [addItem],
+          operations,
+          message: `Đã nhận diện đổi món${tableSuffix}: Bớt ${removeItem.quantity}x ${removeItem.productName} và Thêm ${addItem.quantity}x ${addItem.productName}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
+          isBlocked: false,
+          blockedReason: null,
+        },
+      };
+    }
     return { matched: false };
   }
 
-  const isRemove = hasRemoveVerb || /(bớt|xóa|hủy|giảm)\s+/i.test(trimmed);
-  const initialAction: 'add' | 'remove' = isRemove ? 'remove' : 'add';
+  // 4.3. Xử lý câu hỗn hợp THÊM + BỚT ("thêm 2 trà vải và bớt 1 bạc xỉu cho bàn 3")
+  if (hasRemoveVerb && hasAddVerb) {
+    const cleanMixed = stripTableTextFromClause(workingText, tableRes);
+    const segments = cleanMixed
+      .split(/\s*(?:,|\bva\b|\broi\b)\s*(?=(?:them|lay|dat|goi|order|cho|bot|xoa|huy|giam)\b)/i)
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-  // Xóa phần bàn ra khỏi chuỗi để phân tích món (escape regex metacharacters cho tên bàn tùy biến như "Bàn VIP (1)", "Sân+Vườn")
-  if (tableRes && tableRes.matchedText) {
-    const normMatched = normalizeSearchText(tableRes.matchedText);
-    const escapedCandidates = Array.from(
-      new Set([escapeRegExp(tableRes.matchedText), escapeRegExp(normMatched)].filter(Boolean))
-    );
-    if (escapedCandidates.length > 0) {
-      const tablePattern = new RegExp(
-        `(?:cho|vao|va|o|sang|mo)?\\s*(?:${escapedCandidates.join('|')})`,
-        'gi'
-      );
-      workingText = workingText.replace(tablePattern, ' ');
+    if (segments.length >= 2) {
+      const addItems: ParsedItem[] = [];
+      const removeItems: ParsedItem[] = [];
+      let allResolved = true;
+
+      for (const seg of segments) {
+        const isSegRemove = /^(?:bot|xoa|huy|giam)\b/i.test(seg);
+        const strippedVerb = seg
+          .replace(/^(?:them|lay|dat|goi|order|cho|bot|xoa|huy|giam)\s+/i, '')
+          .trim();
+        const { quantity, queryPart } = parseQuantityAndQueryPart(strippedVerb);
+        const extracted = extractNoteAndOptionsDetailed(queryPart);
+        const prodRes = resolveSingleClauseProduct(extracted.cleanText, catalog, customAliases);
+        if (prodRes.status !== 'resolved') {
+          allResolved = false;
+          break;
+        }
+        const parsedItem: ParsedItem = {
+          productId: prodRes.product.id,
+          productName: prodRes.product.name,
+          quantity,
+          note: extracted.note,
+          size: extracted.size,
+          sugar: extracted.sugar,
+          ice: extracted.ice,
+          toppings: extracted.toppings,
+        };
+        if (isSegRemove) removeItems.push(parsedItem);
+        else addItems.push(parsedItem);
+      }
+
+      if (allResolved && addItems.length > 0 && removeItems.length > 0) {
+        const effectiveTable = tableRes?.table || inferTableFromContext(tables, contextOptions);
+        const guardedRemove = applyNegativeCartGuard('remove', removeItems, currentCart, '');
+        const operations = [
+          ...(guardedRemove.items.length > 0
+            ? [{ action: 'remove' as const, targetTable: effectiveTable || null, items: guardedRemove.items }]
+            : []),
+          { action: 'add' as const, targetTable: effectiveTable || null, items: addItems },
+        ];
+        const tableSuffix = effectiveTable ? ` cho ${effectiveTable.name}` : '';
+        return {
+          matched: true,
+          output: {
+            action: 'add',
+            targetTable: effectiveTable || null,
+            items: addItems,
+            operations,
+            message: `Đã nhận diện ${operations.length} thao tác${tableSuffix}: Thêm ${addItems.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}${guardedRemove.items.length > 0 ? ` và Bớt ${guardedRemove.items.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}` : ''}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
+            isBlocked: false,
+            blockedReason: null,
+          },
+        };
+      }
+    }
+    return { matched: false };
+  }
+
+  // 4.4. Xử lý cú pháp tách biến thể theo dấu hai chấm (vd: "cho 2 trà sữa trân châu đen bàn 1: 1 ly 30% đường ít đá, 1 ly 70% đường nhiều đá thêm kem cheese")
+  const colonIdx = workingText.indexOf(':');
+  if (colonIdx > 0 && colonIdx < workingText.length - 1) {
+    const headerPart = stripTableTextFromClause(workingText.slice(0, colonIdx), tableRes)
+      .replace(/^(?:mo|cho\s+them|them\s+cho|cho|them|lay|dat|goi|order|len don)\s+/i, '')
+      .trim();
+    const detailPart = workingText.slice(colonIdx + 1).trim();
+    const headerQtyAndName = parseQuantityAndQueryPart(headerPart);
+    const headerOpts = extractNoteAndOptionsDetailed(headerQtyAndName.queryPart);
+    const baseProdRes = resolveSingleClauseProduct(headerOpts.cleanText, catalog, customAliases);
+
+    if (baseProdRes.status === 'resolved') {
+      const subClauses = detailPart
+        .split(/\s*(?:,|;|\bva\b(?=\s*(?:\d+|mot|hai|ba|bon|nam)\s+(?:ly|coc|phan)\b))\s*/i)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (subClauses.length >= 2) {
+        const splitItems: ParsedItem[] = [];
+        for (const sub of subClauses) {
+          const subQty = parseQuantityAndQueryPart(sub);
+          const subOpts = extractNoteAndOptionsDetailed(subQty.queryPart);
+          splitItems.push({
+            productId: baseProdRes.product.id,
+            productName: baseProdRes.product.name,
+            quantity: subQty.quantity,
+            note: subOpts.note,
+            size: subOpts.hasExplicitSize ? subOpts.size : headerOpts.size,
+            sugar: subOpts.hasExplicitSugar ? subOpts.sugar : headerOpts.sugar,
+            ice: subOpts.hasExplicitIce ? subOpts.ice : headerOpts.ice,
+            toppings: subOpts.toppings,
+          });
+        }
+
+        const effectiveTable = tableRes?.table || inferTableFromContext(tables, contextOptions);
+        const tableSuffix = effectiveTable ? ` cho ${effectiveTable.name}` : '';
+        const cartDiff = computeCartDiff('add', splitItems, currentCart, catalog);
+        return {
+          matched: true,
+          output: {
+            action: 'add',
+            targetTable: effectiveTable || null,
+            items: splitItems,
+            message: `Đã nhận diện thêm: ${splitItems.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}${tableSuffix}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
+            isBlocked: false,
+            blockedReason: null,
+            ...(cartDiff.length > 0 ? { cartDiff } : {}),
+          },
+        };
+      }
     }
   }
+
+  const isRemove = didSelfCorrect
+    ? hasRemoveVerb
+    : hasRemoveVerb || /(bớt|xóa|hủy|giảm)\s+/i.test(trimmed);
+  const initialAction: 'add' | 'remove' = isRemove ? 'remove' : 'add';
+
+  // Xóa phần bàn ra khỏi chuỗi để phân tích món (escape regex metacharacters cho tên bàn tùy biến)
+  workingText = stripTableTextFromClause(workingText, tableRes).replace(/:/g, ' ');
 
   // Tách từ khóa hành động và các cụm đại từ xưng hô tự nhiên
   workingText = workingText
     .trim()
     .replace(
-      /^(?:mo|cho\s+them|them\s+cho|cho|them|lay|dat|goi|order|len don|bot|xoa|huy|giam|chon|chuyen sang|chuyen|vao)(\s+(?:cho|gium|ho)?\s*(?:toi|tao|minh|em|anh|chi|khach|ban))?\s+/i,
+      /^(?:doi\s+thanh|sua\s+thanh|chinh\s+thanh|mo|cho\s+them|them\s+cho|cho|them|lay|dat|goi|order|len don|bot|xoa|huy|giam|chon|chuyen sang|chuyen|vao)(\s+(?:cho|gium|ho)?\s*(?:toi|tao|minh|em|anh|chi|khach|ban))?\s+/i,
       ' '
     )
     .replace(/\b(?:cho|gium|ho)\s+(?:toi|tao|minh|em|anh|chi|khach)\b/gi, ' ')
@@ -750,7 +1080,7 @@ export function matchRuleBased(
           action: 'select_table',
           targetTable: tableRes.table,
           items: [],
-          message: `Đã chọn ${tableRes.table.name}. Bàn hiện chưa có món nào, bạn muốn gọi thêm những món gì cho bàn này ạ?`,
+          message: `Đã chọn ${tableRes.table.name}. Bạn muốn gọi thêm hoặc chỉnh sửa món nào cho bàn này ạ?`,
           isBlocked: false,
           blockedReason: null,
         },
@@ -764,10 +1094,15 @@ export function matchRuleBased(
   for (const part of parts) {
     const cleanPart = part
       .replace(
-        /^(?:(?:cho|lay|them|order|goi)\s+)?(?:cho\s+|gium\s+|ho\s+)?(?:toi|tao|minh|em|anh|chi|khach|ban)\s+/i,
+        /^(?:(?:cho|lay|them|order|goi|dat)\s+)?(?:(?:cho|gium|ho)\s+)?(?:toi|tao|minh|em|anh|chi|khach|ban)\s+/i,
         ''
       )
+      .replace(/^(?:cho|lay|them|order|goi|dat)\s+/i, '')
       .trim();
+
+    if (!cleanPart || /^(?:cho|lay|them|order|goi|dat|bot|xoa|huy|giam|va|voi)$/i.test(cleanPart)) {
+      continue;
+    }
 
     let quantity = 1;
     let queryPart = cleanPart;
@@ -829,9 +1164,33 @@ export function matchRuleBased(
     }
 
     const extracted = extractNoteAndOptionsDetailed(queryPart);
-    const { cleanText } = extracted;
+    const cleanText = stripTrailingConversationalFillers(extracted.cleanText);
     let { note, size, sugar, ice, toppings } = extracted;
-    if (!cleanText) continue;
+    if (!cleanText) {
+      // Nếu mảnh tách theo dấu phẩy chỉ chứa modifier/phủ định topping (vd ", đừng bỏ kem cheese"), gắn vào món ngay trước nó
+      const hasStandaloneModifier =
+        extracted.hasExplicitSize ||
+        extracted.hasExplicitSugar ||
+        extracted.hasExplicitIce ||
+        extracted.toppings.length > 0 ||
+        Boolean(extracted.note);
+      if (hasStandaloneModifier && parsedItems.length > 0) {
+        const prevItem = parsedItems[parsedItems.length - 1];
+        if (extracted.hasExplicitSize) prevItem.size = extracted.size;
+        if (extracted.hasExplicitSugar) prevItem.sugar = extracted.sugar;
+        if (extracted.hasExplicitIce) prevItem.ice = extracted.ice;
+        if (extracted.toppings.length > 0) {
+          prevItem.toppings = Array.from(new Set([...(prevItem.toppings || []), ...extracted.toppings]));
+        }
+        if (extracted.note) {
+          const mergedNotes = [prevItem.note, extracted.note]
+            .flatMap((s) => (s || '').split(',').map((p) => p.trim()))
+            .filter(Boolean);
+          prevItem.note = Array.from(new Set(mergedNotes)).join(', ');
+        }
+      }
+      continue;
+    }
 
     if (sharedOptions) {
       if (!extracted.hasExplicitSize && sharedOptions.hasExplicitSize) {

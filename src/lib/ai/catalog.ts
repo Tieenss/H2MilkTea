@@ -163,19 +163,33 @@ function scoreProduct(query: string, product: CatalogProduct): ProductMatch {
     f1 = (2 * precision * recall) / (precision + recall);
   }
 
-  // Đánh giá tương đồng chuỗi toàn phần bằng Levenshtein cho lỗi chính tả nhỏ (vd: "bac siu" -> "bac xiu", "tra dao cam xa" -> "tra dao cam sa", "macha" -> "matcha")
+  // Chặn đánh tráo nhóm nhạy cảm dị ứng sữa / caffeine (vd: "sữa tươi ..." không được thành "trà sữa ...", "trà xoài" không được thành "trà sữa xoài")
+  const qHasTraSua = /\btra\s+sua\b/.test(normalizedQuery);
+  const pIsTraSua = /\btra\s+sua\b/.test(normalizedName);
+  if (pIsTraSua && !qHasTraSua) {
+    const qStartsSuaTuoi = /\bsua\s+tuoi\b/.test(normalizedQuery);
+    const qHasTraOnly = /\btra\b/.test(normalizedQuery) && !/\bsua\b/.test(normalizedQuery);
+    if (qStartsSuaTuoi || qHasTraOnly) {
+      return { product, score: 0, exact: false };
+    }
+  }
+
+  // Đánh giá tương đồng chuỗi toàn phần bằng Levenshtein cho lỗi chính tả nhỏ:
+  // Chuỗi ngắn (< 10 ký tự như "bac siu" -> "bac xiu") yêu cầu >= 0.85 để tránh nhầm "tra xoai" <-> "tra vai"
   let fuzzyScore = 0;
   const minLenNorm = Math.min(normalizedQuery.length, normalizedName.length);
   const minLenExp = Math.min(expandedQuery.length, normalizedName.length);
+  const minSimRequired = minLenNorm < 10 ? 0.85 : 0.72;
   if (minLenNorm >= 4) {
     const sim = levenshteinSimilarity(normalizedQuery, normalizedName);
-    if (sim >= 0.72) {
+    if (sim >= minSimRequired) {
       fuzzyScore = Math.max(fuzzyScore, Math.min(0.94, sim));
     }
   }
+  const minExpSimRequired = minLenExp < 10 ? 0.85 : 0.72;
   if (expandedQuery !== normalizedQuery && minLenExp >= 4) {
     const sim = levenshteinSimilarity(expandedQuery, normalizedName);
-    if (sim >= 0.72) {
+    if (sim >= minExpSimRequired) {
       fuzzyScore = Math.max(fuzzyScore, Math.min(0.94, sim));
     }
   }

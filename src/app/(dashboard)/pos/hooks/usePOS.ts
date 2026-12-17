@@ -14,6 +14,11 @@ import authUtils from '@/utils/authUtils';
 import { resolveCartConflict } from '@/lib/cart/mergeCart';
 import { Customer } from '@/app/(dashboard)/khachhang/types/customer';
 import { queueOfflineCheckout, initAutoOfflineSync } from '@/lib/offline/offlineSyncQueue';
+import {
+  applyOperationsToTableCarts,
+  type PosAiOperation,
+  type PosCommandResult,
+} from '@/lib/pos/commandBus';
 
 function playPosChimeSound() {
   try {
@@ -1037,6 +1042,75 @@ export const usePOS = () => {
     updateCustomerDisplay();
   }, [selectedTableId, products, addItemToCart, showNotification, setShowTableModal, updateCustomerDisplay]);
 
+  // Atomic AI Order Operations: chuyển bàn + thêm/bớt nhiều món trong 1 lần cập nhật nhất quán
+  const applyAiOrderOperations = useCallback((operations: PosAiOperation[]): PosCommandResult => {
+    const applied = applyOperationsToTableCarts({
+      currentTableId: selectedTableId,
+      currentCart: cart,
+      activeOrders,
+      products,
+      tables,
+      operations,
+    });
+
+    if (!applied.ok) {
+      showNotification(applied.message, 'error');
+      return {
+        ok: false,
+        code: applied.code,
+        message: applied.message,
+      };
+    }
+
+    if (selectedTableId && applied.nextTableId !== selectedTableId) {
+      tableCustomersRef.current.set(selectedTableId, selectedCustomer);
+    }
+
+    setActiveOrders(applied.nextActiveOrders);
+    setCart(applied.nextCart);
+    if (applied.nextTableId && applied.nextTableId !== selectedTableId) {
+      setSelectedTableId(applied.nextTableId);
+      const existingCustomer = tableCustomersRef.current.get(applied.nextTableId) || null;
+      setSelectedCustomer(existingCustomer);
+      setShowTableModal(false);
+    }
+
+    const nextTableObj = tables.find(t => t.IDBAN === applied.nextTableId);
+    if (
+      nextTableObj &&
+      nextTableObj['Tên bàn'] !== 'Khách mua về' &&
+      applied.nextCart.length > 0 &&
+      nextTableObj['Trạng thái sử dụng'] !== 'Đang sử dụng'
+    ) {
+      updateTableStatus(nextTableObj.IDBAN, 'Đang sử dụng');
+    }
+
+    updateCustomerDisplay(applied.nextCart, nextTableObj);
+
+    return {
+      ok: true,
+      code: 'OK',
+      message: applied.message,
+      appliedCount: applied.appliedCount,
+      targetTableName: applied.nextTableName,
+      currentItemCount: applied.nextCart.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+    };
+  }, [
+    selectedTableId,
+    cart,
+    activeOrders,
+    products,
+    tables,
+    selectedCustomer,
+    setActiveOrders,
+    setCart,
+    setSelectedTableId,
+    setShowTableModal,
+    updateTableStatus,
+    updateCustomerDisplay,
+    showNotification,
+  ]);
+
   // Table operations
   const selectTable = useCallback((tableId: string) => {
     const table = tables.find(t => t.IDBAN === tableId);
@@ -1706,6 +1780,7 @@ export const usePOS = () => {
     addToCart,
     removeFromCart,
     adjustQuantity,
+    applyAiOrderOperations,
     clearCart,
     selectTable,
     transferTable,

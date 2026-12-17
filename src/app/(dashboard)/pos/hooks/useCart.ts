@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { CartItem, Product } from '../types/pos';
 import { getLineItemKey } from '@/lib/cart/mergeCart';
+import { findMatchingCartItemIndex, type VariantMatchOptions } from '@/lib/pos/commandBus';
 
 function normalizeSugarOption(sugar?: string): string {
   const s = (sugar || '').trim().toLowerCase();
@@ -166,16 +167,14 @@ export const useCart = () => {
     });
   }, [selectedTableId]);
 
-  // Adjust item quantity
-  const adjustQuantity = useCallback((productId: string, amount: number) => {
+  // Adjust item quantity (hỗ trợ khớp đúng biến thể Size/Đường/Đá/Topping khi có matchOptions)
+  const adjustQuantity = useCallback((productId: string, amount: number, matchOptions?: VariantMatchOptions) => {
     setCart(prevCart => {
-      const hasExactKeyMatch = prevCart.some(item => getLineItemKey(item) === productId);
-      // Nếu có nhiều dòng cùng productId nhưng truyền theo item.id, ưu tiên dòng đầu tiên khớp hoặc khớp theo key
-      let adjusted = false;
-      const updatedCart = prevCart.map(item => {
-        const isMatch = hasExactKeyMatch ? getLineItemKey(item) === productId : item.id === productId;
-        if (isMatch && !adjusted) {
-          adjusted = true;
+      const targetIndex = findMatchingCartItemIndex(prevCart, productId, matchOptions);
+      if (targetIndex < 0) return prevCart;
+
+      const updatedCart = prevCart.map((item, idx) => {
+        if (idx === targetIndex) {
           const currentQty = Number(item.quantity) || 0;
           const newQuantity = currentQty + Number(amount);
           if (newQuantity <= 0) return null;
