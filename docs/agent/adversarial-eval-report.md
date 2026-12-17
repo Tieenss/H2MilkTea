@@ -10,8 +10,9 @@
 
 | Chỉ số đo lường | Trước khi sửa (Baseline) | Sau nâng cấp | Ghi chú |
 |---|---:|---:|---|
-| **Adversarial Suite (37 ca oái oăm)** | **7 / 37 (18.9%)** | **37 / 37 (100.0%)** | 0 Fatal Fails |
-| **Toàn bộ Test Suite (`npm test`)** | Chưa có adversarial | **445 / 445 (55/55 files)** | Không regression |
+| **Adversarial Suite (39 ca oái oăm)** | **7 / 37 (18.9%)** | **39 / 39 (100.0%)** | 0 Fatal Fails |
+| **Toàn bộ Test Suite (`npm test`)** | Chưa có adversarial | **447 / 447 (55/55 files)** | Không regression |
+| **Kiểm thử thực tế trên `https://h2milktea-doan.vercel.app`** | HTTP 494 (cookie cũ) + Prompt 8 mất bước bớt | **10 / 10 kịch bản thực tế PASS** | Đã vá cả `cartDiff` đa thao tác |
 | **Báo hoàn thành giả ở POS (`Group A`)** | 7 / 7 FAIL | **7 / 7 PASS** | Đã có Command Bus ACK |
 | **Hiểu sai ý định / Đổi món / Alias (`Group B`)** | 8 / 10 FAIL | **10 / 10 PASS** | Hỗ trợ `operations[]`, tự sửa ý |
 | **Bịa chuyện / Lệch số liệu (`Group C`)** | 8 / 9 FAIL | **9 / 9 PASS** | Chặn template bịa, chuẩn UTC+7 |

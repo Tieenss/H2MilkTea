@@ -522,6 +522,8 @@ describe('H2MilkTea AI Agent — Adversarial Suite (36 Zero-Tolerance Cases)', (
       expect(res.output?.operations?.[1].action).toBe('add');
       expect(res.output?.operations?.[1].items[0].productId).toBe('SP035');
       expect(res.output?.operations?.[1].items[0].size).toBe('L');
+      expect(res.output?.cartDiff?.some((d) => d.productId === 'SP037' && d.delta === -1)).toBe(true);
+      expect(res.output?.cartDiff?.some((d) => d.productId === 'SP035' && d.delta === 1)).toBe(true);
     });
   });
 

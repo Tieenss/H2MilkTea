@@ -604,6 +604,24 @@ export function applyNegativeCartGuard(
   };
 }
 
+export function computeOperationsCartDiff(
+  operations: Array<{ action: 'add' | 'remove' | 'select_table'; targetTable?: TableInfo | null; items?: ParsedItem[] }> | undefined,
+  currentCart: unknown[] | undefined,
+  catalog: CatalogProduct[],
+  tableCarts?: Record<string, unknown[]>
+): CartDiffItem[] {
+  if (!Array.isArray(operations) || operations.length === 0) return [];
+  const diffs: CartDiffItem[] = [];
+  for (const op of operations) {
+    if ((op.action !== 'add' && op.action !== 'remove') || !op.items?.length) continue;
+    const tblId = op.targetTable?.id;
+    const effectiveCart =
+      tblId && tableCarts && Array.isArray(tableCarts[tblId]) ? tableCarts[tblId] : currentCart;
+    diffs.push(...computeCartDiff(op.action, op.items, effectiveCart, catalog));
+  }
+  return diffs;
+}
+
 export function computeCartDiff(
   action: 'add' | 'remove' | 'select_table' | 'qa' | 'none',
   items: ParsedItem[],
@@ -884,6 +902,7 @@ export function matchRuleBased(
         { action: 'remove' as const, targetTable: effectiveTable || null, items: guardedRemove.items },
         { action: 'add' as const, targetTable: effectiveTable || null, items: [addItem] },
       ];
+      const opDiff = computeOperationsCartDiff(operations, effectiveCart, catalog, contextOptions?.tableCarts);
       return {
         matched: true,
         output: {
@@ -891,6 +910,7 @@ export function matchRuleBased(
           targetTable: effectiveTable || null,
           items: [addItem],
           operations,
+          ...(opDiff.length > 0 ? { cartDiff: opDiff } : {}),
           message: `Đã nhận diện đổi món${tableSuffix}: Bớt ${guardedRemove.items[0].quantity}x ${removeItem.productName} và Thêm ${addItem.quantity}x ${addItem.productName}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
           isBlocked: false,
           blockedReason: null,
@@ -949,6 +969,7 @@ export function matchRuleBased(
             : []),
           { action: 'add' as const, targetTable: effectiveTable || null, items: addItems },
         ];
+        const opDiff = computeOperationsCartDiff(operations, effectiveCart, catalog, contextOptions?.tableCarts);
         const tableSuffix = effectiveTable ? ` cho ${effectiveTable.name}` : '';
         const blockedRemoveNotice =
           guardedRemove.items.length === 0
@@ -961,6 +982,7 @@ export function matchRuleBased(
             targetTable: effectiveTable || null,
             items: addItems,
             operations,
+            ...(opDiff.length > 0 ? { cartDiff: opDiff } : {}),
             message: `Đã nhận diện ${operations.length} thao tác${tableSuffix}: Thêm ${addItems.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}${guardedRemove.items.length > 0 ? ` và Bớt ${guardedRemove.items.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}` : ''}${blockedRemoveNotice}. Vui lòng kiểm tra và duyệt đơn bên dưới.`,
             isBlocked: false,
             blockedReason: null,

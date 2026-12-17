@@ -1,5 +1,5 @@
 import { checkSecurityGuardrails } from './security';
-import { matchRuleBased, applyNegativeCartGuard, computeCartDiff } from './ruleEngine';
+import { matchRuleBased, applyNegativeCartGuard, computeCartDiff, computeOperationsCartDiff } from './ruleEngine';
 import { resolveProduct, normalizeSearchText } from './catalog';
 import { resolveTableFromMessage } from './table';
 import { appendCitationIfMissing, findRelevantKnowledge, removeCitation } from './knowledge';
@@ -281,7 +281,9 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
 
     const computedDiff =
       ruleResult.output.cartDiff ||
-      computeCartDiff(ruleResult.output.action, ruleItems, currentCart, catalog);
+      (ruleResult.output.operations?.length
+        ? computeOperationsCartDiff(ruleResult.output.operations, currentCart, catalog, tableCarts)
+        : computeCartDiff(ruleResult.output.action, ruleItems, currentCart, catalog));
 
     return {
       success: true,
@@ -640,7 +642,9 @@ export async function processAiPipeline(params: PipelineParams): Promise<Pipelin
     finalMessage = guarded.message;
   }
 
-  const cartDiff = computeCartDiff(validatedOutput.action, finalItems, currentCart, catalog);
+  const cartDiff = finalOperations?.length
+    ? computeOperationsCartDiff(finalOperations, currentCart, catalog, tableCarts)
+    : computeCartDiff(validatedOutput.action, finalItems, currentCart, catalog);
 
   const latencyMs = Date.now() - startTime;
   const logId = await createAuditLog({
