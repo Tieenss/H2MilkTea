@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { TodayOrdersCard } from '@/components/TodayOrdersCard';
 import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
+import { isBomRequiredProduct } from '@/lib/inventory/bomHelpers';
 
 const DashboardPage = () => {
   const router = useRouter();
@@ -64,13 +65,15 @@ const DashboardPage = () => {
         const tables = Array.isArray(tablesRes) ? tablesRes : [];
         const products = Array.isArray(productsRes) ? productsRes : [];
         const boms = Array.isArray(bomRes) ? bomRes : [];
+        const bomRequiredProducts = products.filter((p: any) => isBomRequiredProduct(p));
         const activeBoms = boms.filter((b: any) => b?.['Trạng thái'] !== 'Ngừng hoạt động');
         const bomProductIds = new Set(activeBoms.map((b: any) => String(b?.IDSP || '').trim()).filter(Boolean));
+        const coveredBomCount = bomRequiredProducts.filter((p: any) => bomProductIds.has(String(p?.IDSP || '').trim())).length;
         setLiveMetrics({
           tablesCount: tables.length,
-          productsCount: products.length,
+          productsCount: bomRequiredProducts.length > 0 ? bomRequiredProducts.length : products.length,
           bomCount: activeBoms.length,
-          bomProductsCount: bomProductIds.size,
+          bomProductsCount: coveredBomCount,
           loaded: true,
         });
       } catch {

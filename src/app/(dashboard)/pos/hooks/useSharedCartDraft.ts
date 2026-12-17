@@ -108,6 +108,8 @@ export function useSharedCartDraft({
   const lastLocalMutationAtRef = useRef<number>(0);
   const localMutationSeqRef = useRef<number>(0);
   const lastSyncedKeyRef = useRef<string>('');
+  const activeTableIdRef = useRef<string | null>(tableId);
+  const loadedTableIdRef = useRef<string | null>(null);
 
   // Kênh Realtime channel Ref để gửi broadcast tức thời của riêng bàn này
   const channelRef = useRef<any>(null);
@@ -126,6 +128,7 @@ export function useSharedCartDraft({
   cartRef.current = cart;
   customerRef.current = selectedCustomer;
   statusRef.current = status;
+  activeTableIdRef.current = tableId;
 
   const cancelPendingAutosave = useCallback(() => {
     if (debounceTimerRef.current) {
@@ -152,6 +155,7 @@ export function useSharedCartDraft({
     );
     cartRef.current = cartItems;
     versionRef.current = version ?? (isSameTable && versionRef.current > 0 ? versionRef.current : 1);
+    loadedTableIdRef.current = targetTableId;
     lastLocalMutationAtRef.current = Date.now();
     fetchRequestIdRef.current += 1;
     setConflictData(null);
@@ -366,6 +370,7 @@ export function useSharedCartDraft({
 
       const shouldForce = isInitialLoad && initializedTableRef.current !== currentTableId;
       initializedTableRef.current = currentTableId;
+      loadedTableIdRef.current = currentTableId;
       applyDraft(result.draft, shouldForce);
       pollDelayRef.current = 3500; // Reset về 3.5s
       setStatus((prev) => (prev === 'offline' || prev === 'loading' ? 'connected' : prev));
@@ -380,10 +385,12 @@ export function useSharedCartDraft({
 
   // Realtime Broadcast & Visibility-aware fallback polling
   useEffect(() => {
+    cancelPendingAutosave();
     if (!tableId) {
       setStatus('disabled');
       versionRef.current = 0;
       initializedTableRef.current = null;
+      loadedTableIdRef.current = null;
       pendingRemoteCartRef.current = null;
       lastSyncedKeyRef.current = '';
       setConflictData(null);
@@ -393,7 +400,11 @@ export function useSharedCartDraft({
     let active = true;
     const isAlreadyPrimed = initializedTableRef.current === tableId;
     if (!isAlreadyPrimed) {
+      loadedTableIdRef.current = null;
       versionRef.current = 0;
+      statusRef.current = 'loading';
+    } else {
+      loadedTableIdRef.current = tableId;
     }
 
     let bc: BroadcastChannel | null = null;
@@ -562,6 +573,9 @@ export function useSharedCartDraft({
 
   // Hàm thực thi PUT autosave có hỗ trợ tự động retry khi 409 và kiểm tra chuỗi mutation liên tiếp
   const executeAutosavePut = useCallback(async (targetTableId: string) => {
+    if (activeTableIdRef.current !== targetTableId || loadedTableIdRef.current !== targetTableId) {
+      return;
+    }
     const seqBeforeSend = localMutationSeqRef.current;
     const payloadCart = cartRef.current;
     const payloadCustomer = customerRef.current;
@@ -585,6 +599,9 @@ export function useSharedCartDraft({
       const result = await response.json();
 
       if (response.status === 409) {
+        if (activeTableIdRef.current !== targetTableId || loadedTableIdRef.current !== targetTableId) {
+          return;
+        }
         if (result.draft) {
           versionRef.current = result.draft.version;
           if (localMutationSeqRef.current === seqBeforeSend) {
@@ -686,7 +703,15 @@ export function useSharedCartDraft({
 
   // Debounce Autosave (lưu cả cart và selectedCustomer)
   useEffect(() => {
-    if (!tableId || statusRef.current === 'conflict' || isClearingRef.current) return;
+    if (
+      !tableId ||
+      statusRef.current === 'loading' ||
+      statusRef.current === 'conflict' ||
+      loadedTableIdRef.current !== tableId ||
+      isClearingRef.current
+    ) {
+      return;
+    }
     const cartSnapshot = serializeCart(cart);
     const currentSyncKey = buildSyncKey(tableId, cart, selectedCustomer ?? null);
 

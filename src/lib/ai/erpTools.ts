@@ -619,13 +619,17 @@ export async function getInventoryAndLowStock(params: {
       const unit = String(nvl['Đơn vị tính'] || 'đơn vị').trim();
       const threshold = parseNumber(nvl['Số lượng cảnh báo']);
 
-      const fallbackStock =
-        nvl['Tồn kho'] !== undefined
-          ? parseNumber(nvl['Tồn kho'])
-          : nvl['Số lượng tồn'] !== undefined
+      const hasRealDbStock =
+        (nvl['Số lượng tồn'] !== undefined && nvl['Số lượng tồn'] !== null && nvl['Số lượng tồn'] !== '' && Number.isFinite(Number(nvl['Số lượng tồn']))) ||
+        (nvl['Tồn kho'] !== undefined && nvl['Tồn kho'] !== null && nvl['Tồn kho'] !== '' && Number.isFinite(Number(nvl['Tồn kho'])));
+      const dbStock =
+        nvl['Số lượng tồn'] !== undefined && nvl['Số lượng tồn'] !== null && nvl['Số lượng tồn'] !== ''
           ? parseNumber(nvl['Số lượng tồn'])
+          : nvl['Tồn kho'] !== undefined && nvl['Tồn kho'] !== null && nvl['Tồn kho'] !== ''
+          ? parseNumber(nvl['Tồn kho'])
           : 0;
-      const currentStock = hasTxSet.has(id) ? netStockMap.get(id) || 0 : fallbackStock;
+      // Ưu tiên cột tồn kho thật trên NGUYENLIEU (đã đồng bộ qua RPC/KHO_LEDGER), tránh tính âm do thiếu tồn đầu kỳ trong NHAPXUATKHO
+      const currentStock = hasRealDbStock ? dbStock : (hasTxSet.has(id) ? netStockMap.get(id) || 0 : 0);
 
       if (threshold > 0 && currentStock <= threshold) {
         lowStockItems.push({

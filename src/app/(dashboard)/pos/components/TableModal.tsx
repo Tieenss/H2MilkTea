@@ -130,12 +130,27 @@ export const TableModal: React.FC<TableModalProps> = ({
     return groupTablesByArea(filteredTables, sortMode, isTableOccupied, false);
   }, [filteredTables, sortMode, isTableOccupied]);
 
-  // Danh sách các khu vực tiêu chuẩn hiện có 0 bàn để hiển thị dòng chú thích gọn
+  // Các khu vực thực tế có bàn (tránh hiển thị tab trống như Vườn (0))
+  const availableAreaTabs = useMemo(() => {
+    const areaCounts = new Map<string, number>();
+    for (const t of tables) {
+      const area = detectTableArea(t['Tên bàn'], t['Khu vực']);
+      areaCounts.set(area, (areaCounts.get(area) || 0) + 1);
+    }
+    const ordered: string[] = [];
+    for (const known of AREA_DISPLAY_ORDER) {
+      if ((areaCounts.get(known) || 0) > 0) ordered.push(known);
+    }
+    for (const extra of areaCounts.keys()) {
+      if (!ordered.includes(extra)) ordered.push(extra);
+    }
+    return ['Tất cả', ...ordered];
+  }, [tables]);
+
+  // Chỉ liệt kê khu vực tiêu chuẩn trống nếu hoàn toàn không có khu vực động nào
   const emptyAreaNames = useMemo(() => {
-    if (selectedArea !== 'Tất cả') return [];
-    const populatedSet = new Set(areaGroups.map((g) => g.area));
-    return AREA_DISPLAY_ORDER.filter((area) => !populatedSet.has(area));
-  }, [selectedArea, areaGroups]);
+    return [] as string[];
+  }, []);
 
   const canTransfer = selectedTableId && activeOrders.has(selectedTableId) && 
     activeOrders.get(selectedTableId)!.length > 0;
@@ -231,10 +246,10 @@ export const TableModal: React.FC<TableModalProps> = ({
           </div>
         </div>
 
-        {/* Thanh lọc theo Khu vực (Tất cả, Phòng hát, Quầy, Vườn, Mang về) */}
+        {/* Thanh lọc theo Khu vực động theo dữ liệu bàn thực tế */}
         <div className="px-4 py-2 bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap mr-1">Khu vực:</span>
-          {DEFAULT_AREAS.map((area) => {
+          {availableAreaTabs.map((area) => {
             const isSelected = selectedArea === area;
             const count = area === 'Tất cả'
               ? tables.length

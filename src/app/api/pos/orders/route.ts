@@ -8,15 +8,16 @@ export async function GET(request: Request) {
   const supabase = createAdminSupabaseClient();
   if (!supabase) return NextResponse.json({ success: false, error: 'Dịch vụ đơn hàng chưa sẵn sàng.' }, { status: 503 });
 
-  // Tự động quét và đánh dấu expired cho các đơn QR quá 15 phút chưa duyệt
+  // Tự động quét và đánh dấu expired cho đơn QR quá hạn (ưu tiên expires_at; fallback created_at < 15 phút)
   try {
+    const nowIso = new Date().toISOString();
     const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
     await supabase
       .from('pos_orders')
-      .update({ order_status: 'expired', updated_at: new Date().toISOString() })
+      .update({ order_status: 'expired', updated_at: nowIso })
       .eq('source', 'QR_TABLE')
       .eq('order_status', 'awaiting_confirmation')
-      .lt('created_at', fifteenMinutesAgo);
+      .or(`expires_at.lt.${nowIso},and(expires_at.is.null,created_at.lt.${fifteenMinutesAgo})`);
   } catch (cleanErr) {
     console.warn('Lỗi quét đơn QR hết hạn:', cleanErr);
   }

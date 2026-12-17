@@ -525,6 +525,23 @@ export function GlobalAssistant() {
   const getDefaultGreetingRef = useRef(getDefaultGreetingMessage);
   getDefaultGreetingRef.current = getDefaultGreetingMessage;
 
+  // Đồng bộ câu chào mở đầu theo ngữ cảnh trang hiện tại khi người dùng chưa gửi tin nhắn nào
+  useEffect(() => {
+    setMessages((prev) => {
+      if (
+        prev.length === 1 &&
+        prev[0]?.role === 'assistant' &&
+        prev[0].content.startsWith('Xin chào! Mình là Trợ lý AI H2 MilkTea.')
+      ) {
+        const nextGreeting = getDefaultGreetingMessage();
+        if (prev[0].content !== nextGreeting.content) {
+          return [nextGreeting];
+        }
+      }
+      return prev;
+    });
+  }, [getDefaultGreetingMessage]);
+
   // Đồng bộ tài khoản đang đăng nhập & dọn các key legacy không phân tài khoản
   useEffect(() => {
     const syncAccount = () => {
@@ -1518,16 +1535,58 @@ export function GlobalAssistant() {
     recognition.start();
   };
 
-  // 7. XỬ LÝ LINK ĐIỀU HƯỚNG TRONG TIN NHẮN (Ví dụ [Mở Bếp](/kitchen))
+  // 7. XỬ LÝ LINK ĐIỀU HƯỚNG & MARKDOWN CƠ BẢN (**in đậm**, `code`) TRONG TIN NHẮN
+  const renderInlineFormatting = (text: string, keyPrefix: string) => {
+    const inlineRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    const inlineParts: React.ReactNode[] = [];
+    let pos = 0;
+    let inlineMatch;
+
+    while ((inlineMatch = inlineRegex.exec(text)) !== null) {
+      if (inlineMatch.index > pos) {
+        inlineParts.push(text.slice(pos, inlineMatch.index));
+      }
+      const token = inlineMatch[0];
+      if (token.startsWith('**') && token.endsWith('**')) {
+        inlineParts.push(
+          <strong key={`${keyPrefix}-b-${inlineMatch.index}`} className="font-semibold">
+            {token.slice(2, -2)}
+          </strong>
+        );
+      } else if (token.startsWith('`') && token.endsWith('`')) {
+        inlineParts.push(
+          <code
+            key={`${keyPrefix}-c-${inlineMatch.index}`}
+            className="px-1 py-0.5 rounded bg-slate-100 text-slate-800 text-[0.9em] font-mono"
+          >
+            {token.slice(1, -1)}
+          </code>
+        );
+      }
+      pos = inlineMatch.index + token.length;
+    }
+
+    if (pos < text.length) {
+      inlineParts.push(text.slice(pos));
+    }
+
+    return inlineParts.length > 0 ? inlineParts : text;
+  };
+
   const renderMessageContent = (content: string) => {
     const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
-    const parts = [];
+    const parts: React.ReactNode[] = [];
     let lastIndex = 0;
     let match;
 
     while ((match = linkRegex.exec(content)) !== null) {
       if (match.index > lastIndex) {
-        parts.push(content.slice(lastIndex, match.index));
+        const plainSegment = content.slice(lastIndex, match.index);
+        parts.push(
+          <React.Fragment key={`seg-${lastIndex}`}>
+            {renderInlineFormatting(plainSegment, `seg-${lastIndex}`)}
+          </React.Fragment>
+        );
       }
       const title = match[1];
       const url = match[2];
@@ -1554,7 +1613,12 @@ export function GlobalAssistant() {
     }
 
     if (lastIndex < content.length) {
-      parts.push(content.slice(lastIndex));
+      const tailSegment = content.slice(lastIndex);
+      parts.push(
+        <React.Fragment key={`seg-${lastIndex}`}>
+          {renderInlineFormatting(tailSegment, `seg-${lastIndex}`)}
+        </React.Fragment>
+      );
     }
 
     return parts.length > 0 ? parts : content;

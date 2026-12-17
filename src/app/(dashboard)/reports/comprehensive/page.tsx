@@ -793,7 +793,7 @@ const ComprehensiveReport = () => {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold text-purple-900">{product.quantity} ly</p>
+                        <p className="font-bold text-purple-900">{product.quantity} {product.unit || 'món'}</p>
                         <p className="text-sm text-gray-600">{product.revenue.toLocaleString('vi-VN')} ₫</p>
                       </div>
                     </div>

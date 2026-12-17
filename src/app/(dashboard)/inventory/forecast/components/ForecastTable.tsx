@@ -86,20 +86,28 @@ export function ForecastTable({ data, loading, canEdit }: ForecastTableProps) {
                 </div>
               </TableCell>
               <TableCell>
-                <div className="flex items-center gap-1">
-                  {getTrendIcon(forecast.ChenhLech)}
-                  <span className={`font-medium ${
-                    forecast.ChenhLech > 0 ? 'text-green-600' : 
-                    forecast.ChenhLech < 0 ? 'text-red-600' : 'text-gray-600'
-                  }`}>
-                    {forecast.ChenhLech > 0 ? '+' : ''}{forecast.ChenhLech.toFixed(2)}
-                  </span>
-                </div>
+                {forecast.TrangThai === 'Đang thực hiện' && forecast.SoLuongThucTe === 0 ? (
+                  <span className="text-muted-foreground">-</span>
+                ) : (
+                  <div className="flex items-center gap-1">
+                    {getTrendIcon(forecast.ChenhLech)}
+                    <span className={`font-medium ${
+                      forecast.ChenhLech > 0 ? 'text-green-600' : 
+                      forecast.ChenhLech < 0 ? 'text-red-600' : 'text-gray-600'
+                    }`}>
+                      {forecast.ChenhLech > 0 ? '+' : ''}{forecast.ChenhLech.toFixed(2)}
+                    </span>
+                  </div>
+                )}
               </TableCell>
               <TableCell>
-                <Badge className={getAccuracyBadge(forecast.TyLeChinhXac)}>
-                  {formatPercentage(forecast.TyLeChinhXac)}
-                </Badge>
+                {forecast.TrangThai === 'Đang thực hiện' && forecast.SoLuongThucTe === 0 ? (
+                  <Badge variant="outline" className="text-muted-foreground">Chờ thực tế</Badge>
+                ) : (
+                  <Badge className={getAccuracyBadge(forecast.TyLeChinhXac)}>
+                    {formatPercentage(forecast.TyLeChinhXac)}
+                  </Badge>
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <div className="text-sm">

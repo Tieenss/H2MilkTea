@@ -14,6 +14,7 @@ import { InvoiceDataTable } from './components/InvoiceDataTable';
 import { InvoiceDetailsModal } from './components/InvoiceDetailsModal';
 import { CancelInvoiceModal } from './components/CancelInvoiceModal';
 import { printReceipt } from './utils/invoicePrint';
+import { calculateInvoiceTotal } from './utils/invoiceFormatters';
 import { INVOICE_STATUS, PAYMENT_METHODS } from './utils/invoiceConstants';
 import type { Invoice, InvoiceDetail } from './types/invoice';
 import authUtils from '@/utils/authUtils';
@@ -218,9 +219,8 @@ export default function InvoiceManagementPage() {
   const exportRows = useMemo(() => {
     return filteredInvoices.map((inv) => {
       const total = Number(inv['Tổng tiền']) || 0;
-      const vat = Number(inv['VAT']) || 0;
       const discount = Number(inv['Giảm giá']) || 0;
-      const net = Math.max(0, total + vat - discount);
+      const net = calculateInvoiceTotal(inv);
       const parsedDate = authUtils.parseFlexibleDate(inv['Ngày']);
       return {
         IDHOADON: inv.IDHOADON,

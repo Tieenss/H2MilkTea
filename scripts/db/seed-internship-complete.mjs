@@ -288,18 +288,46 @@ async function main() {
   ];
   await upsertInBatches('DSNV', extraStaff, 'username');
 
-  // Cập nhật Khu vực cho DSBAN nếu đang null
+  // Chuẩn hóa ảnh cho DMHH nếu đang dùng URL placeholder.com (BUG-15)
+  const fallbackImgByCategory = {
+    'Sinh tố':
+      dmhh.find((p) => String(p['Loại sản phẩm'] || '').includes('Trà trái cây') && String(p['Hình ảnh'] || '').startsWith('https://res.cloudinary.com'))?.['Hình ảnh'] ||
+      'https://images.unsplash.com/photo-1553530666-ba11a7da3888?w=400&h=400&fit=crop&crop=center',
+    'Ăn vặt': 'https://images.unsplash.com/photo-1599490659213-e2b9527bd087?w=400&h=400&fit=crop&crop=center',
+    'Bánh ngọt': 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=400&h=400&fit=crop&crop=center',
+  };
+  const fallbackDefaultDrinkImg =
+    dmhh.find((p) => String(p['Hình ảnh'] || '').startsWith('https://res.cloudinary.com'))?.['Hình ảnh'] ||
+    'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center';
+  const dmhhImgUpdates = [];
+  for (const prod of dmhh) {
+    const img = String(prod['Hình ảnh'] || '').trim();
+    if (!img || img.includes('placeholder.com')) {
+      const cat = String(prod['Loại sản phẩm'] || '').trim();
+      const nextImg = fallbackImgByCategory[cat] || fallbackDefaultDrinkImg;
+      prod['Hình ảnh'] = nextImg;
+      dmhhImgUpdates.push({ ...prod, 'Hình ảnh': nextImg });
+    }
+  }
+  if (dmhhImgUpdates.length > 0) {
+    await upsertInBatches('DMHH', dmhhImgUpdates, 'IDSP');
+  }
+
+  // Cập nhật Khu vực chuẩn cho toàn bộ DSBAN (ưu tiên hậu tố khu vực trước số bàn)
   const dsbanUpdates = dsban.map((b) => {
-    if (b['Khu vực']) return b;
     const name = String(b['Tên bàn'] || '');
     const lower = name.toLowerCase();
     let area = 'Tầng 1';
-    if (lower.includes('ngoài trời') || lower.includes('sân')) area = 'Ngoài trời';
+    if (lower.includes('tầng 2') || lower.includes('tang 2')) area = 'Tầng 2';
+    else if (lower.includes('ngoài trời') || lower.includes('sân') || lower.includes('vườn')) area = 'Ngoài trời';
+    else if (lower.includes('phòng') || lower.includes('vip')) area = 'Phòng VIP';
+    else if (lower.includes('quầy') || lower.includes('bar')) area = 'Quầy bar';
     else if (lower.includes('mang về') || lower.includes('mua về') || lower.includes('takeaway')) area = 'Mang về';
     else {
       const m = name.match(/(\d+)/);
       if (m && Number(m[1]) >= 11) area = 'Tầng 2';
     }
+    b['Khu vực'] = area;
     return { ...b, 'Khu vực': area };
   });
   await upsertInBatches('DSBAN', dsbanUpdates, 'IDBAN');
@@ -880,11 +908,12 @@ async function main() {
 
     const chiTiet = [];
     let tongGiaTri = 0;
+    const hasVariance = i % 3 === 0;
     for (let k = 0; k < 4; k++) {
       const nvl = updatedNguyenLieu[(i * 4 + k) % updatedNguyenLieu.length];
       const unitPrice = Math.max(15000, Number(nvl['Đơn giá nhập gần nhất'] || 45000));
       const bookQty = Math.max(5, Math.round(Number(nvl['Số lượng tồn'] || 10) + randInt(1, 5)));
-      const diff = k === 0 ? -1 : k === 3 && i % 3 === 0 ? -0.5 : 0;
+      const diff = !hasVariance ? 0 : k === 0 ? -1 : k === 3 ? -0.5 : 0;
       const actualQty = Number((bookQty + diff).toFixed(2));
       const diffVal = Math.round(diff * unitPrice);
       tongGiaTri += Math.round(actualQty * unitPrice);
@@ -1120,7 +1149,7 @@ async function main() {
       tracking_token: 'trk-live-qr-001',
       idempotency_key: 'pos-live-qr-001',
       status_version: 1,
-      expires_at: formatVnIso(nowMs + 2 * 60 * 60000),
+      expires_at: formatVnIso(nowMs + 24 * 60 * 60000),
       created_at: formatVnIso(nowMs - 3 * 60000),
       updated_at: formatVnIso(nowMs - 3 * 60000),
     },

@@ -175,6 +175,15 @@ interface ProductCardProps {
   onQuickAdd: (productId: string) => void;
 }
 
+const DEFAULT_PRODUCT_IMAGE =
+  "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center";
+
+function resolveProductImage(raw: unknown): string {
+  const value = String(raw || '').trim();
+  if (!value || value.includes('placeholder.com')) return DEFAULT_PRODUCT_IMAGE;
+  return value;
+}
+
 const ProductCard: React.FC<ProductCardProps> = memo(({
   product,
   enableOptionModal = true,
@@ -187,7 +196,7 @@ const ProductCard: React.FC<ProductCardProps> = memo(({
     setImageError(true);
   };
 
-  const defaultImage = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center";
+  const resolvedImage = resolveProductImage(product['Hình ảnh']);
   const isFood = ['Ăn vặt', 'Bánh ngọt'].includes(product['Loại sản phẩm'] || '');
 
   return (
@@ -207,7 +216,7 @@ const ProductCard: React.FC<ProductCardProps> = memo(({
       <div className="mb-1.5 sm:mb-2 shrink-0">
         <div className="relative w-full h-24 xs:h-28 sm:h-32 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
           <img
-            src={imageError ? defaultImage : (product['Hình ảnh'] || defaultImage)}
+            src={imageError ? DEFAULT_PRODUCT_IMAGE : resolvedImage}
             alt={product['Tên sản phẩm']}
             width={240}
             height={160}
@@ -286,7 +295,7 @@ const ProductListRow: React.FC<ProductCardProps> = memo(({
   onQuickAdd,
 }) => {
   const [imageError, setImageError] = React.useState(false);
-  const defaultImage = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=400&h=400&fit=crop&crop=center";
+  const resolvedImage = resolveProductImage(product['Hình ảnh']);
 
   return (
     <div
@@ -299,12 +308,12 @@ const ProductListRow: React.FC<ProductCardProps> = memo(({
         }
       }}
       onClick={() => onOpenOptions(product)}
-      className="h2-perf-list-row bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200/90 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+      className="h2-perf-list-row bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200/90 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 flex items-center justify-between gap-2 cursor-pointer select-none active:scale-[0.99] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
     >
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-        <div className="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0">
+        <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0">
           <img
-            src={imageError ? defaultImage : (product['Hình ảnh'] || defaultImage)}
+            src={imageError ? DEFAULT_PRODUCT_IMAGE : resolvedImage}
             alt={product['Tên sản phẩm']}
             width={48}
             height={48}
@@ -315,15 +324,15 @@ const ProductListRow: React.FC<ProductCardProps> = memo(({
           />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
+          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm leading-snug line-clamp-2 break-words">
             {product['Tên sản phẩm']}
           </h3>
-          <div className="flex items-center gap-2 mt-0.5">
-            <span className="text-blue-600 dark:text-blue-400 font-extrabold text-xs sm:text-sm tabular-nums">
+          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+            <span className="text-blue-600 dark:text-blue-400 font-extrabold text-xs sm:text-sm tabular-nums whitespace-nowrap">
               {formatCurrency(parseInt(product['Đơn giá']))}
             </span>
             {product['Loại sản phẩm'] && (
-              <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full truncate max-w-[110px]">
+              <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full truncate max-w-[100px]">
                 {product['Loại sản phẩm']}
               </span>
             )}
@@ -331,7 +340,7 @@ const ProductListRow: React.FC<ProductCardProps> = memo(({
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         {enableOptionModal && (
           <button
             type="button"
@@ -340,10 +349,10 @@ const ProductListRow: React.FC<ProductCardProps> = memo(({
               onQuickAdd(product.IDSP);
             }}
             aria-label={`Thêm nhanh ${product['Tên sản phẩm']}`}
-            className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer"
+            className="h-8 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer whitespace-nowrap"
             title="Thêm nhanh 1 phần mặc định"
           >
-            <Zap className="w-3 h-3 fill-current" />
+            <Zap className="w-3 h-3 fill-current shrink-0" />
             <span>+ Nhanh</span>
           </button>
         )}
@@ -354,10 +363,11 @@ const ProductListRow: React.FC<ProductCardProps> = memo(({
             onOpenOptions(product);
           }}
           aria-label={`Tùy chọn ${product['Tên sản phẩm']}`}
-          className="h-8 px-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+          title="Chọn Size, Đường, Đá, Topping"
+          className="h-8 px-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
         >
-          <Sparkles className="w-3 h-3 text-amber-500" />
-          <span className="hidden xs:inline">Tùy chọn</span>
+          <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+          <span className="hidden 2xl:inline">Tùy chọn</span>
         </button>
       </div>
     </div>

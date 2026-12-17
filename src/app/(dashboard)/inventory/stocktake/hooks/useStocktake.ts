@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Stocktake, StocktakeFormData, StocktakeStats, StocktakeAlert } from '../types/stocktake';
 import { generateStocktakeId, calculateTotalValue } from '../utils/formatters';
 import { JsonFileManager } from '@/utils/jsonFileManager';
+import { computeTotalMaterialValue } from '@/lib/inventory/stockValuation';
 import authUtils from '@/utils/authUtils';
 import toast from 'react-hot-toast';
 
@@ -33,6 +34,7 @@ export function useStocktake() {
   const [stocktakes, setStocktakes] = useState<Stocktake[]>([]);
   const [alerts, setAlerts] = useState<StocktakeAlert[]>([]);
   const [loading, setLoading] = useState(false);
+  const materialValueRef = useRef<number | null>(null);
   const [stats, setStats] = useState<StocktakeStats>({
     TongKiemKe: 0,
     HoanThanh: 0,
@@ -48,7 +50,14 @@ export function useStocktake() {
   const fetchStocktakes = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await JsonFileManager.fetchDataFromJson<any>('KIEMKEKHO');
+      const [data, materialsData] = await Promise.all([
+        JsonFileManager.fetchDataFromJson<any>('KIEMKEKHO'),
+        JsonFileManager.fetchDataFromJson<any>('NGUYENLIEU').catch(() => []),
+      ]);
+      materialValueRef.current =
+        Array.isArray(materialsData) && materialsData.length > 0
+          ? computeTotalMaterialValue(materialsData)
+          : null;
 
       const transformedData: Stocktake[] = data.map((item: any) => ({
         IDKiemKe: item.IDKiemKe,
@@ -165,7 +174,9 @@ export function useStocktake() {
     ).length;
     const TyLeChinhXac =
       TongKiemKe > 0 ? Math.round(((TongKiemKe - CoChenhLech) / TongKiemKe) * 100) : 100;
-    const GiaTriTonKho = data.reduce((sum, s) => sum + (Number(s.TongGiaTri) || 0), 0);
+    const latestStocktakeValue = data.length > 0 ? Number(data[0]?.TongGiaTri) || 0 : 0;
+    const GiaTriTonKho =
+      materialValueRef.current !== null ? materialValueRef.current : latestStocktakeValue;
 
     setStats({
       TongKiemKe,

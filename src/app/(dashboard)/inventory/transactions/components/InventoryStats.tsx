@@ -27,9 +27,9 @@ export const InventoryStatsComponent: React.FC<InventoryStatsComponentProps> = (
       bgColor: 'bg-red-50'
     },
     {
-      title: 'Tồn kho',
-      value: formatCurrency(stats.tonKho),
-      description: 'Giá trị hàng tồn kho',
+      title: 'Mã NVL luân chuyển',
+      value: `${stats.tonKho} mã NVL`,
+      description: 'Số mã nguyên liệu phát sinh giao dịch',
       icon: Package,
       color: 'text-blue-600',
       bgColor: 'bg-blue-50'
@@ -53,7 +53,7 @@ export const InventoryStatsComponent: React.FC<InventoryStatsComponentProps> = (
     {
       title: 'Giá trị tồn kho',
       value: formatCurrency(stats.giaTriTonKho),
-      description: 'Tổng giá trị tồn kho',
+      description: 'Giá trị tồn thực tế hiện tại (theo NGUYENLIEU)',
       icon: DollarSign,
       color: 'text-emerald-600',
       bgColor: 'bg-emerald-50'

@@ -28,6 +28,7 @@ import { INITIAL_PRODUCT_MATERIAL_FORM_DATA } from './utils/constants';
 import authUtils from '@/utils/authUtils';
 import toast from 'react-hot-toast';
 import { formatNumber } from './utils/formatters';
+import { getUnconfiguredBomProducts } from '@/lib/inventory/bomHelpers';
 
 export default function ProductMaterialConfigPage() {
     const router = useRouter();
@@ -162,10 +163,9 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
         [products]
     );
 
-    // Danh sách các món trong thực đơn (DMHH) chưa được cấu hình công thức nguyên liệu (CAUHINH)
+    // Danh sách các món bắt buộc BOM (đồ uống) trong thực đơn (DMHH) chưa được cấu hình công thức (CAUHINH)
     const unconfiguredProducts = useMemo(() => {
-        const configuredIds = new Set(productMaterials.map(pm => String(pm.IDSP || '').trim()));
-        return products.filter(p => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
+        return getUnconfiguredBomProducts(products, productMaterials);
     }, [products, productMaterials]);
 
     // Tính toán Giá vốn định mức (COGS) & Tỷ suất Lợi nhuận gộp (%) của từng sản phẩm theo BOM (Chuẩn ERP)

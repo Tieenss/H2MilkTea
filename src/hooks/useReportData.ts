@@ -56,6 +56,7 @@ export interface ReportData {
     products: Array<{
       id: string;
       name: string;
+      unit: string;
       quantity: number;
       revenue: number;
       cogs: number;
@@ -348,7 +349,7 @@ export const useReportData = (filters: ReportFilters) => {
       );
 
       // Process products, categories & COGS / Gross Profit
-      const productStats = new Map<string, { id: string; name: string; quantity: number; revenue: number; cogs: number; grossProfit: number; category: string }>();
+      const productStats = new Map<string, { id: string; name: string; unit: string; quantity: number; revenue: number; cogs: number; grossProfit: number; category: string }>();
       const categoryStats = new Map<string, { name: string; revenue: number; orders: number; percentage: number }>();
       let currentCogs = 0;
       let previousCogs = 0;
@@ -368,6 +369,7 @@ export const useReportData = (filters: ReportFilters) => {
 
         const category = String(product?.['Loại sản phẩm'] || detail['Loại sản phẩm'] || 'Đồ uống');
         const productName = String(product?.['Tên sản phẩm'] || detail['Tên sản phẩm'] || `Sản phẩm ${productId}`);
+        const productUnit = String(product?.['Đơn vị tính'] || detail['Đơn vị tính'] || 'ly');
 
         if (filters.categories?.length && !filters.categories.includes(category)) {
           return;
@@ -387,6 +389,7 @@ export const useReportData = (filters: ReportFilters) => {
           productStats.set(productId, {
             id: productId,
             name: productName,
+            unit: productUnit,
             quantity,
             revenue,
             cogs: lineCogs,

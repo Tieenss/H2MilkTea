@@ -50,7 +50,7 @@ interface StaffData {
     totalRevenue: number;
     averageOrderValue: number;
     efficiency: number;
-    growth: number;
+    growth: number | null;
     workingDays: number;
     image?: string;
   }>;
@@ -177,9 +177,9 @@ const StaffReport = () => {
     const staffPerformance = Array.from(staffStats.values()).map(staff => {
       const nhanVien = nhanViens.find(nv => nv['Họ và Tên'] === staff.name);
       const previousRevenue = previousStaffStats.get(staff.name)?.totalRevenue || 0;
-      const growth = previousRevenue > 0 ? 
-        ((staff.totalRevenue - previousRevenue) / previousRevenue) * 100 : 
-        staff.totalRevenue > 0 ? 100 : 0;
+      const growth = previousRevenue > 0
+        ? ((staff.totalRevenue - previousRevenue) / previousRevenue) * 100
+        : null;
       const workDaysCount = Math.max(1, staff.workingDays.size);
 
       return {
@@ -561,9 +561,15 @@ const StaffReport = () => {
                         <p className="font-bold text-purple-900">
                           {staff.totalRevenue.toLocaleString('vi-VN')} ₫
                         </p>
-                        <Badge variant={staff.growth >= 0 ? 'default' : 'destructive'} className="text-xs">
-                          {staff.growth >= 0 ? '+' : ''}{staff.growth.toFixed(1)}%
-                        </Badge>
+                        {staff.growth === null ? (
+                          <Badge variant="secondary" className="text-xs">
+                            Kỳ đầu
+                          </Badge>
+                        ) : (
+                          <Badge variant={staff.growth >= 0 ? 'default' : 'destructive'} className="text-xs">
+                            {staff.growth >= 0 ? '+' : ''}{staff.growth.toFixed(1)}%
+                          </Badge>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -651,9 +657,13 @@ const StaffReport = () => {
                         <h3 className="text-lg font-semibold">{staff.name}</h3>
                         <div className="flex items-center gap-2 mt-1">
                           <Badge variant="outline">Hạng #{index + 1}</Badge>
-                          <Badge variant={staff.growth >= 0 ? 'default' : 'destructive'}>
-                            {staff.growth >= 0 ? '↗' : '↘'} {Math.abs(staff.growth).toFixed(1)}%
-                          </Badge>
+                          {staff.growth === null ? (
+                            <Badge variant="secondary">Kỳ đầu</Badge>
+                          ) : (
+                            <Badge variant={staff.growth >= 0 ? 'default' : 'destructive'}>
+                              {staff.growth >= 0 ? '↗' : '↘'} {Math.abs(staff.growth).toFixed(1)}%
+                            </Badge>
+                          )}
                         </div>
                       </div>
                     </div>

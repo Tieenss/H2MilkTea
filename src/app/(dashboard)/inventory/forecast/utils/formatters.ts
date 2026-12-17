@@ -103,7 +103,85 @@ export const calculateWeekdayFactor = (weekday: number): number => {
   return factors[weekday] || 1.0;
 };
 
-// Generate forecast data (Đợt 3 - 3.4: dùng đơn giá nhập thật, bỏ hardcode 45000 & hệ số mùa/thứ giả)
+export const computeForecastPoint = (
+  historicalData: number[],
+  method: string,
+  stepOffset: number = 1
+): number => {
+  let value = 0;
+  switch (method) {
+    case 'moving_average':
+      value = calculateMovingAverage(historicalData, 7);
+      break;
+    case 'exponential_smoothing':
+      value = calculateExponentialSmoothing(historicalData);
+      break;
+    case 'linear_regression':
+      value = calculateLinearRegression(historicalData, stepOffset);
+      break;
+    default:
+      value = calculateMovingAverage(historicalData, 7);
+  }
+  return Math.max(0, Number.isFinite(value) ? value : 0);
+};
+
+// Generate backtest rows from historical consumption so UI displays real actuals & accuracy
+export const generateBacktestForecastRows = (
+  materialId: string,
+  materialName: string,
+  historicalData: number[],
+  method: string,
+  unit: string = 'Kg',
+  startIndex: number = 1,
+  unitPrice: number = 0
+): ForecastData[] => {
+  const rows: ForecastData[] = [];
+  const today = new Date();
+  const methodLabel = getForecastMethodLabel(method);
+  const safeUnitPrice = Math.max(0, Number(unitPrice) || 0);
+
+  let rowSeq = 0;
+  const backtestStart = Math.max(7, historicalData.length - 5);
+  for (let idx = backtestStart; idx < historicalData.length; idx++) {
+    const actual = Number(historicalData[idx]) || 0;
+    if (actual <= 0) continue;
+    const prefix = historicalData.slice(0, idx);
+    if (prefix.length < 3) continue;
+
+    const predicted = computeForecastPoint(prefix, method, 1);
+    const roundedPred = Math.round(predicted * 100) / 100;
+    const roundedActual = Math.round(actual * 100) / 100;
+    const diff = Math.round((roundedActual - roundedPred) * 100) / 100;
+    const acc = Math.round(calculateAccuracy(roundedPred, roundedActual) * 10) / 10;
+
+    const backtestDate = new Date(today);
+    backtestDate.setDate(today.getDate() - (historicalData.length - 1 - idx));
+
+    const globalIndex = startIndex + rowSeq;
+    rowSeq += 1;
+
+    rows.push({
+      IDDuBao: `DB${String(globalIndex).padStart(3, '0')}`,
+      IDNguyenLieu: materialId,
+      TenNguyenLieu: materialName,
+      NgayDuBao: backtestDate.toLocaleDateString('vi-VN'),
+      SoLuongDuBao: roundedPred,
+      SoLuongThucTe: roundedActual,
+      ChenhLech: diff,
+      TyLeChinhXac: acc,
+      PhuongPhapDuBao: method,
+      DonViTinh: unit,
+      DonGia: safeUnitPrice,
+      GiaTriDuBao: Math.round(roundedPred * safeUnitPrice),
+      GhiChu: `Đối soát backtest ${methodLabel} cho ${materialName}`,
+      TrangThai: acc >= 75 ? 'Hoàn thành' : 'Cần điều chỉnh',
+    });
+  }
+
+  return rows;
+};
+
+// Generate future forecast rows (giữ đúng độ dài = period)
 export const generateForecastData = (
   materialId: string,
   materialName: string,
@@ -118,49 +196,35 @@ export const generateForecastData = (
   const today = new Date();
   const methodLabel = getForecastMethodLabel(method);
   const safeUnitPrice = Math.max(0, Number(unitPrice) || 0);
-  
+
   for (let i = 1; i <= period; i++) {
     const forecastDate = new Date(today);
     forecastDate.setDate(today.getDate() + i);
-    
-    let forecastValue = 0;
-    switch (method) {
-      case 'moving_average':
-        forecastValue = calculateMovingAverage(historicalData, 7);
-        break;
-      case 'exponential_smoothing':
-        forecastValue = calculateExponentialSmoothing(historicalData);
-        break;
-      case 'linear_regression':
-        forecastValue = calculateLinearRegression(historicalData, i);
-        break;
-      default:
-        forecastValue = calculateMovingAverage(historicalData, 7);
-    }
-    
-    forecastValue = Math.max(0, forecastValue);
-    
+
+    const forecastValue = computeForecastPoint(historicalData, method, i);
+    const roundedPred = Math.round(forecastValue * 100) / 100;
+
     const globalIndex = startIndex + i - 1;
     const forecast: ForecastData = {
       IDDuBao: `DB${String(globalIndex).padStart(3, '0')}`,
       IDNguyenLieu: materialId,
       TenNguyenLieu: materialName,
       NgayDuBao: forecastDate.toLocaleDateString('vi-VN'),
-      SoLuongDuBao: Math.round(forecastValue * 100) / 100,
+      SoLuongDuBao: roundedPred,
       SoLuongThucTe: 0,
       ChenhLech: 0,
       TyLeChinhXac: 0,
       PhuongPhapDuBao: method,
       DonViTinh: unit,
       DonGia: safeUnitPrice,
-      GiaTriDuBao: Math.round(forecastValue * safeUnitPrice),
+      GiaTriDuBao: Math.round(roundedPred * safeUnitPrice),
       GhiChu: `Dự báo ${methodLabel} (BOM + Xuất kho) cho ${materialName}`,
-      TrangThai: 'Đang thực hiện'
+      TrangThai: 'Đang thực hiện',
     };
-    
+
     forecasts.push(forecast);
   }
-  
+
   return forecasts;
 };
 

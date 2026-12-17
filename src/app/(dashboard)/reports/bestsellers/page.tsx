@@ -45,10 +45,11 @@ interface BestsellerData {
     id: string;
     name: string;
     category: string;
+    unit: string;
     quantity: number;
     revenue: number;
     avgPrice: number;
-    growth: number;
+    growth: number | null;
     image?: string;
   }>;
   categoryPerformance: Array<{
@@ -61,13 +62,14 @@ interface BestsellerData {
   revenueVsQuantity: Array<{
     id: string;
     name: string;
+    unit: string;
     quantity: number;
     revenue: number;
     efficiency: number;
   }>;
   timeComparison: {
-    current: Array<{ name: string; quantity: number }>;
-    previous: Array<{ name: string; quantity: number }>;
+    current: Array<{ name: string; unit?: string; quantity: number }>;
+    previous: Array<{ name: string; unit?: string; quantity: number }>;
   };
 }
 
@@ -159,6 +161,7 @@ const BestsellersReport = () => {
             id: productId,
             name: String(product?.['Tên sản phẩm'] || detail['Tên sản phẩm'] || `Món ${productId}`),
             category: String(product?.['Loại sản phẩm'] || detail['Loại sản phẩm'] || 'Đồ uống'),
+            unit: String(product?.['Đơn vị tính'] || detail['Đơn vị tính'] || 'ly'),
             quantity,
             revenue,
             image: product?.['Hình ảnh'] || null
@@ -180,9 +183,9 @@ const BestsellersReport = () => {
 
     const topProducts = Array.from(productStats.values()).map(product => {
       const previousQuantity = previousProductStats.get(product.id) || 0;
-      const growth = previousQuantity > 0 ? 
-        ((product.quantity - previousQuantity) / previousQuantity) * 100 : 
-        product.quantity > 0 ? 100 : 0;
+      const growth = previousQuantity > 0
+        ? ((product.quantity - previousQuantity) / previousQuantity) * 100
+        : null;
       
       return {
         ...product,
@@ -223,6 +226,7 @@ const BestsellersReport = () => {
     const revenueVsQuantity = Array.from(productStats.values()).map(product => ({
       id: product.id,
       name: product.name,
+      unit: product.unit,
       quantity: product.quantity,
       revenue: product.revenue,
       efficiency: Math.round(product.revenue / Math.max(1, product.quantity))
@@ -232,11 +236,15 @@ const BestsellersReport = () => {
       current: Array.from(productStats.values())
         .sort((a, b) => b.quantity - a.quantity)
         .slice(0, 10)
-        .map(p => ({ name: p.name, quantity: p.quantity })),
+        .map(p => ({ name: p.name, unit: p.unit, quantity: p.quantity })),
       previous: Array.from(previousProductStats.entries())
         .map(([id, quantity]) => {
           const product = productMap.get(id);
-          return { name: String(product?.['Tên sản phẩm'] || `Món ${id}`), quantity };
+          return {
+            name: String(product?.['Tên sản phẩm'] || `Món ${id}`),
+            unit: String(product?.['Đơn vị tính'] || 'ly'),
+            quantity,
+          };
         })
         .sort((a, b) => b.quantity - a.quantity)
         .slice(0, 10)
@@ -256,9 +264,10 @@ const BestsellersReport = () => {
     { key: 'name', label: 'Tên sản phẩm', align: 'left' },
     { key: 'category', label: 'Danh mục', align: 'left' },
     { key: 'quantity', label: 'Số lượng bán', align: 'right' },
+    { key: 'unit', label: 'ĐVT', align: 'center' },
     { key: 'avgPrice', label: 'Đơn giá TB', align: 'right', format: (v) => `${Number(v || 0).toLocaleString('vi-VN')} ₫` },
     { key: 'revenue', label: 'Tổng doanh thu', align: 'right', format: (v) => `${Number(v || 0).toLocaleString('vi-VN')} ₫` },
-    { key: 'growth', label: 'Tăng trưởng (%)', align: 'right', format: (v) => `${Number(v || 0).toFixed(1)}%` },
+    { key: 'growth', label: 'Tăng trưởng (%)', align: 'right', format: (v) => (v === null || v === undefined ? 'Kỳ đầu' : `${Number(v).toFixed(1)}%`) },
   ];
 
   const exportRows = useMemo(() => {
@@ -269,6 +278,7 @@ const BestsellersReport = () => {
       name: p.name,
       category: p.category,
       quantity: p.quantity,
+      unit: p.unit,
       avgPrice: p.avgPrice,
       revenue: p.revenue,
       growth: p.growth,
@@ -362,7 +372,7 @@ const BestsellersReport = () => {
             subtitle={`Kỳ thống kê: ${timeRange === '7d' ? '7 ngày qua' : timeRange === '30d' ? '30 ngày qua' : '90 ngày qua'}`}
             summaryStats={[
               { label: 'Món bán chạy #1', value: data?.topProducts[0]?.name || 'N/A' },
-              { label: 'Tổng số ly bán', value: `${data?.topProducts.reduce((s, p) => s + p.quantity, 0) || 0} ly` },
+              { label: 'Tổng số lượng bán', value: `${data?.topProducts.reduce((s, p) => s + p.quantity, 0) || 0} sản phẩm` },
             ]}
           />
         </div>
@@ -380,7 +390,7 @@ const BestsellersReport = () => {
               {data?.topProducts[0]?.name || 'N/A'}
             </div>
             <p className="text-xs text-muted-foreground">
-              {data?.topProducts[0]?.quantity || 0} ly đã bán
+              {data?.topProducts[0]?.quantity || 0} {data?.topProducts[0]?.unit || 'món'} đã bán
             </p>
           </CardContent>
         </Card>
@@ -513,14 +523,20 @@ const BestsellersReport = () => {
                           <p className="font-medium">{product.name}</p>
                         </div>
                         <div className="flex items-center gap-4 mt-1 text-sm text-gray-600">
-                          <span>{product.quantity} ly</span>
+                          <span>{product.quantity} {product.unit || 'món'}</span>
                           <span>{product.revenue.toLocaleString('vi-VN')} ₫</span>
-                          <Badge 
-                            variant={product.growth >= 0 ? 'default' : 'destructive'}
-                            className="text-xs"
-                          >
-                            {product.growth >= 0 ? '+' : ''}{product.growth.toFixed(1)}%
-                          </Badge>
+                          {product.growth === null ? (
+                            <Badge variant="secondary" className="text-xs">
+                              Kỳ đầu
+                            </Badge>
+                          ) : (
+                            <Badge 
+                              variant={product.growth >= 0 ? 'default' : 'destructive'}
+                              className="text-xs"
+                            >
+                              {product.growth >= 0 ? '+' : ''}{product.growth.toFixed(1)}%
+                            </Badge>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -569,7 +585,7 @@ const BestsellersReport = () => {
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
                           <p className="text-gray-600">Tổng số lượng</p>
-                          <p className="font-bold">{category.totalQuantity} ly</p>
+                          <p className="font-bold">{category.totalQuantity} món</p>
                         </div>
                         <div>
                           <p className="text-gray-600">Doanh thu</p>
@@ -607,7 +623,7 @@ const BestsellersReport = () => {
                       <div>
                         <p className="font-medium">{product.name}</p>
                         <p className="text-sm text-gray-600">
-                          {product.quantity} ly • {product.revenue.toLocaleString('vi-VN')} ₫
+                          {product.quantity} {product.unit || 'món'} • {product.revenue.toLocaleString('vi-VN')} ₫
                         </p>
                       </div>
                     </div>
@@ -615,7 +631,7 @@ const BestsellersReport = () => {
                       <p className="font-bold text-purple-900">
                         {product.efficiency.toLocaleString('vi-VN')} ₫
                       </p>
-                      <p className="text-sm text-gray-600">mỗi ly</p>
+                      <p className="text-sm text-gray-600">mỗi {product.unit || 'món'}</p>
                     </div>
                   </div>
                 ))}
@@ -641,7 +657,7 @@ const BestsellersReport = () => {
                         </div>
                         <p className="font-medium">{product.name}</p>
                       </div>
-                      <Badge variant="default">{product.quantity} ly</Badge>
+                      <Badge variant="default">{product.quantity} {product.unit || 'món'}</Badge>
                     </div>
                   ))}
                 </div>
@@ -663,7 +679,7 @@ const BestsellersReport = () => {
                         </div>
                         <p className="font-medium">{product.name}</p>
                       </div>
-                      <Badge variant="outline">{product.quantity} ly</Badge>
+                      <Badge variant="outline">{product.quantity} {product.unit || 'món'}</Badge>
                     </div>
                   ))}
                 </div>

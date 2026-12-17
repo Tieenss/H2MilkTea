@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { toast } from 'react-hot-toast';
 import { createClient } from '@/lib/supabase/client';
+import { getUnconfiguredBomProducts } from '@/lib/inventory/bomHelpers';
 import {
   getStoredNotifications,
   markAsRead,
@@ -190,8 +191,7 @@ export default function NotificationsPage() {
           });
         }
       } else {
-        const configuredIds = new Set(boms.map((b: any) => String(b.IDSP || '').trim()));
-        const unconfiguredProds = prods.filter((p: any) => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
+        const unconfiguredProds = getUnconfiguredBomProducts(prods, boms);
         try {
           localStorage.setItem('h2_unconfigured_bom_count', String(unconfiguredProds.length));
           window.dispatchEvent(new Event('h2_feature_state_updated'));

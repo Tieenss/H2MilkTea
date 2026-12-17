@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   InventoryTransaction,
   InventoryTransactionFormData,
@@ -8,10 +8,12 @@ import { generateTransactionId, calculateTotalAmount } from '../utils/formatters
 import authUtils from '@/utils/authUtils';
 import { parseFlexibleDate } from '@/utils/dateUtils';
 import { JsonFileManager } from '@/utils/jsonFileManager';
+import { computeTotalMaterialValue } from '@/lib/inventory/stockValuation';
 
 export const useInventoryTransactions = () => {
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const materialValueRef = useRef<number | null>(null);
   const [stats, setStats] = useState<InventoryStats>({
     tongNhap: 0,
     tongXuat: 0,
@@ -66,12 +68,17 @@ export const useInventoryTransactions = () => {
       }
     });
 
+    const materialInventoryValue =
+      materialValueRef.current !== null
+        ? materialValueRef.current
+        : Math.max(0, tongNhap - tongXuat);
+
     setStats({
       tongNhap,
       tongXuat,
       // tonKho biểu diễn số mã NVL đang luân chuyển (không nhầm giá trị VNĐ sang số lượng)
       tonKho: distinctMaterials.size,
-      giaTriTonKho: Math.max(0, tongNhap - tongXuat),
+      giaTriTonKho: materialInventoryValue,
       soGiaoDichThang: monthlyTransactions.length,
       soGiaoDichNgay: dailyTransactions.length,
     });
@@ -80,7 +87,14 @@ export const useInventoryTransactions = () => {
   const fetchTransactions = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await JsonFileManager.fetchDataFromJson<InventoryTransaction>('NHAPXUATKHO');
+      const [data, materialsData] = await Promise.all([
+        JsonFileManager.fetchDataFromJson<InventoryTransaction>('NHAPXUATKHO'),
+        JsonFileManager.fetchDataFromJson<any>('NGUYENLIEU').catch(() => []),
+      ]);
+      materialValueRef.current =
+        Array.isArray(materialsData) && materialsData.length > 0
+          ? computeTotalMaterialValue(materialsData)
+          : null;
       setTransactions(data);
       calculateStats(data);
     } catch (error) {

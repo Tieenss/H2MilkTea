@@ -547,7 +547,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       let apiOrders: KitchenOrder[] = [];
 
       try {
-        const response = await fetch('/api/kitchen/orders');
+        const response = await fetch('/api/kitchen/orders', { cache: 'no-store' });
         if (response.ok) {
           const data = await response.json();
           apiOrders = (data.orders || []).map((o: KitchenOrder) => ({

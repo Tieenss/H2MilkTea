@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { ForecastData, ForecastStats, ForecastFilter } from '../types/forecast';
-import { generateForecastData } from '../utils/formatters';
+import { generateBacktestForecastRows, generateForecastData } from '../utils/formatters';
 import { JsonFileManager } from '@/utils/jsonFileManager';
 import { parseFlexibleDate } from '@/utils/dateUtils';
 import authUtils from '@/utils/authUtils';
@@ -165,6 +165,16 @@ export function useForecast() {
 
         const materialName = material['Tên nguyên liệu'] || material.TenNguyenLieu || materialId;
         const materialUnit = material['Đơn vị tính'] || material.DonViTinh || 'Kg';
+        const backtests = generateBacktestForecastRows(
+          materialId,
+          materialName,
+          historicalQuantities,
+          'moving_average',
+          materialUnit,
+          forecastData.length + 1,
+          realUnitPrice
+        );
+        forecastData.push(...backtests);
         const forecasts = generateForecastData(
           materialId,
           materialName,
@@ -187,17 +197,21 @@ export function useForecast() {
     }
   };
 
-  // Calculate statistics
+  // Calculate statistics (chỉ tính độ chính xác trên các dòng backtest/hoàn tất có số liệu thực tế)
   const calculateStats = (data: ForecastData[]) => {
+    const evaluated = data.filter(
+      (item) => item.TrangThai !== 'Đang thực hiện' && item.SoLuongThucTe > 0
+    );
     const stats = {
       tongDuBao: data.length,
-      duBaoChinhXac: data.filter(item => item.TyLeChinhXac >= 85).length,
-      duBaoCanDieuChinh: data.filter(item => item.TrangThai === 'Cần điều chỉnh').length,
-      tyLeChinhXacTrungBinh: data.length > 0 
-        ? data.reduce((sum, item) => sum + item.TyLeChinhXac, 0) / data.length 
-        : 0,
+      duBaoChinhXac: evaluated.filter((item) => item.TyLeChinhXac >= 85).length,
+      duBaoCanDieuChinh: data.filter((item) => item.TrangThai === 'Cần điều chỉnh').length,
+      tyLeChinhXacTrungBinh:
+        evaluated.length > 0
+          ? evaluated.reduce((sum, item) => sum + item.TyLeChinhXac, 0) / evaluated.length
+          : 0,
       tongGiaTriDuBao: data.reduce((sum, item) => sum + item.GiaTriDuBao, 0),
-      tongChenhLech: data.reduce((sum, item) => sum + Math.abs(item.ChenhLech), 0)
+      tongChenhLech: evaluated.reduce((sum, item) => sum + Math.abs(item.ChenhLech), 0)
     };
     setStats(stats);
   };
@@ -238,6 +252,16 @@ export function useForecast() {
 
         const materialName = material['Tên nguyên liệu'] || material.TenNguyenLieu || materialId;
         const materialUnit = material['Đơn vị tính'] || material.DonViTinh || 'Kg';
+        const backtests = generateBacktestForecastRows(
+          materialId,
+          materialName,
+          historicalQuantities,
+          filter.method,
+          materialUnit,
+          maxCompletedNum + newForecasts.length + 1,
+          realUnitPrice
+        );
+        newForecasts.push(...backtests);
         const forecasts = generateForecastData(
           materialId,
           materialName,

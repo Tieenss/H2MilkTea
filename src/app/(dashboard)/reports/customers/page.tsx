@@ -192,24 +192,33 @@ const CustomersReport = () => {
       percentage: totalCustomers > 0 ? (count / totalCustomers) * 100 : 0
     })).sort((a, b) => b.count - a.count);
 
+    const validHoaDons = hoaDons.filter(hd => {
+      const st = String(hd['Trạng thái'] || '').trim().toLowerCase();
+      return st !== 'đã hủy' && st !== 'cancelled' && st !== 'hủy';
+    });
+
     const topSpenders = customers
       .map(customer => {
-        const custName = String(customer['Tên khách hàng'] || '');
-        const customerHoaDons = hoaDons.filter(hd => 
-          hd['Khách hàng'] === custName ||
+        const custId = String(customer.IDKHACHHANG || '').trim();
+        const custName = String(customer['Tên khách hàng'] || '').trim();
+        const customerHoaDons = validHoaDons.filter(hd =>
+          (custId && String(hd['Mã khách hàng'] || '').trim() === custId) ||
+          (custName && String(hd['Khách hàng'] || '').trim() === custName) ||
           String(customer['Hóa đơn liên quan'] || '').includes(String(hd.IDHOADON || hd.IDHD || ''))
         );
         const invoiceSum = customerHoaDons.reduce((s, hd) => s + (Number(hd['Tổng tiền']) || 0), 0);
-        const totalSpent = Math.max(Number(customer['Tổng chi tiêu']) || 0, invoiceSum);
+        const recordedSpent = Number(customer['Tổng chi tiêu']) || 0;
+        const totalSpent = recordedSpent > 0 ? recordedSpent : invoiceSum;
+        const points = Number(customer['Điểm tích lũy']);
         
         return {
-          id: String(customer.IDKHACHHANG || ''),
+          id: custId,
           name: custName,
           phone: String(customer['Số điện thoại'] || ''),
           totalSpent,
-          visits: Math.max(1, customerHoaDons.length),
+          visits: Math.max(customerHoaDons.length, totalSpent > 0 ? 1 : 0),
           lastVisit: customer['Lần mua cuối'] || '',
-          loyaltyPoints: Number(customer['Điểm tích lũy']) || Math.floor(totalSpent / 10000)
+          loyaltyPoints: Number.isFinite(points) && points > 0 ? points : Math.floor(totalSpent / 10000)
         };
       })
       .sort((a, b) => b.totalSpent - a.totalSpent)

@@ -2,9 +2,11 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import authUtils from '@/utils/authUtils';
+import { calculateInvoiceTotal } from '@/app/(dashboard)/orders/utils/invoiceFormatters';
 
 interface TodayOrdersContextType {
   todayOrdersCount: number;
+  todayRevenue: number;
   unreadOrdersCount: number;
   loading: boolean;
   refetch: () => void;
@@ -31,6 +33,7 @@ const EVENT_ORDERS_VIEWED = 'h2_orders_marked_as_read';
 
 export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ children }) => {
   const [todayOrdersCount, setTodayOrdersCount] = useState(0);
+  const [todayRevenue, setTodayRevenue] = useState(0);
   const [unreadOrdersCount, setUnreadOrdersCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -85,6 +88,12 @@ export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ childr
       });
 
       setTodayOrdersCount(todayOrders.length);
+      const validTodayRevenue = todayOrders.reduce((sum, inv) => {
+        const st = String(inv?.['Trạng thái'] || '').toLowerCase();
+        if (st.includes('hủy') || st.includes('cancel')) return sum;
+        return sum + calculateInvoiceTotal(inv);
+      }, 0);
+      setTodayRevenue(validTodayRevenue);
 
       // Đơn mới chưa xem:
       // Là đơn tạo hôm nay mà ID chưa có trong viewedIds VÀ thời gian tạo > lastViewedTime
@@ -112,6 +121,7 @@ export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ childr
     } catch (error) {
       console.error('Error fetching today orders:', error);
       setTodayOrdersCount(0);
+      setTodayRevenue(0);
       setUnreadOrdersCount(0);
     } finally {
       setLoading(false);
@@ -173,6 +183,7 @@ export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ childr
 
   const value = {
     todayOrdersCount,
+    todayRevenue,
     unreadOrdersCount,
     loading,
     refetch: fetchTodayOrders,

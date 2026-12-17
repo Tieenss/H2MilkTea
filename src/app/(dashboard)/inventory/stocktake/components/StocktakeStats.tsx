@@ -54,7 +54,7 @@ export function StocktakeStatsComponent({ stats }: StocktakeStatsComponentProps)
     {
       title: 'Giá trị tồn kho',
       value: `${(stats.GiaTriTonKho || 0).toLocaleString('vi-VN')}đ`,
-      description: 'Tổng giá trị hiện tại',
+      description: 'Giá trị tồn thực tế hiện tại (theo NGUYENLIEU)',
       icon: TrendingUp,
       color: 'text-indigo-600',
       bgColor: 'bg-indigo-50'

@@ -19,6 +19,15 @@ export interface UnifiedMaterialStockRow {
   isLowStock: boolean;
 }
 
+export function computeTotalMaterialValue(materials: any[]): number {
+  if (!Array.isArray(materials) || materials.length === 0) return 0;
+  return materials.reduce((sum, m) => {
+    const qty = Math.max(0, Number(m?.['Số lượng tồn']) || 0);
+    const price = Math.max(0, Number(m?.['Đơn giá nhập gần nhất'] ?? m?.['Giá nhập'] ?? 0) || 0);
+    return sum + Math.round(qty * price);
+  }, 0);
+}
+
 export function computeUnifiedMaterialStock(params: {
   materials: any[];
   transactions: any[];

@@ -769,12 +769,12 @@ export default function POSPage() {
         </Card>
       </div>
 
-      {/* Tablet Landscape & Desktop Header (>= 1024px) - Khóa chiều cao nút h-9, cuộn ngang mượt không ép chữ */}
+      {/* Tablet Landscape & Desktop Header (>= 1024px) - Tự xuống dòng gọn ở màn hình 1116px để không cắt thanh tìm kiếm */}
       <div className="hidden lg:block shrink-0">
         <Card className="p-2.5 border-b">
-          <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar flex-nowrap">
+          <div className="flex items-center justify-between gap-2 flex-wrap xl:flex-nowrap">
             {/* Control Buttons */}
-            <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap xl:flex-nowrap">
               <Button
                 type="button"
                 onClick={syncData}

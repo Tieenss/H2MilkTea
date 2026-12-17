@@ -122,7 +122,27 @@ export const formatNumber = (number: number): string => {
 };
 
 export const calculateInvoiceTotal = (invoice: any): number => {
-  return invoice['Tổng tiền'] + invoice['VAT'] - invoice['Giảm giá'];
+  const total = Number(invoice?.['Tổng tiền']) || 0;
+  const vat = Number(invoice?.['VAT']) || 0;
+  const discount = Number(invoice?.['Giảm giá']) || 0;
+  const hasSubtotal =
+    invoice?.['Tạm tính'] !== undefined &&
+    invoice?.['Tạm tính'] !== null &&
+    invoice?.['Tạm tính'] !== '';
+
+  // Bản ghi chuẩn (từ POS/RPC): cột "Tổng tiền" đã là số thực thu sau giảm giá & VAT
+  if (hasSubtotal) {
+    return Math.max(0, total);
+  }
+
+  // Tương thích bản ghi legacy không có cột "Tạm tính" nhưng đã ghi thực thu khớp Khách trả
+  const paid = Number(invoice?.['Khách trả']) || 0;
+  const change = Number(invoice?.['Tiền thừa']) || 0;
+  if (paid > 0 && discount > 0 && Math.abs(total - Math.max(0, paid - change)) < 100) {
+    return Math.max(0, total);
+  }
+
+  return Math.max(0, total + vat - discount);
 };
 
 export const calculateSubtotal = (details: any[]): number => {

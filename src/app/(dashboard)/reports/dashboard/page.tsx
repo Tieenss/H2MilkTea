@@ -370,13 +370,13 @@ const ReportsDashboard = () => {
                         </div>
                         <div>
                           <p className="font-medium">{product.name}</p>
-                          <p className="text-sm text-gray-600">Đã bán: {product.quantity} ly</p>
+                          <p className="text-sm text-gray-600">Đã bán: {product.quantity} {product.unit || 'món'}</p>
                         </div>
                       </div>
                       <div className="text-right">
                         <p className="font-bold text-purple-900">{product.revenue.toLocaleString('vi-VN')} ₫</p>
                         <p className="text-sm text-gray-600">
-                          {Math.round(product.revenue / Math.max(1, product.quantity)).toLocaleString('vi-VN')} ₫/ly
+                          {Math.round(product.revenue / Math.max(1, product.quantity)).toLocaleString('vi-VN')} ₫/{product.unit || 'món'}
                         </p>
                         <Badge variant="outline" className="mt-1 text-xs">
                           {product.category}

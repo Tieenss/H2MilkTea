@@ -107,7 +107,7 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
         {/* Revenue Card */}
         <Card className="min-w-0 border border-stone-200 dark:border-slate-800 border-l-4 border-l-[#9A3412] transition-colors duration-200 hover:border-stone-300 shadow-2xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-            <CardTitle className="text-xs font-bold uppercase tracking-wider text-stone-500 truncate">Tổng Doanh Thu</CardTitle>
+            <CardTitle className="text-xs font-bold uppercase tracking-normal text-stone-500">Tổng Doanh Thu</CardTitle>
             <DollarSign className="h-4 w-4 text-[#9A3412] shrink-0" />
           </CardHeader>
           <CardContent className="min-w-0">
@@ -186,7 +186,7 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
                   {data.current.products[0].name}
                 </div>
                 <div className="text-sm text-muted-foreground num-tabular">
-                  {data.current.products[0].quantity} ly • {formatCurrency(data.current.products[0].revenue)}
+                  {data.current.products[0].quantity} {data.current.products[0].unit || 'món'} • {formatCurrency(data.current.products[0].revenue)}
                 </div>
                 <Badge variant="outline" className="mt-1 text-xs">
                   {data.current.products[0].category}
@@ -210,6 +210,7 @@ export const ReportKPICards: React.FC<ReportKPICardsProps> = ({ data, className 
               <Package className="h-4 w-4 text-[#9A3412]" />
               Danh Mục Hàng Đầu
             </CardTitle>
+            <p className="text-xs text-muted-foreground">Tỷ trọng % tính trên tổng doanh thu món gộp (trước giảm giá)</p>
           </CardHeader>
           <CardContent>
             {data.current.categories.slice(0, 3).map((category, index) => (

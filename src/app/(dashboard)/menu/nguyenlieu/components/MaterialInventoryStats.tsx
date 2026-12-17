@@ -172,8 +172,13 @@ export const MaterialInventoryStats: React.FC<MaterialInventoryStatsProps> = ({ 
               </thead>
               <tbody>
                 {stats.map((item) => {
-                  const isOutOfStock = item['Số lượng tồn'] <= 0;
-                  const isLowStock = item['Số lượng tồn'] > 0 && item['Số lượng tồn'] <= 10;
+                  const isOutOfStock =
+                    item.isOutOfStock !== undefined ? item.isOutOfStock : item['Số lượng tồn'] <= 0;
+                  const threshold = Number(item['Số lượng cảnh báo']) || 0;
+                  const isLowStock =
+                    item.isLowStock !== undefined
+                      ? item.isLowStock
+                      : item['Số lượng tồn'] > 0 && threshold > 0 && item['Số lượng tồn'] <= threshold;
                   
                   return (
                     <tr key={item.IDNguyenLieu} className="border-b hover:bg-gray-50">

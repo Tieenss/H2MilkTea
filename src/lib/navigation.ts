@@ -90,7 +90,7 @@ export const navigation: NavigationItem[] = [
         section: 'core',
         tierLabel: 'Chức năng chính',
         roleHint: 'Admin, Quản lý, Thu ngân',
-        description: 'Bảng điều khiển trung tâm hiển thị nhanh doanh thu trong ngày, trạng thái bàn đang phục vụ và lối tắt tới 21 phân hệ.',
+        description: 'Bảng điều khiển trung tâm hiển thị nhanh doanh thu trong ngày, trạng thái bàn đang phục vụ và lối tắt tới các phân hệ.',
         highlights: [
             'Xem nhanh KPI doanh thu & số đơn hôm nay',
             'Truy cập nhanh toàn bộ phân hệ theo quyền'

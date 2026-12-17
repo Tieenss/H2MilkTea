@@ -28,6 +28,11 @@ export const TABLE_AREA_OPTIONS = [
  * Thứ tự ưu tiên hiển thị các Khối Khu vực khi chọn "Tất cả"
  */
 export const AREA_DISPLAY_ORDER = [
+  'Tầng 1',
+  'Tầng 2',
+  'Ngoài trời',
+  'Quầy bar',
+  'Phòng VIP',
   'Quầy',
   'Phòng hát',
   'Vườn',
@@ -43,6 +48,41 @@ export interface AreaMetaInfo {
 }
 
 export const AREA_META: Record<string, AreaMetaInfo> = {
+  'Tầng 1': {
+    area: 'Tầng 1',
+    label: 'Khu vực Tầng 1',
+    emoji: '🏠',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800',
+    headerBorderClass: 'border-indigo-200/80 dark:border-indigo-900/60'
+  },
+  'Tầng 2': {
+    area: 'Tầng 2',
+    label: 'Khu vực Tầng 2',
+    emoji: '🪴',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800',
+    headerBorderClass: 'border-sky-200/80 dark:border-sky-900/60'
+  },
+  'Ngoài trời': {
+    area: 'Ngoài trời',
+    label: 'Khu vực Ngoài trời',
+    emoji: '🌿',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+    headerBorderClass: 'border-emerald-200/80 dark:border-emerald-900/60'
+  },
+  'Quầy bar': {
+    area: 'Quầy bar',
+    label: 'Khu vực Quầy bar',
+    emoji: '🧋',
+    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800',
+    headerBorderClass: 'border-violet-200/80 dark:border-violet-900/60'
+  },
+  'Phòng VIP': {
+    area: 'Phòng VIP',
+    label: 'Khu vực Phòng VIP',
+    emoji: '👑',
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800',
+    headerBorderClass: 'border-purple-200/80 dark:border-purple-900/60'
+  },
   'Quầy': {
     area: 'Quầy',
     label: 'Khu vực Quầy',

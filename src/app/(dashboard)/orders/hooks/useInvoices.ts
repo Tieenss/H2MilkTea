@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import type { Invoice, InvoiceDetail, InvoiceFormData, InvoiceStats } from '../types/invoice';
 import authUtils from '@/utils/authUtils';
+import { calculateInvoiceTotal } from '../utils/invoiceFormatters';
 
 export const useInvoices = () => {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -66,17 +67,15 @@ export const useInvoices = () => {
   const calculateStats = useCallback((invoiceList: Invoice[]) => {
     const stats: InvoiceStats = {
       totalInvoices: invoiceList.length,
-      totalRevenue: invoiceList.reduce((sum, inv) => 
-        inv['Trạng thái'] === 'Đã thanh toán' ? 
-        sum + Number(inv['Tổng tiền']) + Number(inv['VAT']) - Number(inv['Giảm giá']) : sum, 0
+      totalRevenue: invoiceList.reduce((sum, inv) =>
+        inv['Trạng thái'] === 'Đã thanh toán' ? sum + calculateInvoiceTotal(inv) : sum,
+        0
       ),
       pendingInvoices: invoiceList.filter(inv => inv['Trạng thái'] === 'Chờ xác nhận').length,
       completedInvoices: invoiceList.filter(inv => inv['Trạng thái'] === 'Đã thanh toán').length,
       cancelledInvoices: invoiceList.filter(inv => inv['Trạng thái'] === 'Đã hủy').length,
       cancelledLossRevenue: invoiceList.reduce((sum, inv) =>
-        inv['Trạng thái'] === 'Đã hủy'
-          ? sum + (Number(inv['Tổng tiền'] || 0) + Number(inv['VAT'] || 0) - Number(inv['Giảm giá'] || 0))
-          : sum,
+        inv['Trạng thái'] === 'Đã hủy' ? sum + calculateInvoiceTotal(inv) : sum,
         0
       )
     };
