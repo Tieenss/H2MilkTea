@@ -3,50 +3,80 @@
 hide footbox
 autonumber
 
-actor "Thu ngân /\nPOS" as Staff
-boundary "Khung lệnh\nTrợ lý AI" as UI
-control "Pipeline AI\n& Bảo mật" as API
-entity "Mô hình AI\n& kho RAG" as LLM
-entity "CSDL\n(Nhật ký AI)" as DB
+actor "Nhân sự\n(Thu ngân / Admin)" as Staff
+boundary "GlobalAssistant\n& POS CommandBus" as UI
+control "Pipeline AI &\nGuardrail / RBAC" as API
+entity "ERP Tools &\nGemini 2.5 + RAG" as Brain
+database "PostgreSQL\n(Dữ liệu & Audit)" as DB
 
-Staff -> UI : Nhập/nói lệnh\ntiếng Việt
+Staff -> UI : Nhập / nói lệnh tiếng Việt
 activate UI
-UI -> API : Gửi lệnh kèm\nngữ cảnh bàn
+UI -> API : POST /api/ai/chat\n(kèm pathname, bàn, giỏ hàng thật)
 activate API
-API -> API : Kiểm tra bật AI,\nan toàn, quyền
-alt E1 / E2
-  API -> DB : Ghi log chặn
+API -> API : Kiểm tra cài đặt AI,\nguardrail chống tiêm lệnh & RBAC
+
+alt Vi phạm bảo mật hoặc vượt quyền RBAC
+  API -> DB : Ghi ai_audit_logs (status = blocked)
   activate DB
-  DB --> API : Đã ghi log
+  DB --> API : Đã ghi log chặn
   deactivate DB
-  API --> UI : Từ chối lệnh
-  UI --> Staff : Hiện lý do
+  API --> UI : Từ chối lệnh + nêu rõ lý do
+  UI --> Staff : Hiển thị cảnh báo an toàn
 else Hợp lệ
-  alt Bộ luật hiểu
-    API -> API : Tách món nhanh
-  else Cần AI
-    API -> LLM : Tra RAG và\nphân tích AI
-    activate LLM
-    LLM --> API : Trả đề xuất
-    deactivate LLM
+  alt Câu lệnh POS nhanh (Rule Engine)
+    API -> API : Bóc tách đa thao tác\n(thêm/bớt/đổi/chọn bàn)
+  else Hỏi số liệu vận hành (ERP Tools)
+    API -> Brain : Truy vấn doanh thu, tồn kho,\nbàn trống theo phân quyền
+    activate Brain
+    Brain -> DB : Đọc HOADON / NGUYENLIEU / DSBAN
+    activate DB
+    DB --> Brain : Dữ liệu thật
+    deactivate DB
+    Brain --> API : Tổng hợp câu trả lời trung thực
+    deactivate Brain
+  else Câu tự do / Tư vấn (LLM + RAG)
+    API -> Brain : Tra ngữ cảnh RAG & gọi Gemini 2.5
+    activate Brain
+    Brain --> API : Trả JSON có cấu trúc\n(kiểm tra schema Zod)
+    deactivate Brain
   end
-  API -> DB : Ghi log chờ
+
+  API -> DB : Ghi ai_audit_logs (status = previewed)
   activate DB
-  DB --> API : Trả mã log
+  DB --> API : Trả logId
   deactivate DB
-  API --> UI : Trả thẻ\nđối chiếu giỏ
+  API --> UI : Trả preview thao tác & cartDiff
   deactivate API
-  UI --> Staff : Xem trước/sau
-  Staff -> UI : Xác nhận / Hủy
-  UI -> API : Gửi quyết định\n(POST /api/ai/audit)
-  activate API
-  API -> DB : Lưu trạng thái duyệt
-  activate DB
-  DB --> API : Đã lưu
-  deactivate DB
-  API --> UI : Xác nhận xong
-  deactivate API
-  UI --> Staff : Cập nhật giỏ
+
+  UI --> Staff : Hiện thẻ đối chiếu trước/sau
+
+  alt Nhân viên Xác nhận thực thi
+    Staff -> UI : Bấm Duyệt đơn / Áp dụng
+    UI -> UI : Gửi dispatchPosCommand()\n& chờ ACK thực tế từ màn hình POS
+    alt Nhận ACK thành công (ok = true)
+      UI -> API : POST /api/ai/audit (status = confirmed)
+      activate API
+      API -> DB : Cập nhật ai_audit_logs = confirmed
+      activate DB
+      DB --> API : Đã lưu
+      deactivate DB
+      API --> UI : Hoàn tất xác nhận
+      deactivate API
+      UI --> Staff : Cập nhật giỏ & báo thành công
+    else Lỗi thực thi / Không có màn hình POS (ok = false)
+      UI --> Staff : Báo lỗi thất bại trung thực\n(KHÔNG ghi confirmed giả)
+    end
+  else Nhân viên Hủy bỏ
+    Staff -> UI : Bấm Hủy
+    UI -> API : POST /api/ai/audit (status = rejected)
+    activate API
+    API -> DB : Cập nhật ai_audit_logs = rejected
+    activate DB
+    DB --> API : Đã lưu
+    deactivate DB
+    deactivate API
+    UI --> Staff : Đóng thẻ xem trước
+  end
 end
 deactivate UI
 @enduml

@@ -2,42 +2,54 @@
 !include ../style.puml
 left to right direction
 skinparam linetype polyline
-skinparam nodesep 20
-skinparam ranksep 68
+skinparam nodesep 22
+skinparam ranksep 65
 
-rectangle "Tầng Giao diện\n(Next.js App Router)" {
-  [POS &\nĐơn QR] as POS
+rectangle "Tầng Giao diện (Next.js App Router)" {
+  [POS &\nDuyệt đơn QR] as POS
   [Bếp KDS\n& In tem] as KDS
   [Đặt món\nQR Khách] as QR
-  [Quản trị\nKho, AI] as ADM
+  [Quản trị\nKho, Báo cáo, AI] as ADM
 }
 
-rectangle "Tầng Nghiệp vụ & API\n(37 hoạt động / 38 tệp)" {
-  [API AI &\nRAG (8)] as API_AI
-  [Pages: KDS (4)\n& SePay (1)] as API_PAGES
-  [API POS &\nQR (11)] as API_POS
-  [API CSDL,\nKho, In (9)] as API_DB
-  [API Auth &\nNhân sự (5)] as API_AUTH
+rectangle "Tầng Nghiệp vụ & API\n(Next.js Route Handlers & Pages API)" {
+  [API Trợ lý AI &\nRAG / Audit] as API_AI
+  [API Bếp KDS &\nSePay Webhook] as API_PAGES
+  [API POS, Đơn QR &\nGiỏ nháp OCC] as API_POS
+  [API CSDL, Kho,\nBOM & In LAN] as API_DB
+  [API Auth, OTP\n& Nhân sự] as API_AUTH
 }
 
-rectangle "Tầng Dữ liệu &\nDịch vụ ngoài" {
-  [Gemini 2.5,\nCloudinary, SePay] as EXT
-  database "PostgreSQL 15\n(16 bảng, 3 RPC)" as DB
-  [Supabase Auth\n& Realtime] as SUPA
+rectangle "Tầng Dữ liệu & Hạ tầng" {
+  database "PostgreSQL 15\n(19 bảng, 9 Functions/RPC)" as DB
+  [Supabase Auth (JWT)\n& Realtime Broadcast] as SUPA
+}
+
+rectangle "Dịch vụ Bên ngoài" {
+  [Google Gemini 2.5\n& Cloudinary CDN] as EXT_OUT
+  [SePay VietQR\nWebhook] as SEPAY_EXT
 }
 
 POS --> API_AI
 POS --> API_POS
+KDS --> API_POS
 KDS --> API_PAGES
+KDS --> SUPA : WebSocket
 QR --> API_POS
+QR --> SUPA : Theo dõi đơn
 ADM --> API_DB
 ADM --> API_AUTH
+ADM --> API_AI
 
-API_AI --> EXT
-API_PAGES --> EXT
+API_AI --> DB : ERP Tools & Audit
+API_AI --> EXT_OUT : HTTPS (Gemini)
 API_PAGES --> DB
-API_POS --> DB
-API_DB --> DB
+API_POS --> DB : SQL / RPC ACID
 API_POS --> SUPA
+API_DB --> DB
+API_DB --> EXT_OUT : Upload ảnh
+API_AUTH --> DB
 API_AUTH --> SUPA
+
+SEPAY_EXT --> API_PAGES : HTTPS Webhook
 @enduml

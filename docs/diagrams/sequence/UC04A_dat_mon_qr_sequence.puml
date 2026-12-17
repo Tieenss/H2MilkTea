@@ -6,32 +6,41 @@ autonumber
 actor "Khách hàng\nquét QR" as Guest
 boundary "Trang đặt\nmón QR" as UI
 control "Bộ xử lý\nđơn QR" as API
-entity "CSDL\n(Bàn, Đơn)" as DB
+database "PostgreSQL\n(DSBAN, DMHH, pos_orders)" as DB
 entity "Kênh\nRealtime" as RT
 
-Guest -> UI : Quét mã QR\ntại bàn
+Guest -> UI : Quét mã QR tại bàn
 activate UI
-UI -> API : Kiểm tra bàn,\ntải thực đơn
+UI -> API : Kiểm tra bàn & tải thực đơn
 activate API
-alt E1
-  API --> UI : Bàn ngừng\nphục vụ
-  UI --> Guest : Báo lỗi bàn
-else <U+00A0><U+00A0>Hợp lệ
-  API --> UI : Trả thực đơn
+API -> DB : Truy vấn DSBAN & DMHH
+activate DB
+DB --> API : Trạng thái bàn & món đang bán
+deactivate DB
+
+alt Bàn ngừng phục vụ hoặc bảo trì
+  API --> UI : Bàn không hợp lệ
+  UI --> Guest : Báo lỗi bàn ngừng phục vụ
+else Hợp lệ
+  API --> UI : Trả thực đơn & danh sách món
   deactivate API
-  Guest -> UI : Chọn món và\nbấm gửi đơn
-  UI -> API : Gửi danh sách\nmón đặt
+
+  Guest -> UI : Chọn món, tùy chỉnh & bấm gửi đơn
+  UI -> API : POST /api/orders\n(kèm table_id, items, idempotency_key)
   activate API
-  API -> API : Kiểm tra tần suất\nvà mã QR
-  alt E2
-    API --> UI : Quá 5 đơn/phút
-    UI --> Guest : Thử lại sau
-  else <U+00A0><U+00A0>Hợp lệ
-    API -> DB : Lưu đơn chờ\nquầy xác nhận
-    DB --> API : Trả mã theo dõi
-    API ->> RT : Báo đơn mới
-    API --> UI : Đã tiếp nhận
-    UI --> Guest : Hiện tiến độ
+  API -> API : Kiểm tra tần suất (tối đa 5 đơn/phút)\n& validate giá bán từ DMHH
+
+  alt Vượt giới hạn tần suất hoặc trùng idempotency_key
+    API --> UI : Trả lỗi 429 hoặc đơn đã ghi nhận
+    UI --> Guest : Hiển thị thông báo tương ứng
+  else Hợp lệ
+    API -> DB : Lưu pos_orders\n(status = awaiting_confirmation,\nexpires_at = +15 phút, tracking_token)
+    activate DB
+    DB --> API : Trả mã đơn & tracking_token
+    deactivate DB
+    API ->> RT : Broadcast đơn QR mới về POS
+    API --> UI : Tiếp nhận đơn thành công
+    UI --> Guest : Hiện tiến độ & nút hủy trong thời gian chờ
   end
   deactivate API
 end

@@ -1,0 +1,409 @@
+Project H2MilkTea {
+  database_type: 'PostgreSQL'
+  Note: 'Cơ sở dữ liệu Hệ thống Quản lý & Bán hàng H2 MilkTea (19 bảng, PostgreSQL / Supabase). Dùng trực tiếp trên dbdiagram.io để xuất sơ đồ ERD độ phân giải cao cho Báo cáo Thực tập & Đồ án Tốt nghiệp.'
+}
+
+// ============================================================================
+// POS_And_QR: Phân hệ Bán hàng POS, Đặt món QR tại bàn & Hóa đơn
+// ============================================================================
+
+Table DSBAN {
+  _RowNumber text
+  IDBAN text [pk]
+  "Tên bàn" text [not null]
+  "Khu vực" text
+  "Sức chứa tối đa" numeric
+  "Trạng thái" text
+  "Lịch sử  bàn" jsonb
+  "Lịch sử bàn" text
+  Note: 'Danh sách bàn phục vụ và khu vực quầy/mang về'
+}
+
+Table DMHH {
+  _RowNumber text
+  IDSP text [pk]
+  "Tên sản phẩm" text [not null]
+  "Hình ảnh" text
+  "Loại sản phẩm" text
+  "Đơn vị tính" text
+  "Giá vốn" numeric
+  "Đơn giá" numeric [not null]
+  "Mô tả" text
+  "Trạng thái" text
+  "Lịch sử bán" jsonb
+  Note: 'Danh mục hàng hóa / thực đơn đồ uống và món ăn vặt'
+}
+
+Table HOADON {
+  _RowNumber text
+  IDHOADON text [pk]
+  IDBAN text
+  "Nhân viên" text
+  "Khách hàng" text
+  "Ngày" text
+  "Tổng tiền" numeric
+  VAT numeric
+  "Giảm giá" numeric
+  "Khách trả" numeric
+  "Tiền thừa" numeric
+  "Ghi chú" text
+  "Trạng thái" text
+  "Trạng thái sự dụng bàn" text
+  "Loại thanh toán" text
+  "Hóa đơn chi tiết" jsonb
+  idempotency_key text
+  sepay_tx_id text
+  created_at timestamptz [not null]
+  "Tạm tính" numeric
+  "Mã khách hàng" text
+  "Tiền nợ" numeric [not null]
+  "Trạng thái sử dụng bàn" text
+  "Lý do hủy" text
+  "Người hủy" text
+  "Thời gian hủy" timestamptz
+  Note: 'Hóa đơn bán hàng và trạng thái thanh toán / hủy đơn'
+}
+
+Table HOADONDETAIL {
+  _RowNumber text
+  IDHOADONDETAIL text [pk]
+  IDHOADON text [not null]
+  IDSP text
+  "Tên sản phẩm" text
+  "Đơn vị tính" text
+  "Đơn giá" numeric
+  "Số lượng" numeric
+  "Thành tiền" numeric
+  "Ghi chú" text
+  Note: 'Chi tiết từng dòng món ăn/đồ uống trong hóa đơn'
+}
+
+Table pos_orders {
+  id uuid [pk]
+  source text [not null]
+  table_id text
+  table_name text [not null]
+  employee text
+  items jsonb [not null]
+  subtotal numeric [not null]
+  vat_amount numeric [not null]
+  total_amount numeric [not null]
+  notes text [not null]
+  order_status text [not null]
+  kitchen_status text [not null]
+  payment_status text [not null]
+  payment_method text
+  invoice_id text
+  tracking_token text [unique]
+  idempotency_key text [unique, not null]
+  rejection_reason text
+  accepted_by text
+  status_version integer [not null]
+  expires_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  Note: 'Đơn hàng thời gian thực từ quầy POS và khách quét QR tại bàn (KDS)'
+}
+
+Table pos_cart_drafts {
+  table_id text [pk]
+  cart jsonb [not null]
+  selected_customer jsonb
+  version bigint [not null]
+  updated_by uuid
+  updated_at timestamptz [not null]
+  Note: 'Giỏ hàng nháp dùng chung theo bàn với khóa lạc quan OCC version'
+}
+
+// ============================================================================
+// Inventory_And_BOM: Phân hệ Kho nguyên liệu, Công thức định lượng (BOM), Kiểm kê & Sổ cái kho
+// ============================================================================
+
+Table NHACUNGCAP {
+  IDNhaCungCap text [pk]
+  TenNhaCungCap text [not null]
+  MaSoThue text
+  DiaChi text
+  SoDienThoai text
+  Email text
+  NguoiDaiDien text
+  SoDienThoaiLienHe text
+  EmailLienHe text
+  NgayHopTac text
+  TrangThai text
+  GhiChu text
+  DanhGia numeric
+  ThoiGianGiaoHang text
+  PhuongThucThanhToan text
+  LichSuDatHang jsonb
+  Note: 'Danh sách nhà cung cấp nguyên liệu F&B'
+}
+
+Table NGUYENLIEU {
+  _RowNumber text
+  IDNguyenLieu text [pk]
+  "Tên nguyên liệu" text [not null]
+  "Đơn vị tính" text
+  "Ghi chú" text
+  "Số lượng cảnh báo" numeric
+  "Đơn vị cơ sở" text
+  "Hệ số quy đổi" numeric
+  "Số lượng tồn" numeric [not null]
+  "Đơn giá nhập gần nhất" numeric [not null]
+  Note: 'Danh mục nguyên vật liệu tồn kho và ngưỡng cảnh báo'
+}
+
+Table CAUHINH {
+  _RowNumber text
+  IDCauHinh text [pk]
+  IDSP text [not null]
+  IDNguyenLieu text [not null]
+  "Tên sản phẩm" text
+  "Tên nguyên liệu" text
+  "Số lượng cần" numeric
+  "Đơn vị sử dụng" text
+  "Đơn vị gốc" text
+  "Hệ số quy đổi" numeric
+  "Số lượng quy đổi" numeric
+  "Ghi chú" text
+  "Trạng thái" text
+  "Ngày tạo" text
+  "Ngày cập nhật" text
+  "Loại cấu hình" text
+  Note: 'Định mức nguyên liệu (BOM) cho từng sản phẩm trên thực đơn'
+}
+
+Table NHAPXUATKHO {
+  IDGiaoDich text [pk]
+  LoaiGiaoDich text
+  NgayGiaoDich text
+  NhaCungCap text
+  NhanVienThucHien text
+  GhiChu text
+  TongTien numeric
+  TrangThai text
+  ChiTiet jsonb
+  created_at timestamptz [not null]
+  Note: 'Phiếu nhập kho từ nhà cung cấp và xuất kho pha chế'
+}
+
+Table KIEMKEKHO {
+  IDKiemKe text [pk]
+  NgayKiemKe text
+  LoaiKiemKe text
+  NhanVienThucHien text
+  TrangThai text
+  GhiChu text
+  TongMatHang numeric
+  TongGiaTri numeric
+  ChiTiet jsonb
+  created_at timestamptz [not null]
+  Note: 'Biên bản kiểm kê kho định kỳ / đột xuất và chênh lệch thực tế'
+}
+
+Table KHO_LEDGER {
+  id bigint [pk]
+  created_at timestamptz [not null]
+  id_nguyen_lieu text [not null]
+  loai_bien_dong text [not null]
+  so_luong_thay_doi numeric [not null]
+  ton_truoc numeric [not null]
+  ton_sau numeric [not null]
+  don_gia numeric [not null]
+  ref_type text
+  ref_id text
+  ghi_chu text
+  nhan_vien text
+  Note: 'Sổ cái biến động tồn kho bất biến (audit trail từng lần trừ BOM/nhập/xuất/kiểm kê)'
+}
+
+// ============================================================================
+// CRM_And_Staff: Phân hệ Khách hàng thân thiết & Nhân sự / Phân quyền
+// ============================================================================
+
+Table KHACHHANG {
+  _RowNumber text
+  IDKHACHHANG text [pk]
+  "Tên khách hàng" text [not null]
+  "Số điện thoại" text
+  Email text
+  "Địa chỉ" text
+  "Ngày sinh" text
+  "Giới tính" text
+  "Loại khách hàng" text
+  "Điểm tích lũy" numeric
+  "Tổng chi tiêu" numeric
+  "Lần mua cuối" text
+  "Ghi chú" text
+  "Trạng thái" text
+  "Ngày tạo" text
+  "Ngày cập nhật" text
+  "Hóa đơn liên quan" jsonb
+  "Ưu đãi hiện tại" jsonb
+  created_at timestamptz [not null]
+  "Công nợ" numeric [not null]
+  "Lịch sử mua hàng" text
+  Note: 'Hồ sơ khách hàng thân thiết, hạng thành viên và điểm tích lũy'
+}
+
+Table DSNV {
+  _RowNumber text
+  username text [pk]
+  password text
+  "Họ và Tên" text [not null]
+  "Chức vụ" text
+  "Phòng" text
+  "Phân quyền" text
+  Email text
+  Image text
+  "Quyền View" text
+  "Số điện thoại" text
+  "Địa chỉ" text
+  "Ngày sinh" text
+  "Ngày vào làm" text
+  "Ghi chú" text
+  Note: 'Danh sách tài khoản nhân viên, vai trò phân quyền và quyền màn hình'
+}
+
+// ============================================================================
+// AI_Security_And_System: Phân hệ AI Agent Audit, Phản hồi lỗi, VietQR Sepay, OTP & Cấu hình hệ thống
+// ============================================================================
+
+Table ai_audit_logs {
+  id text [pk]
+  created_at timestamptz [not null]
+  staff_id text
+  staff_name text
+  staff_role text
+  raw_message text [not null]
+  parsed_action jsonb [not null]
+  source text [not null]
+  status text [not null]
+  blocked_reason text
+  latency_ms integer
+  model_name text
+  prompt_version text
+  Note: 'Nhật ký kiểm toán mọi câu lệnh AI Agent của nhân viên và guardrail'
+}
+
+Table support_feedbacks {
+  id uuid [pk]
+  ticket_code text [unique, not null]
+  username text [not null]
+  user_role text [not null]
+  route text [not null]
+  category text [not null]
+  severity text [not null]
+  status text [not null]
+  title text [not null]
+  user_message text [not null]
+  device_info jsonb [not null]
+  diagnostics jsonb [not null]
+  recent_errors jsonb [not null]
+  chat_context jsonb [not null]
+  ai_meta jsonb [not null]
+  admin_note text
+  resolved_by text
+  resolved_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  Note: 'Phiếu báo lỗi/góp ý nội bộ kèm ngữ cảnh chẩn đoán trình duyệt'
+}
+
+Table sepay_processed_transactions {
+  tx_id text [pk]
+  gateway text
+  account_number text
+  transfer_amount numeric [not null]
+  matched_invoice_id text
+  matched_table_id text
+  processed_at timestamptz [not null]
+  Note: 'Giao dịch Sepay VietQR đã đối khớp chống xử lý trùng webhook'
+}
+
+Table app_settings {
+  key text [pk]
+  value jsonb [not null]
+  updated_by uuid
+  updated_at timestamptz [not null]
+  Note: 'Cấu hình toàn hệ thống (AI settings, feature flags, mẫu in, VAT...)'
+}
+
+Table auth_otp_codes {
+  username text [pk]
+  email text
+  phone text
+  method text [not null]
+  otp_hash text [not null]
+  used_supabase_otp boolean [not null]
+  verified boolean [not null]
+  failed_attempts integer [not null]
+  max_attempts integer [not null]
+  expires_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  Note: 'Mã OTP xác thực đổi/quên mật khẩu qua email hoặc điện thoại'
+}
+
+Table "auth"."users" {
+  id uuid [pk]
+  email text
+  Note: 'Bảng tài khoản xác thực của Supabase Auth (cấp JWT cho RLS)'
+}
+
+// ============================================================================
+// QUAN HỆ GIỮA CÁC BẢNG (FOREIGN KEYS & LOGICAL REFS)
+// ============================================================================
+// 1. Khóa ngoại cứng (Enforced PostgreSQL FK Constraints)
+Ref fk_hoadondetail_hoadon: "HOADONDETAIL"."IDHOADON" > "HOADON"."IDHOADON" [delete: cascade, update: cascade]
+Ref fk_hoadondetail_dmhh: "HOADONDETAIL"."IDSP" >? "DMHH"."IDSP" [delete: set null, update: cascade]
+Ref fk_cauhinh_dmhh: "CAUHINH"."IDSP" > "DMHH"."IDSP" [delete: cascade, update: cascade]
+Ref fk_cauhinh_nguyenlieu: "CAUHINH"."IDNguyenLieu" > "NGUYENLIEU"."IDNguyenLieu" [delete: cascade, update: cascade]
+Ref fk_kho_ledger_nguyenlieu: "KHO_LEDGER"."id_nguyen_lieu" > "NGUYENLIEU"."IDNguyenLieu" [delete: cascade, update: cascade]
+Ref fk_pos_orders_dsban: "pos_orders"."table_id" >? "DSBAN"."IDBAN" [delete: set null, update: cascade]
+Ref fk_pos_cart_drafts_auth: "pos_cart_drafts"."updated_by" >? "auth"."users".id
+Ref fk_app_settings_auth: "app_settings"."updated_by" >? "auth"."users".id
+
+// 2. Liên kết nghiệp vụ (Logical Relationships — cho phép NULL khi là Khách lẻ, đơn mang về, hoặc log vãng lai)
+Ref ref_hoadon_dsban: "HOADON"."IDBAN" >? "DSBAN"."IDBAN"
+Ref ref_hoadon_khachhang: "HOADON"."Mã khách hàng" >? "KHACHHANG"."IDKHACHHANG"
+Ref ref_pos_orders_hoadon: "pos_orders"."invoice_id" >? "HOADON"."IDHOADON"
+Ref ref_pos_cart_drafts_dsban: "pos_cart_drafts"."table_id" - "DSBAN"."IDBAN"
+Ref ref_sepay_hoadon: "sepay_processed_transactions"."matched_invoice_id" >? "HOADON"."IDHOADON"
+Ref ref_ai_audit_dsnv: "ai_audit_logs"."staff_id" >? "DSNV"."username"
+Ref ref_feedback_dsnv: "support_feedbacks"."username" > "DSNV"."username"
+Ref ref_otp_dsnv: "auth_otp_codes"."username" - "DSNV"."username"
+
+// ============================================================================
+// NHÓM BẢNG TRỰC QUAN TRÊN DBDIAGRAM.IO (4 TABLE GROUPS)
+// ============================================================================
+TableGroup POS_And_QR {
+  DSBAN
+  DMHH
+  HOADON
+  HOADONDETAIL
+  pos_orders
+  pos_cart_drafts
+}
+
+TableGroup Inventory_And_BOM {
+  NHACUNGCAP
+  NGUYENLIEU
+  CAUHINH
+  NHAPXUATKHO
+  KIEMKEKHO
+  KHO_LEDGER
+}
+
+TableGroup CRM_And_Staff {
+  KHACHHANG
+  DSNV
+}
+
+TableGroup AI_Security_And_System {
+  ai_audit_logs
+  support_feedbacks
+  sepay_processed_transactions
+  app_settings
+  auth_otp_codes
+}

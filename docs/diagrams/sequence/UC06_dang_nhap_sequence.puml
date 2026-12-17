@@ -4,34 +4,52 @@ hide footbox
 autonumber
 
 actor "Nhân sự\nnội bộ" as User
-boundary "Màn hình\nđăng nhập" as UI
-control "Dịch vụ\nxác thực" as Auth
-entity "CSDL\n(Nhân sự)" as DB
+boundary "Màn hình\nĐăng nhập" as UI
+control "Dịch vụ\nXác thực & API" as Auth
+entity "Supabase Auth\n(auth.users & JWT)" as SupaAuth
+database "PostgreSQL\n(DSNV & auth_otp_codes)" as DB
 
-User -> UI : Nhập tài khoản,\nmật khẩu
+== 1. Đăng nhập tài khoản nhân viên ==
+User -> UI : Nhập tài khoản, mật khẩu
 activate UI
-UI -> Auth : Gửi thông tin\nxác thực
+UI -> Auth : Gửi thông tin đăng nhập
 activate Auth
-Auth -> DB : Đối chiếu\ntài khoản
-activate DB
-alt E1
-  DB --> Auth : Không khớp
+Auth -> SupaAuth : signInWithPassword()
+activate SupaAuth
+
+alt Sai tài khoản hoặc mật khẩu
+  SupaAuth --> Auth : Từ chối xác thực
+  deactivate SupaAuth
+  Auth --> UI : Báo sai thông tin đăng nhập
+  UI --> User : Yêu cầu nhập lại
+else Xác thực thành công
+  SupaAuth --> Auth : Cấp Access JWT & Session
+  deactivate SupaAuth
+  Auth -> DB : Đọc hồ sơ & Phân quyền từ DSNV
+  activate DB
+  DB --> Auth : Trả vai trò RBAC & Quyền View
   deactivate DB
-  Auth --> UI : Báo sai thông tin
-  UI --> User : Nhập lại
-else Đúng tài khoản
-  DB --> Auth : Trả hồ sơ, quyền
-  deactivate DB
-  Auth -> Auth : Tạo phiên và\nghi cookie
-  opt Giới hạn 1 máy
-    Auth -> DB : Thu hồi phiên cũ
+  opt Kiểm soát 1 thiết bị / phiên duy nhất
+    Auth -> DB : Đăng ký session_id & thu hồi phiên cũ
     activate DB
-    DB --> Auth : Đã thu hồi
+    DB --> Auth : Đã cập nhật phiên
     deactivate DB
   end
-  Auth --> UI : Thành công
-  UI --> User : Mở trang đích\nhoặc dashboard
+  Auth --> UI : Ghi cookie phiên & đồng bộ tài khoản\n(phát sự kiện h2_auth_changed)
+  UI --> User : Mở trang đích / Dashboard
 end
 deactivate Auth
+
+opt Quên mật khẩu / Đổi mật khẩu qua OTP
+  User -> UI : Yêu cầu gửi mã OTP (Email / SĐT)
+  UI -> Auth : POST /api/auth/otp
+  activate Auth
+  Auth -> DB : Lưu otp_hash, hạn dùng & số lần thử\nvào auth_otp_codes
+  activate DB
+  DB --> Auth : Đã lưu OTP băm
+  deactivate DB
+  Auth --> UI : Gửi mã OTP & xác thực cập nhật mật khẩu
+  deactivate Auth
+end
 deactivate UI
 @enduml

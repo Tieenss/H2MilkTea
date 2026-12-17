@@ -2,9 +2,9 @@
 !include ../style.puml
 left to right direction
 skinparam RoundCorner 0
-skinparam ArrowColor #000000
-skinparam ArrowFontColor #000000
-skinparam nodesep 82
+skinparam ArrowColor #222222
+skinparam ArrowFontColor #111111
+skinparam nodesep 64
 skinparam ranksep 48
 skinparam linetype polyline
 
@@ -16,6 +16,9 @@ class "SanPham\n<<DMHH>>" as SP {
   giaVon : Decimal
   donGia : Decimal
   trangThai : String
+  --
+  + tinhGiaVonBOM() : Decimal
+  + kiemTraTrangThaiBan() : Boolean
 }
 
 class "DinhMucCongThuc\n<<CAUHINH>>" as DM {
@@ -26,6 +29,8 @@ class "DinhMucCongThuc\n<<CAUHINH>>" as DM {
   donViSuDung : String
   heSoQuyDoi : Decimal
   soLuongQuyDoi : Decimal
+  --
+  + quyDoiVeDonViGoc() : Decimal
 }
 
 class "NguyenLieu\n<<NGUYENLIEU>>" as NL {
@@ -35,6 +40,25 @@ class "NguyenLieu\n<<NGUYENLIEU>>" as NL {
   donViCoSo : String
   heSoQuyDoi : Decimal
   soLuongCanhBao : Decimal
+  soLuongTon : Decimal
+  donGiaNhapGanNhat : Decimal
+  --
+  + kiemTraCanhBaoTon() : Boolean
+  + capNhatTonKho(delta) : void
+}
+
+class "SoCaiKho\n<<KHO_LEDGER>>" as LEDGER {
+  id : Long
+  idNguyenLieu : String
+  loaiBienDong : String
+  soLuongThayDoi : Decimal
+  tonTruoc : Decimal
+  tonSau : Decimal
+  refType : String
+  refId : String
+  --
+  + ghiButToan(loai, delta) : void
+  + truyVetChungTu() : String
 }
 
 class "NhaCungCap\n<<NHACUNGCAP>>" as NCC {
@@ -44,6 +68,8 @@ class "NhaCungCap\n<<NHACUNGCAP>>" as NCC {
   email : String
   trangThai : String
   danhGia : Decimal
+  --
+  + capNhatLichSuDat() : void
 }
 
 class "PhieuNhapXuatKho\n<<NHAPXUATKHO>>" as NXK {
@@ -55,6 +81,9 @@ class "PhieuNhapXuatKho\n<<NHAPXUATKHO>>" as NXK {
   tongTien : Decimal
   trangThai : String
   chiTiet : JSON
+  --
+  + duyetPhieuKho() : void
+  + tinhTongTienPhieu() : Decimal
 }
 
 class "PhieuKiemKeKho\n<<KIEMKEKHO>>" as KKK {
@@ -66,11 +95,15 @@ class "PhieuKiemKeKho\n<<KIEMKEKHO>>" as KKK {
   tongMatHang : Integer
   tongGiaTri : Decimal
   chiTiet : JSON
+  --
+  + doiSoatChenhLech() : Decimal
+  + chotBienBanKiemKe() : void
 }
 
-SP "1" -- "0..*" DM : định mức
+SP "1" -- "0..*" DM : định mức BOM
 DM "0..*" -- "1" NL : sử dụng
+NL "1" -- "0..*" LEDGER : ghi sổ cái
 NCC "0..1" -- "0..*" NXK : cung cấp
-NXK "0..*" --> "1..*" NL : cập nhật
-KKK "0..*" --> "1..*" NL : đối soát
+NXK "1" ..> "1..*" LEDGER : sinh biến động
+KKK "1" ..> "0..*" LEDGER : điều chỉnh tồn
 @enduml

@@ -2,37 +2,45 @@
 !include ../style.puml
 left to right direction
 skinparam linetype polyline
-skinparam nodesep 36
-skinparam ranksep 68
+skinparam nodesep 34
+skinparam ranksep 64
 
-node "Thiết bị người dùng\n<<Device>>" {
-  [Máy in nhiệt\n& Tem LAN] as Printer
-  [Máy POS &\nMàn hình KDS] as ClientPOS
-  [Điện thoại\nquét mã QR] as ClientQR
-  ClientPOS -up-> Printer : In LAN
+node "Thiết bị tại Quán\n<<Device>>" {
+  [Máy in nhiệt\n& Tem LAN (TCP/IP)] as Printer
+  [Local Print Bridge\n(Node.js :18181)] as PrintBridge
+  [Máy POS &\nMàn hình Bếp KDS] as ClientPOS
+  [Điện thoại Khách\nquét QR] as ClientQR
+
+  ClientPOS -up-> PrintBridge : HTTP Local\n(Fallback Browser)
+  PrintBridge -up-> Printer : ESC/POS\nqua LAN
 }
 
 node "Vercel Cloud\n<<ExecutionEnvironment>>" {
-  [Web SSR &\nMiddleware] as WebApp
-  [38 tệp API\n(37 hoạt động)] as APIServer
+  [Web SSR &\nMiddleware Proxy] as WebApp
+  [Next.js API Routes\n(App & Pages API)] as APIServer
   WebApp -down-> APIServer : Nội bộ
 }
 
 node "Supabase Cloud\n<<Cloud>>" {
-  [Auth &\nRealtime] as RT
-  database "PostgreSQL 15\n(16 bảng, 3 RPC)" as PG
+  [Supabase Auth (JWT)\n& Realtime] as RT
+  database "PostgreSQL 15\n(19 bảng, 9 Functions/RPC)" as PG
 }
 
-node "Dịch vụ ngoài\n<<External>>" {
-  [Google Gemini\n(2.5 Flash)] as Gemini
-  [SePay Webhook\n& Cloudinary] as ThirdParty
+node "Dịch vụ Ngoài\n<<External>>" {
+  [Google Gemini API\n(2.5 Flash)] as Gemini
+  [Cloudinary CDN] as Cloudinary
+  [SePay VietQR] as SePay
 }
 
 ClientPOS --> WebApp : HTTPS
 ClientQR --> WebApp : HTTPS
-ClientPOS <-right-> RT : WebSocket
-APIServer --> PG : SQL/RPC
-APIServer --> RT : Broadcast
-APIServer -right-> Gemini : HTTPS
-ThirdParty -left-> APIServer : Webhook
+ClientPOS <--> RT : WebSocket
+ClientQR <--> RT : WebSocket
+
+APIServer --> PG : SQL / RPC ACID
+APIServer --> RT : Auth / Broadcast
+APIServer --> Gemini : HTTPS LLM
+APIServer --> Cloudinary : Upload ảnh
+ClientQR --> Cloudinary : Tải ảnh CDN
+SePay --> APIServer : HTTPS Webhook
 @enduml

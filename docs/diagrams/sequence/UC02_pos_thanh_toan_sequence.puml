@@ -3,51 +3,67 @@
 hide footbox
 autonumber
 
-actor "Thu ngân /\nPOS" as Staff
+actor "Thu ngân /\nKhách hàng" as Staff
 boundary "Màn hình\nPOS" as UI
-control "Bộ xử lý\nthanh toán" as API
-entity "CSDL\n(Hàm RPC)" as DB
+control "API POS &\nSePay Webhook" as API
+database "PostgreSQL\n(RPC ACID & Kho)" as DB
 entity "SePay /\nRealtime" as SP
 
-Staff -> UI : Thêm món vào bàn
+== 1. Đồng bộ giỏ hàng tạm theo OCC Version ==
+Staff -> UI : Thêm/sửa món vào bàn
 activate UI
-UI -> API : Lưu giỏ theo\nphiên bản
+UI -> API : Lưu giỏ kèm version (OCC)
 activate API
-alt E1
-  API --> UI : Báo lệch phiên bản
-  UI --> Staff : Tải lại giỏ
-else Khớp
-  API -> DB : Lưu giỏ tạm
+alt Lệch version (HTTP 409)
+  API --> UI : Trả snapshot mới nhất
+  UI --> Staff : Đồng bộ lại giỏ hàng
+else Khớp version
+  API -> DB : Cập nhật pos_cart_drafts\n(version + 1)
   activate DB
-  DB --> API : Tăng phiên bản
+  DB --> API : Trả version mới
   deactivate DB
   API --> UI : Đã đồng bộ
 end
 deactivate API
-Staff -> UI : Bấm thanh toán
-UI -> API : Yêu cầu lập hóa đơn
-activate API
-alt E2
-  API --> UI : Lỗi giỏ / trùng mã
-  UI --> Staff : Hiện cảnh báo
-else Hợp lệ
-  API -> API : Kiểm toán định mức BOM
-  API -> DB : Gọi pos_pay_order\n(khóa bàn, lập HĐ, trả bàn)
-  activate DB
-  DB --> API : Trả mã hóa đơn
-  deactivate DB
-  API --> UI : Thành công
-  UI --> Staff : In hóa đơn
-end
-deactivate API
-opt Đối soát chuyển khoản SePay
+
+== 2. Thanh toán hóa đơn (Tiền mặt / VietQR SePay) ==
+Staff -> UI : Bấm Thanh toán\n(kèm idempotency_key)
+alt Thanh toán Tiền mặt / Ví tại quầy
+  UI -> API : POST /api/pos/checkout
+  activate API
+else Chuyển khoản VietQR (SePay)
+  UI --> Staff : Hiển thị mã VietQR\n(nội dung theo bàn/đơn)
   SP ->> API : Webhook biến động số dư
   activate API
-  API -> DB : Cập nhật hóa đơn &\ntrạng thái bàn
+  API -> DB : Kiểm tra trùng giao dịch\n(sepay_processed_transactions)
   activate DB
-  DB --> API : Đã đối soát
+  DB --> API : Giao dịch hợp lệ (chưa xử lý)
   deactivate DB
-  API ->> UI : Phát sự kiện đã nhận tiền
+end
+
+alt Trùng idempotency_key hoặc giỏ rỗng
+  API --> UI : Từ chối lập đơn trùng
+  UI --> Staff : Hiện thông báo đối soát
+else Hợp lệ
+  API -> DB : Gọi RPC pos_pay_order(payload)\n1. Tạo HOADON + HOADONDETAIL\n2. Cập nhật pos_orders (1:N)\n3. Trừ tồn NGUYENLIEU theo CAUHINH (BOM)\n4. Ghi KHO_LEDGER & cộng điểm KHACHHANG
+  activate DB
+  DB --> API : Commit ACID & trả IDHOADON
+  deactivate DB
+  API ->> SP : Broadcast Realtime trả bàn
+  API --> UI : Thanh toán thành công
+  UI --> Staff : In hóa đơn (Print Bridge / LAN)
+end
+deactivate API
+
+opt Hủy hóa đơn & Hoàn kho (Quản lý / Admin)
+  Staff -> UI : Yêu cầu hủy hóa đơn kèm lý do
+  UI -> API : POST /api/invoices/cancel
+  activate API
+  API -> DB : Gọi RPC pos_cancel_invoice()\n(Đổi trạng thái, hoàn kho BOM & ghi HOAN_KHO_HUY_DON)
+  activate DB
+  DB --> API : Đã hoàn tồn kho & khóa sổ cái
+  deactivate DB
+  API --> UI : Xác nhận đã hủy hóa đơn
   deactivate API
 end
 deactivate UI

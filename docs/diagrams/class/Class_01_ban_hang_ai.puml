@@ -1,51 +1,97 @@
 @startuml
 !include ../style.puml
 skinparam RoundCorner 0
-skinparam ArrowColor #000000
-skinparam ArrowFontColor #000000
-skinparam nodesep 60
-skinparam ranksep 50
+skinparam ArrowColor #222222
+skinparam ArrowFontColor #111111
+skinparam nodesep 46
+skinparam ranksep 46
 skinparam linetype polyline
 
 class "NhanVien\n<<DSNV>>" as NV {
   tenDangNhap : String
   hoVaTen : String
   phanQuyen : String
+  --
+  + dangNhap() : Session
+  + kiemTraQuyen(chucNang) : Boolean
 }
 
-class "NhatKyAI\n<<ai_audit_logs>>" as NK {
-  id : UUID
-  maNhanVien : String
-  tinNhanGoc : String
-  nguonXuLy : String
-  trangThai : String
-  doTreMs : Integer
+class "MaOTP\n<<auth_otp_codes>>" as OTP {
+  username : String
+  method : String
+  expiresAt : DateTime
+  --
+  + taoMaOTP() : String
+  + xacThucOTP(ma) : Boolean
 }
 
 class "CauHinhHeThong\n<<app_settings>>" as CH {
   khoaCauHinh : String
   giaTri : JSON
+  updatedBy : UUID
+  --
+  + capNhatCauHinh() : void
+}
+
+class "NhatKyAI\n<<ai_audit_logs>>" as NK {
+  id : String
+  staffId : String
+  rawMessage : String
+  source : String
+  status : String
+  latencyMs : Integer
+  --
+  + ghiNhanAudit() : void
+  + capNhatTrangThaiDuyet() : void
+}
+
+class "PhieuPhanHoi\n<<support_feedbacks>>" as FB {
+  id : UUID
+  ticketCode : String
+  category : String
+  severity : String
+  status : String
+  --
+  + taoPhieuHoTro() : Ticket
+  + dongPhieu() : void
 }
 
 class "DonHang\n<<pos_orders>>" as DH {
   id : UUID
-  nguonDon : String
-  idBan : String
-  tongTien : Decimal
-  trangThaiDon : String
-  trangThaiBep : String
-  trangThaiTT : String
-  idHoaDon : String
+  source : String
+  tableId : String
+  totalAmount : Decimal
+  orderStatus : String
+  kitchenStatus : String
+  paymentStatus : String
+  invoiceId : String
+  --
+  + duyetDonQR() : void
+  + capNhatTrangThaiBep() : void
 }
 
 class "HoaDon\n<<HOADON>>" as HD {
   idHoaDon : String
   idBan : String
+  maKhachHang : String
   ngayLap : String
   tongTien : Decimal
   loaiThanhToan : String
   trangThai : String
-  khoaChongTrung : String
+  idempotencyKey : String
+  --
+  + tinhTongTien() : Decimal
+  + thanhToanACID() : void
+  + huyHoaDon(lyDo) : void
+}
+
+class "GiaoDichSepay\n<<sepay_processed_transactions>>" as SP {
+  txId : String
+  gateway : String
+  transferAmount : Decimal
+  matchedInvoiceId : String
+  --
+  + doiKhopWebhook() : Boolean
 }
 
 class "KhachHang\n<<KHACHHANG>>" as KH {
@@ -53,12 +99,18 @@ class "KhachHang\n<<KHACHHANG>>" as KH {
   soDienThoai : String
   loaiKhachHang : String
   diemTichLuy : Decimal
+  tongChiTieu : Decimal
+  --
+  + congDiemThuong(tien) : void
+  + capNhatHangThanhVien() : void
 }
 
 class "GioHangTam\n<<pos_cart_drafts>>" as GH {
-  idBan : String
-  danhSachMon : JSON
-  phienBan : Integer
+  tableId : String
+  cart : JSON
+  version : Long
+  --
+  + capNhatTheoOCC(ver) : Boolean
 }
 
 class "BanPhucVu\n<<DSBAN>>" as BAN {
@@ -66,36 +118,43 @@ class "BanPhucVu\n<<DSBAN>>" as BAN {
   tenBan : String
   khuVuc : String
   trangThai : String
+  --
+  + kiemTraHoatDong() : Boolean
 }
 
 class "ChiTietHoaDon\n<<HOADONDETAIL>>" as CT {
   idChiTietHD : String
+  idHoaDon : String
   idSanPham : String
   soLuong : Decimal
   donGia : Decimal
   thanhTien : Decimal
+  --
+  + tinhThanhTien() : Decimal
 }
 
-' Hàng 1: CH - NV - NK
-NV "1" -left-> "0..*" CH : cấu hình
-NV "1" -right- "0..*" NK : ghi
+class "SanPham\n<<DMHH>>" as SP_REF {
+  idSanPham : String
+  tenSanPham : String
+  donGia : Decimal
+  --
+  + layDonGiaBan() : Decimal
+}
 
-' Hàng 2: KH - HD - DH
-NV "1" -down- "0..*" HD : lập
-NV "1" -down- "0..*" DH : duyệt
-KH "0..1" -right- "0..*" HD : mua
-HD "0..1" -right- "0..1" DH : xuất
+NV "1" -- "0..1" OTP : xác thực
+NV "1" -- "0..*" NK : ra lệnh AI
+NV "1" -- "0..*" FB : gửi phản hồi
+NV "0..1" -- "0..*" CH : quản trị
 
-' Hàng 3: CT - BAN - GH
-HD "1" *-down- "1..*" CT : gồm
-HD "0..*" -down- "1" BAN : phát sinh
-DH "0..*" -down- "1" BAN : tại bàn
-BAN "1" -right- "0..1" GH : giữ
+NV "0..1" -- "0..*" HD : lập hóa đơn
+NV "0..1" -- "0..*" DH : duyệt đơn
+KH "0..1" -- "0..*" HD : tích điểm
+HD "0..1" -- "0..*" DH : gộp thanh toán
+HD "0..1" -- "0..*" SP : đối khớp VietQR
 
-CH -[hidden]down- KH
-NK -[hidden]down- DH
-KH -[hidden]down- CT
-DH -[hidden]down- GH
-CT -[hidden]right- BAN
-BAN -[hidden]right- GH
+HD "1" *-- "1..*" CT : gồm
+CT "0..*" --> "0..1" SP_REF : bán món
+HD "0..*" -- "0..1" BAN : tại bàn
+DH "0..*" -- "0..1" BAN : đặt tại
+BAN "1" -- "0..1" GH : giữ giỏ
 @enduml

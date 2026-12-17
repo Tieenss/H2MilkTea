@@ -3,9 +3,9 @@
 skinparam dpi 220
 skinparam linetype polyline
 skinparam defaultFontSize 14
-skinparam ArrowFontSize 13
-skinparam nodesep 22
-skinparam ranksep 28
+skinparam ArrowFontSize 12
+skinparam nodesep 24
+skinparam ranksep 30
 skinparam RoundCorner 4
 skinparam entity {
   BackgroundColor #FFFFFF
@@ -14,59 +14,75 @@ skinparam entity {
   FontColor #111111
 }
 
-' === NHÓM 1: NHÂN SỰ, HỆ THỐNG, AI & HỖ TRỢ QA ===
+' === NHÓM 1: NHÂN SỰ, XÁC THỰC, AI & HỖ TRỢ QA ===
+entity "auth.users\n(Supabase Auth)" as AUTH {
+  * id : uuid <<PK>>
+  --
+  email : text
+}
+
 entity "DSNV" as DSNV {
   * username : text <<PK>>
   --
-  Họ và Tên : text
+  * Họ và Tên : text
   Phân quyền : text
   Chức vụ : text
   Email : text
 }
 
+entity "auth_otp_codes" as OTP {
+  * username : text <<PK,FK>>
+  --
+  * method : text
+  * otp_hash : text
+  * verified : boolean
+  * expires_at : timestamptz
+}
+
 entity "app_settings" as APP {
   * key : text <<PK>>
   --
-  value : jsonb
+  * value : jsonb
   updated_by : uuid <<FK>>
-  updated_at : timestamptz
+  * updated_at : timestamptz
 }
 
 entity "ai_audit_logs" as AI {
-  * id : uuid <<PK>>
+  * id : text <<PK>>
   --
   staff_id : text
   staff_role : text
-  raw_message : text
-  source : text
-  status : text
+  * raw_message : text
+  * source : text
+  * status : text
   latency_ms : integer
 }
 
 entity "support_feedbacks" as SUP {
   * id : uuid <<PK>>
   --
-  ticket_code : text <<UQ>>
-  username : text
-  category : text
-  severity : text
-  status : text
+  * ticket_code : text <<UQ>>
+  * username : text
+  * category : text
+  * severity : text
+  * status : text
 }
 
-' === NHÓM 2: BÁN HÀNG POS, BÀN & ĐƠN QR ===
+' === NHÓM 2: BÁN HÀNG POS, BÀN, ĐƠN QR & VIETQR ===
 entity "KHACHHANG" as KH {
   * IDKHACHHANG : text <<PK>>
   --
-  Tên khách hàng : text
+  * Tên khách hàng : text
   Số điện thoại : text
   Loại khách hàng : text
   Điểm tích lũy : numeric
+  Tổng chi tiêu : numeric
 }
 
 entity "DSBAN" as BAN {
   * IDBAN : text <<PK>>
   --
-  Tên bàn : text
+  * Tên bàn : text
   Khu vực : text
   Sức chứa tối đa : numeric
   Trạng thái : text
@@ -75,42 +91,43 @@ entity "DSBAN" as BAN {
 entity "pos_cart_drafts" as CART {
   * table_id : text <<PK,FK>>
   --
-  cart : jsonb
+  * cart : jsonb
   selected_customer : jsonb
-  version : bigint
-  updated_by : uuid
+  * version : bigint
+  updated_by : uuid <<FK>>
 }
 
 entity "pos_orders" as ORD {
   * id : uuid <<PK>>
   --
-  source : text
+  * source : text
   table_id : text <<FK>>
-  order_status : text
-  kitchen_status : text
-  payment_status : text
+  * order_status : text
+  * kitchen_status : text
+  * payment_status : text
   invoice_id : text
   tracking_token : text <<UQ>>
-  idempotency_key : text <<UQ>>
+  * idempotency_key : text <<UQ>>
 }
 
 entity "HOADON" as HD {
   * IDHOADON : text <<PK>>
   --
-  IDBAN : text <<FK>>
+  IDBAN : text
+  Mã khách hàng : text
   Nhân viên : text
-  Khách hàng : text
   Ngày : text
   Tổng tiền : numeric
   Loại thanh toán : text
   Trạng thái : text
   idempotency_key : text <<UQ>>
+  sepay_tx_id : text <<UQ>>
 }
 
 entity "HOADONDETAIL" as HDT {
   * IDHOADONDETAIL : text <<PK>>
   --
-  IDHOADON : text <<FK>>
+  * IDHOADON : text <<FK>>
   IDSP : text <<FK>>
   Tên sản phẩm : text
   Đơn giá : numeric
@@ -118,23 +135,33 @@ entity "HOADONDETAIL" as HDT {
   Thành tiền : numeric
 }
 
-' === NHÓM 3: DANH MỤC, CÔNG THỨC BOM & KHO ===
+entity "sepay_processed_transactions" as SEPAY {
+  * tx_id : text <<PK>>
+  --
+  gateway : text
+  account_number : text
+  * transfer_amount : numeric
+  matched_invoice_id : text
+  * processed_at : timestamptz
+}
+
+' === NHÓM 3: DANH MỤC, CÔNG THỨC BOM & SỔ CÁI KHO ===
 entity "DMHH" as DMHH {
   * IDSP : text <<PK>>
   --
-  Tên sản phẩm : text
+  * Tên sản phẩm : text
   Loại sản phẩm : text
   Đơn vị tính : text
   Giá vốn : numeric
-  Đơn giá : numeric
+  * Đơn giá : numeric
   Trạng thái : text
 }
 
 entity "CAUHINH" as BOM {
   * IDCauHinh : text <<PK>>
   --
-  IDSP : text <<FK>>
-  IDNguyenLieu : text <<FK>>
+  * IDSP : text <<FK>>
+  * IDNguyenLieu : text <<FK>>
   Số lượng cần : numeric
   Hệ số quy đổi : numeric
   Số lượng quy đổi : numeric
@@ -143,17 +170,19 @@ entity "CAUHINH" as BOM {
 entity "NGUYENLIEU" as NL {
   * IDNguyenLieu : text <<PK>>
   --
-  Tên nguyên liệu : text
+  * Tên nguyên liệu : text
   Đơn vị tính : text
   Đơn vị cơ sở : text
   Hệ số quy đổi : numeric
   Số lượng cảnh báo : numeric
+  * Số lượng tồn : numeric
+  * Đơn giá nhập gần nhất : numeric
 }
 
 entity "NHACUNGCAP" as NCC {
   * IDNhaCungCap : text <<PK>>
   --
-  TenNhaCungCap : text
+  * TenNhaCungCap : text
   SoDienThoai : text
   TrangThai : text
   DanhGia : numeric
@@ -180,23 +209,42 @@ entity "KIEMKEKHO" as KKK {
   ChiTiet : jsonb
 }
 
-' === QUAN HỆ LIÊN KẾT ===
-DSNV ||--o{ AI : "ghi"
-DSNV ||--o{ SUP : "gửi"
-DSNV ||--o{ APP : "cập nhật"
-DSNV ||--o{ HD : "lập"
+entity "KHO_LEDGER" as LEDGER {
+  * id : bigint <<PK>>
+  --
+  * id_nguyen_lieu : text <<FK>>
+  * loai_bien_dong : text
+  * so_luong_thay_doi : numeric
+  * ton_truoc : numeric
+  * ton_sau : numeric
+  ref_type : text
+  ref_id : text
+}
 
-KH |o--o{ HD : "mua"
+' === QUAN HỆ LIÊN KẾT (19 BẢNG PUBLIC + AUTH.USERS) ===
+AUTH |o--o{ CART : "cập nhật (FK)"
+AUTH |o--o{ APP : "cập nhật (FK)"
+
+DSNV ||--o| OTP : "xác thực OTP"
+DSNV |o--o{ AI : "ra lệnh AI"
+DSNV ||--o{ SUP : "gửi báo lỗi"
+DSNV |o--o{ HD : "thu ngân lập"
+
+KH |o--o{ HD : "tích điểm"
 BAN ||--o| CART : "giữ giỏ"
-BAN ||--o{ ORD : "tại bàn"
-BAN ||--o{ HD : "phát sinh"
-ORD |o--o| HD : "chốt"
-HD ||--|{ HDT : "gồm"
+BAN |o--o{ ORD : "tại bàn (FK)"
+BAN |o--o{ HD : "phát sinh"
+HD |o--o{ ORD : "gộp thanh toán (1:N)"
+HD |o--o{ SEPAY : "đối khớp VietQR"
+HD ||--|{ HDT : "gồm chi tiết (FK)"
 
-DMHH ||--o{ HDT : "bán"
-DMHH ||--o{ BOM : "định mức"
-NL ||--o{ BOM : "dùng trong"
+DMHH |o--o{ HDT : "sản phẩm bán (FK)"
+DMHH ||--o{ BOM : "định mức (FK)"
+NL ||--o{ BOM : "dùng trong (FK)"
+NL ||--o{ LEDGER : "biến động tồn (FK)"
+
+HD |o--o{ LEDGER : "trừ BOM / hoàn hủy"
 NCC |o--o{ NXK : "cung cấp"
-NXK }o..o{ NL : "chi tiết JSON"
-KKK }o..o{ NL : "đối soát JSON"
+NXK ||--o{ LEDGER : "phiếu nhập/xuất"
+KKK ||--o{ LEDGER : "điều chỉnh kiểm kê"
 @enduml
