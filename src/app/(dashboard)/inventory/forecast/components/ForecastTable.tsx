@@ -11,7 +11,7 @@ interface ForecastTableProps {
   canEdit: boolean;
 }
 
-export function ForecastTable({ data, loading, canEdit }: ForecastTableProps) {
+export function ForecastTable({ data, loading }: ForecastTableProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">

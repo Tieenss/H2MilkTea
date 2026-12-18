@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Package, Plus, Upload, Copy, Eye, Sparkles, CopyCheck } from 'lucide-react';
+import { Package, Plus, Copy, Eye, Sparkles, CopyCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -36,7 +36,6 @@ export default function ProductPage() {
     products,
     addProduct,
     updateProduct,
-    copyProduct,
     deleteProduct,
     removeDuplicateIndices,
     addMultipleProducts,

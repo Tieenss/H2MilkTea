@@ -36,7 +36,6 @@ import {
   CheckCircle2,
   Info,
   Eye,
-  HardDrive,
   Activity,
   Clock,
   Users,
@@ -61,7 +60,6 @@ import {
   ClipboardCheck,
   ArrowLeftRight,
   UserCheck,
-  Bot,
 } from 'lucide-react';
 import AuthUtils, { DataActivityLogItem } from '@/utils/authUtils';
 import GoogleDriveSync from '@/components/sync/GoogleDriveSync';

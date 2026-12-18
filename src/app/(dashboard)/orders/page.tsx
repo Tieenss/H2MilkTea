@@ -90,7 +90,7 @@ function deduplicateInvoiceDetails(details: InvoiceDetail[]): InvoiceDetail[] {
 
 export default function InvoiceManagementPage() {
   const router = useRouter();
-  const { markOrdersAsRead, unreadOrdersCount } = useTodayOrdersContext();
+  const { markOrdersAsRead } = useTodayOrdersContext();
   const {
     invoices,
     invoiceDetails,

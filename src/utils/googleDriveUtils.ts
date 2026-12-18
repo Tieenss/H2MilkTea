@@ -1,10 +1,49 @@
 // utils/googleDriveUtils.ts
 import { GOOGLE_DRIVE_CONFIG } from '@/config/googleDrive';
 
+interface GoogleTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
+  error_description?: string;
+}
+
+interface GoogleOAuthError {
+  type?: string;
+  error?: string;
+  code?: string;
+  message?: string;
+}
+
+interface GoogleTokenClient {
+  callback: (response: GoogleTokenResponse) => void | Promise<void>;
+  error_callback: (err: GoogleOAuthError) => void;
+  requestAccessToken: (overrideConfig?: { prompt?: string; hint?: string }) => void;
+}
+
+interface GoogleUserInfo {
+  email?: string;
+  name?: string;
+  picture?: string;
+}
+
+interface GoogleNamespace {
+  accounts?: {
+    oauth2?: {
+      initTokenClient: (cfg: {
+        client_id: string;
+        scope: string;
+        callback: (response: GoogleTokenResponse) => void;
+        error_callback: (err: GoogleOAuthError) => void;
+      }) => GoogleTokenClient;
+    };
+  };
+}
+
 declare global {
   interface Window {
-    google: any;
-    gapi: any;
+    google?: GoogleNamespace;
+    gapi?: Record<string, unknown>;
   }
 }
 
@@ -29,11 +68,11 @@ export interface GoogleDriveFile {
 class GoogleDriveUtils {
   private isInitialized = false;
   private accessToken: string | null = null;
-  private tokenClient: any = null;
+  private tokenClient: GoogleTokenClient | null = null;
   private initializedClientId: string | null = null;
   private folderId: string | null = null;
   private initializationError: string | null = null;
-  private autoBackupIntervalId: any = null;
+  private autoBackupIntervalId: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     GOOGLE_DRIVE_CONFIG.onClientIdChange(() => {
@@ -124,7 +163,7 @@ class GoogleDriveUtils {
           client_id: currentClientId,
           scope: GOOGLE_DRIVE_CONFIG.SCOPES,
           callback: () => {}, // Sẽ override theo từng promise request
-          error_callback: (err: any) => {
+          error_callback: (err: GoogleOAuthError) => {
             console.error('Google OAuth popup error:', err);
           },
         });
@@ -135,9 +174,10 @@ class GoogleDriveUtils {
         this.initializationError = 'Không thể nạp Google Identity Services (GIS)';
         return false;
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error initializing Google API:', error);
-      this.initializationError = error.message || 'Lỗi khởi tạo không xác định';
+      this.initializationError =
+        error instanceof Error ? error.message : 'Lỗi khởi tạo không xác định';
       return false;
     }
   }
@@ -185,7 +225,7 @@ class GoogleDriveUtils {
   }
 
   // 2. Đăng nhập và xin cấp quyền OAuth2 Access Token
-  async signIn(): Promise<{ success: boolean; user?: any; error?: string }> {
+  async signIn(): Promise<{ success: boolean; user?: GoogleUserInfo; error?: string }> {
     try {
       const currentClientId = GOOGLE_DRIVE_CONFIG.CLIENT_ID;
 
@@ -199,10 +239,11 @@ class GoogleDriveUtils {
         }
       }
 
+      const client = this.tokenClient;
       return new Promise((resolve) => {
         let isSettled = false;
 
-        this.tokenClient.callback = async (response: any) => {
+        client.callback = async (response: GoogleTokenResponse) => {
           if (isSettled) return;
           isSettled = true;
 
@@ -227,13 +268,13 @@ class GoogleDriveUtils {
           const expiresAt = Date.now() + expiresIn * 1000;
 
           // Lấy thông tin tài khoản user
-          let userInfo: any = {};
+          let userInfo: GoogleUserInfo = {};
           try {
             const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
               headers: { Authorization: `Bearer ${this.accessToken}` },
             });
             if (userRes.ok) {
-              userInfo = await userRes.json();
+              userInfo = (await userRes.json()) as GoogleUserInfo;
             }
           } catch {}
 
@@ -255,7 +296,7 @@ class GoogleDriveUtils {
           resolve({ success: true, user: userInfo });
         };
 
-        this.tokenClient.error_callback = (err: any) => {
+        client.error_callback = (err: GoogleOAuthError) => {
           if (isSettled) return;
           isSettled = true;
           const code = err?.type || err?.error || err?.code;
@@ -266,12 +307,16 @@ class GoogleDriveUtils {
         };
 
         // Kích hoạt popup đăng nhập Google
-        this.tokenClient.requestAccessToken({ prompt: 'consent' });
+        client.requestAccessToken({ prompt: 'consent' });
       });
-    } catch (error: any) {
+    } catch (error) {
+      const errObj = (error && typeof error === 'object' ? error : {}) as GoogleOAuthError;
       return {
         success: false,
-        error: this.formatOAuthError(error?.error || error?.type, error?.message || 'Lỗi đăng nhập Google Drive'),
+        error: this.formatOAuthError(
+          errObj.error || errObj.type,
+          errObj.message || 'Lỗi đăng nhập Google Drive'
+        ),
       };
     }
   }
@@ -317,6 +362,7 @@ class GoogleDriveUtils {
       const ok = await this.initializeGoogleAPI();
       if (!ok || !this.tokenClient) return false;
 
+      const client = this.tokenClient;
       return await new Promise<boolean>((resolve) => {
         let settled = false;
         const timeoutId = setTimeout(() => {
@@ -326,7 +372,7 @@ class GoogleDriveUtils {
           }
         }, 4000);
 
-        this.tokenClient.callback = (response: any) => {
+        client.callback = (response: GoogleTokenResponse) => {
           if (settled) return;
           settled = true;
           clearTimeout(timeoutId);
@@ -348,7 +394,7 @@ class GoogleDriveUtils {
           resolve(true);
         };
 
-        this.tokenClient.error_callback = () => {
+        client.error_callback = () => {
           if (settled) return;
           settled = true;
           clearTimeout(timeoutId);
@@ -356,7 +402,7 @@ class GoogleDriveUtils {
         };
 
         try {
-          this.tokenClient.requestAccessToken({
+          client.requestAccessToken({
             prompt: '',
             ...(loginHint ? { hint: loginHint } : {}),
           });
@@ -473,13 +519,13 @@ class GoogleDriveUtils {
 
       const data = await res.json();
       return { success: true, files: data.files || [] };
-    } catch (error: any) {
-      return { success: false, error: error.message };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Lỗi tải danh sách Drive' };
     }
   }
 
   // 5. Tải file sao lưu lên Google Drive (Multipart Upload v3)
-  async uploadBackup(backupData: any): Promise<{ success: boolean; fileId?: string; error?: string }> {
+  async uploadBackup(backupData: unknown): Promise<{ success: boolean; fileId?: string; error?: string }> {
     try {
       const token = await this.ensureToken();
       const folderId = await this.getOrCreateBackupFolder(token);
@@ -526,13 +572,13 @@ class GoogleDriveUtils {
       this.updateLastSyncTime();
 
       return { success: true, fileId: uploaded.id };
-    } catch (error: any) {
-      return { success: false, error: error.message };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Lỗi upload Drive' };
     }
   }
 
   // 6. Tải file sao lưu từ Drive về
-  async downloadBackup(fileId: string): Promise<{ success: boolean; data?: any; error?: string }> {
+  async downloadBackup(fileId: string): Promise<{ success: boolean; data?: Record<string, unknown>; error?: string }> {
     try {
       const token = await this.ensureToken();
       const downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
@@ -545,10 +591,10 @@ class GoogleDriveUtils {
         return { success: false, error: 'Không thể tải nội dung file từ Google Drive' };
       }
 
-      const data = await res.json();
+      const data = (await res.json()) as Record<string, unknown>;
       return { success: true, data };
-    } catch (error: any) {
-      return { success: false, error: error.message };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Lỗi tải backup Drive' };
     }
   }
 
@@ -563,7 +609,11 @@ class GoogleDriveUtils {
         const dl = await this.downloadBackup(latestFile.id);
         if (!dl.success || !dl.data) return false;
 
-        const backupPayload = dl.data.tables ? dl.data : dl.data.backup || dl.data;
+        const backupWrapper = dl.data.backup as Record<string, unknown> | undefined;
+        const backupPayload = (dl.data.tables ? dl.data : backupWrapper || dl.data) as Record<
+          string,
+          unknown
+        >;
 
         const tablesPayload = backupPayload.tables || backupPayload.data;
         if (tablesPayload) {
@@ -671,7 +721,7 @@ class GoogleDriveUtils {
     }
   }
 
-  getDebugInfo(): any {
+  getDebugInfo() {
     return {
       isInitialized: this.isInitialized,
       isSignedIn: this.isSignedIn(),

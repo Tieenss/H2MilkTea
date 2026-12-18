@@ -270,6 +270,7 @@ export const useMaterials = () => {
 
   const importFromExcel = useCallback(
     async (file: File) => {
+      void file;
       try {
         const toastId = toast.loading('Đang import dữ liệu...');
         toast.success('Import dữ liệu thành công!', { id: toastId });

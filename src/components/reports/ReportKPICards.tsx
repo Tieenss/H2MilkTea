@@ -3,15 +3,13 @@
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { 
-  DollarSign, 
-  ShoppingCart, 
-  TrendingUp, 
+import {
+  DollarSign,
+  ShoppingCart,
+  TrendingUp,
   TrendingDown,
   Package,
-  Users,
-  Clock,
-  Target
+  Target,
 } from 'lucide-react';
 import { ReportData } from '@/hooks/useReportData';
 import { format } from 'date-fns';

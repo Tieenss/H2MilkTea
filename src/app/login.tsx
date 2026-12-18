@@ -22,10 +22,7 @@ import {
     Shield,
     Zap,
     BarChart3,
-    CreditCard,
-    Users,
     Globe,
-    TrendingUp,
     Mail,
     Phone,
     KeyRound,
@@ -261,40 +258,6 @@ const LoginPage = () => {
             setLoading(false);
         }
     };
-
-    // Features data — Editorial Specialty F&B & Enterprise ERP metrics
-    const features = [
-        {
-            icon: BarChart3,
-            title: 'Báo cáo & Phân tích Đa chiều',
-            description: 'Theo dõi doanh thu, giá vốn COGS và biên lợi nhuận gộp theo thời gian thực.',
-        },
-        {
-            icon: Shield,
-            title: 'Giao dịch ACID & Khóa OCC',
-            description: 'Chống xung đột giỏ hàng đa thiết bị và bảo toàn tồn kho tuyệt đối trên TiDB Cloud.',
-        },
-        {
-            icon: Zap,
-            title: 'Định mức BOM Tự động (129 dòng)',
-            description: 'Khấu trừ nguyên liệu pha chế tự động ngay khi xuất hóa đơn với cơ chế Non-blocking.',
-        },
-        {
-            icon: CreditCard,
-            title: 'Đối soát SePay VietQR & In nhiệt',
-            description: 'Tự động khớp lệnh chuyển khoản ngân hàng và kết nối cầu in LAN ESC/POS.',
-        },
-        {
-            icon: Users,
-            title: 'Phân quyền RBAC & Chấm công GPS',
-            description: 'Kiểm soát quyền truy cập chi tiết theo vai trò Quản lý, Thu ngân, Pha chế KDS.',
-        },
-        {
-            icon: TrendingUp,
-            title: 'Gợi ý Món AI & Đặt món QR tại bàn',
-            description: 'Thực đơn điện tử quét mã QR chống giả mạo HMAC tích hợp trợ lý AI tư vấn.',
-        }
-    ];
 
     // Social media links
     const socialLinks = [

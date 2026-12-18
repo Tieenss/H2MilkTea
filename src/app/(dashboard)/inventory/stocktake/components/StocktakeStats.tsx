@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { ClipboardList, AlertTriangle, CheckCircle, Clock, TrendingUp } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { StocktakeStats } from '../types/stocktake';
 
 interface StocktakeStatsComponentProps {

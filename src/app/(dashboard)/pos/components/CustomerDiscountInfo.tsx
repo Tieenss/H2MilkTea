@@ -14,7 +14,6 @@ interface CustomerDiscountInfoProps {
 
 export const CustomerDiscountInfo: React.FC<CustomerDiscountInfoProps> = ({
   customer,
-  subtotal,
   discount
 }) => {
   if (!customer) {

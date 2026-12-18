@@ -75,6 +75,7 @@ export const useTables = () => {
   const updateTable = useCallback(async (tableId: string, formData: TableFormData) => {
     try {
       const { IDBAN, ...restFormData } = formData;
+      void IDBAN;
       const result = await authUtils.apiRequest('DSBAN', 'update', { 
         IDBAN: tableId, 
         ...restFormData 

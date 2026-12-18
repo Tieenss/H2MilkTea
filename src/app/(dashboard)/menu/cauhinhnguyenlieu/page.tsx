@@ -4,8 +4,12 @@
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    Settings, Plus, Eye, Calculator, Package,
-    Beaker, ListChecks, AlertCircle
+  Settings,
+  Plus,
+  Eye,
+  Calculator,
+  Package,
+  Beaker,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {

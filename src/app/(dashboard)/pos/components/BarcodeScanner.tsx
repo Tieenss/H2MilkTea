@@ -9,7 +9,7 @@ interface BarcodeScannerProps {
 }
 
 export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onBarcodeScanned }) => {
-  const [barcodeBuffer, setBarcodeBuffer] = useState('');
+  const [, setBarcodeBuffer] = useState('');
   const [lastKeystrokeTime, setLastKeystrokeTime] = useState(Date.now());
   const [autoFocusEnabled, setAutoFocusEnabled] = useState(true);
   const [isMobile, setIsMobile] = useState(false);

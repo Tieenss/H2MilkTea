@@ -1,7 +1,7 @@
 // components/DataTableToolbar.tsx
 'use client';
 
-import { ChevronDown, X, Plus, Package, Filter } from 'lucide-react';
+import { ChevronDown, X, Plus, Package } from 'lucide-react';
 import type { Table } from '@tanstack/react-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

@@ -4,14 +4,13 @@ import React from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { 
-  Home, 
-  ArrowLeft, 
+import {
+  Home,
+  ArrowLeft,
   AlertTriangle,
   Package,
   ShoppingCart,
   Users,
-  FileText
 } from 'lucide-react';
 
 export default function DashboardNotFound() {

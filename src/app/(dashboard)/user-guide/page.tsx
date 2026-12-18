@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  BookOpen, 
-  Search, 
-  ChevronRight, 
+import {
+  BookOpen,
+  Search,
+  ChevronRight,
   Home,
   Monitor,
   ShoppingCart,
@@ -29,16 +29,12 @@ import {
   ShieldCheck,
   Bell,
   Calculator,
-  ArrowRight,
-  Zap,
   Database,
-  Layers
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Section {
   id: string;

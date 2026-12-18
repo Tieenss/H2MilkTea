@@ -81,7 +81,7 @@ export function QROrderInbox({
   activeOrders?: Map<string, any>;
 }) {
   const [orders, setOrders] = useState<IncomingOrder[]>([]);
-  const [isConnected, setIsConnected] = useState(false);
+  const [, setIsConnected] = useState(false);
   const [processingId, setProcessingId] = useState('');
   const [error, setError] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);

@@ -6,16 +6,15 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
-    X,
-    ChevronDown,
-    ChevronRight,
-    RotateCcw,
-    HelpCircle,
-    Search,
-    Sparkles,
-    CheckCircle2,
-    ShieldCheck,
-    Compass
+  X,
+  ChevronDown,
+  ChevronRight,
+  RotateCcw,
+  HelpCircle,
+  Search,
+  Sparkles,
+  CheckCircle2,
+  ShieldCheck,
 } from 'lucide-react';
 import {
     navigation,
@@ -31,11 +30,8 @@ import { ThemeIcon, useActiveTheme } from '@/components/common/ThemeIcon';
 import { toast } from 'react-hot-toast';
 import { getUnconfiguredBomProducts } from '@/lib/inventory/bomHelpers';
 import {
-    getFeatureBadge,
     recordFeatureVisit,
     resetFeatureTracker,
-    getDeviceFeatureState,
-    type DeviceFeatureState,
 } from '@/utils/featureTracker';
 
 interface SidebarProps {
@@ -60,7 +56,6 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(['POS & Bán hàng']));
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
-    const [deviceFeatureState, setDeviceFeatureState] = useState<DeviceFeatureState>(getDeviceFeatureState());
     const [unconfiguredBomCount, setUnconfiguredBomCount] = useState<number>(0);
     const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
     const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -75,8 +70,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     useEffect(() => {
         setHoverCard(null);
         if (pathname) {
-            const nextState = recordFeatureVisit(pathname);
-            setDeviceFeatureState(nextState);
+            recordFeatureVisit(pathname);
         }
     }, [pathname]);
 
@@ -104,7 +98,6 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         };
 
         const handleUpdate = () => {
-            setDeviceFeatureState(getDeviceFeatureState());
             readBomCount();
         };
 
@@ -441,7 +434,6 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         if (!item.href) return null;
 
         const isActive = isItemActive(item);
-        const itemBadge = getFeatureBadge(item.href, deviceFeatureState);
         const isTopLevelItem = level === 0;
 
         return (

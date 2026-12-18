@@ -2,10 +2,8 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
 import {
-  ShieldAlert,
   CheckCircle2,
   Trash2,
-  RefreshCw,
   AlertTriangle,
   CopyCheck,
 } from 'lucide-react';

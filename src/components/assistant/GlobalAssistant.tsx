@@ -8,9 +8,6 @@ import {
   Send,
   Mic,
   Loader2,
-  Maximize2,
-  RotateCcw,
-  Minimize2,
   Copy,
   Check,
   Sparkles,
@@ -26,8 +23,6 @@ import {
   Plus,
   Minus,
   Trash2,
-  Clock,
-  MessageSquarePlus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -44,7 +39,6 @@ import {
 import {
   dispatchPosCommand,
   requestPosSnapshot,
-  type PosAiOperation,
   type PosAiCommand,
 } from '@/lib/pos/commandBus';
 import { installRuntimeErrorListeners } from '@/lib/ai/runtimeErrorBuffer';
@@ -56,6 +50,21 @@ import {
 } from '@/lib/ai/supportDiagnostics';
 import { SupportActionCard, type SupportCardPayload } from '@/components/assistant/SupportActionCard';
 import { useDraggableFloatingBubble } from '@/hooks/useDraggableFloatingBubble';
+import { AssistantChatHeader } from './AssistantChatHeader';
+import { buildDisambiguationReply } from './disambiguationHelper';
+import {
+  SUGAR_CYCLE,
+  ICE_CYCLE,
+  QUICK_TOPPINGS,
+  type AssistantOrderItem,
+  type DisambiguationCandidate,
+  type CartDiffEntry,
+  type ChatMessage,
+  type ChatSessionRecord,
+  type PageContextInfo,
+} from './types';
+
+export type { AssistantOrderItem, DisambiguationCandidate, CartDiffEntry, ChatMessage };
 
 async function fetchLiveTableData(
   tableName: 'DSBAN' | 'HOADON' | 'NGUYENLIEU' | 'NHAPXUATKHO'
@@ -76,142 +85,6 @@ async function fetchLiveTableData(
 
   return { rows: [], source: 'api' };
 }
-
-export interface AssistantOrderItem {
-  productId: string;
-  productName: string;
-  quantity: number;
-  size?: string;
-  sugar?: string;
-  ice?: string;
-  toppings?: string[];
-  note?: string;
-  price?: number;
-}
-
-export interface DisambiguationCandidate {
-  id: string;
-  name: string;
-  price: number;
-  category?: string;
-}
-
-export interface CartDiffEntry {
-  productId: string;
-  productName: string;
-  beforeQty: number;
-  afterQty: number;
-  delta: number;
-  unitPrice?: number;
-}
-
-export interface ChatMessage {
-  role: 'user' | 'assistant';
-  content: string;
-  source?: 'rule' | 'llm' | 'fallback';
-  action?: 'add' | 'remove' | 'select_table' | 'clear_cart' | 'qa' | 'none';
-  targetTable?: { id: string; name: string } | null;
-  items?: AssistantOrderItem[];
-  operations?: PosAiOperation[];
-  logId?: string;
-  disambiguation?: DisambiguationCandidate[];
-  originalRequest?: string;
-  cartDiff?: CartDiffEntry[];
-  approvalStatus?: 'pending' | 'confirmed' | 'rejected';
-  approvalTimestamp?: string;
-  quickNav?: { label: string; route: string };
-  supportCard?: SupportCardPayload;
-}
-
-const VI_WORD_NUM_MAP: Record<string, number> = {
-  một: 1,
-  mot: 1,
-  hai: 2,
-  ba: 3,
-  bốn: 4,
-  bon: 4,
-  tư: 4,
-  tu: 4,
-  năm: 5,
-  nam: 5,
-  sáu: 6,
-  sau: 6,
-  bảy: 7,
-  bay: 7,
-  tám: 8,
-  tam: 8,
-  chín: 9,
-  chin: 9,
-  mười: 10,
-  muoi: 10,
-};
-
-function buildDisambiguationReply(
-  candidateName: string,
-  originalText: string,
-  targetTable?: { id: string; name: string } | null
-): string {
-  const raw = (originalText || '').trim();
-  const verb = /\b(bớt|xóa|hủy|bỏ|giảm|trừ)\b/i.test(raw) ? 'Bớt' : 'Thêm';
-
-  // Tách phần bàn và % đường/đá để tránh nhầm số bàn hoặc % thành số lượng ly
-  const withoutTableAndPct = raw
-    .replace(/\b(?:bàn|ban|phòng|phong)\s*(?:số\s*)?(?:vip\s*)?\(?[a-z0-9]+\)?/gi, ' ')
-    .replace(/\d+\s*%/g, ' ');
-
-  let quantity = 1;
-  const digitMatch = withoutTableAndPct.match(/\b(\d{1,3})\s*(?:ly|cốc|phần|cái|tách|món|chai|lon)?\b/i);
-  if (digitMatch) {
-    const parsed = parseInt(digitMatch[1], 10);
-    if (Number.isFinite(parsed) && parsed > 0) quantity = parsed;
-  } else {
-    const wordMatch = withoutTableAndPct.match(
-      /\b(một|mot|hai|ba|bốn|bon|tư|tu|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi)\b/i
-    );
-    if (wordMatch) {
-      const mapped = VI_WORD_NUM_MAP[wordMatch[1].toLowerCase()];
-      if (mapped) quantity = mapped;
-    }
-  }
-
-  // Bảo toàn bàn mục tiêu từ targetTable hoặc trích xuất từ câu gốc
-  let tableSuffix = '';
-  if (targetTable?.name) {
-    tableSuffix = ` cho ${targetTable.name}`;
-  } else {
-    const tableMatch = raw.match(/\b((?:bàn|phòng)\s*(?:số\s*)?(?:vip\s*)?\(?[a-z0-9]+\)?)/i);
-    if (tableMatch) {
-      tableSuffix = ` cho ${tableMatch[1].trim()}`;
-    }
-  }
-
-  return `${verb} ${quantity} ${candidateName}${tableSuffix}`;
-}
-
-interface ChatSessionRecord {
-  id: string;
-  title: string;
-  updatedAt: string;
-  messages: ChatMessage[];
-}
-
-interface PageContextInfo {
-  name: string;
-  category: string;
-  description: string;
-  icon: React.ReactNode;
-  suggestedChips: string[];
-}
-
-const SUGAR_CYCLE = ['100%', '70%', '50%', '30%', '0%'];
-const ICE_CYCLE = ['100% đá', '70% đá', '50% đá', '30% đá', '0% đá', 'Nóng'];
-const QUICK_TOPPINGS = [
-  'Trân châu đen',
-  'Trân châu trắng',
-  'Kem cheese',
-  'Pudding trứng',
-  'Thạch củ năng',
-];
 
 // Bảng ánh xạ ngữ cảnh các trang trong hệ thống (Mục #16)
 const PAGE_CONTEXT_MAP: Record<string, PageContextInfo> = {
@@ -1677,187 +1550,31 @@ export function GlobalAssistant() {
             </div>
           )}
 
-          {/* Header Chatbot */}
-          <div
-            onMouseDown={(e) => {
-              if (e.button !== 0 || isMobile) return;
-              handleWindowDragStart(e.clientX, e.clientY);
+          {/* Header & Lịch sử hội thoại Chatbot */}
+          <AssistantChatHeader
+            isMobile={isMobile}
+            pageName={pageContext.name}
+            showHistoryPanel={showHistoryPanel}
+            sessions={sessions}
+            currentSessionId={currentSessionId}
+            hasCustomWindowPosition={Boolean(windowPosition)}
+            isMaximized={isMaximized}
+            onWindowDragStart={handleWindowDragStart}
+            onStartNewChat={handleStartNewChat}
+            onToggleHistoryPanel={() => setShowHistoryPanel((prev) => !prev)}
+            onCloseHistoryPanel={() => setShowHistoryPanel(false)}
+            onSelectSession={handleSelectSession}
+            onDeleteSession={handleDeleteSession}
+            onClearCurrentChat={handleClearCurrentChat}
+            onResetWindowPosition={() => {
+              setWindowPosition(null);
+              try {
+                localStorage.removeItem('h2_global_assistant_window_pos');
+              } catch {}
             }}
-            onTouchStart={(e) => {
-              if (isMobile) return;
-              if (e.touches.length > 0) {
-                handleWindowDragStart(e.touches[0].clientX, e.touches[0].clientY);
-              }
-            }}
-            title={isMobile ? undefined : 'Nhấn giữ để kéo di chuyển cửa sổ chat khắp màn hình'}
-            className={`flex flex-col border-b border-indigo-100 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 px-3.5 py-2.5 text-white select-none ${
-              isMobile ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
-            }`}
-          >
-            {/* Thanh grab handle mượt mà dành riêng cho Mobile Bottom Sheet */}
-            {isMobile && (
-              <div className="w-12 h-1 bg-white/40 rounded-full mx-auto mb-1.5 sm:hidden" />
-            )}
-
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm shadow-inner">
-                  <Bot className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="font-extrabold text-sm truncate">Trợ Lý AI H2 MilkTea</h3>
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  </div>
-                  {/* Huy hiệu nhận diện ngữ cảnh trang hiện tại (Mục #16) */}
-                  <div className="flex items-center gap-1 text-[11px] text-indigo-100 font-medium truncate">
-                    <span className="opacity-75">📍 Đang ở:</span>
-                    <span className="font-bold underline decoration-indigo-300">{pageContext.name}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0 ml-1">
-                {/* Nút Tạo Hội Thoại Mới */}
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  onClick={handleStartNewChat}
-                  className="flex h-7 items-center gap-1 px-2 rounded-lg bg-white/15 hover:bg-white/25 active:scale-95 text-white text-[11px] font-bold"
-                  title="Tạo cuộc trò chuyện mới"
-                >
-                  <MessageSquarePlus className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Mới</span>
-                </button>
-
-                {/* Nút Lịch sử các phiên chat */}
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  onClick={() => setShowHistoryPanel((prev) => !prev)}
-                  className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 text-white ${
-                    showHistoryPanel ? 'bg-white/30 ring-1 ring-white' : 'bg-white/10 hover:bg-white/20'
-                  }`}
-                  title="Xem lịch sử các cuộc trò chuyện"
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                </button>
-
-                {/* Nút Xóa lịch sử chat hiện tại */}
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  onClick={handleClearCurrentChat}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 hover:bg-rose-500/80 active:scale-95 text-white transition-colors"
-                  title="Xóa lịch sử trò chuyện hiện tại"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-
-                {/* Nút khôi phục vị trí mặc định (chỉ desktop) */}
-                {!isMobile && windowPosition && (
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onClick={() => {
-                      setWindowPosition(null);
-                      try {
-                        localStorage.removeItem('h2_global_assistant_window_pos');
-                      } catch {}
-                    }}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white"
-                    title="Gắn lại cửa sổ về góc mặc định"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
-                )}
-
-                {/* Nút Mở rộng / Thu nhỏ (Mục #2 - Chỉ desktop) */}
-                {!isMobile && (
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onClick={toggleMaximize}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white"
-                    title={isMaximized ? 'Thu nhỏ lại kích thước chuẩn' : 'Mở rộng khung chat tối đa'}
-                  >
-                    {isMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                  </button>
-                )}
-
-                {/* Nút Đóng */}
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  onClick={() => setIsOpen(false)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white"
-                  title="Đóng trợ lý"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Ngăn kéo Lịch sử Hội thoại (History Drawer) */}
-          {showHistoryPanel && (
-            <div className="border-b border-indigo-100 bg-indigo-50/90 dark:bg-slate-900 p-3 max-h-52 overflow-y-auto space-y-1.5 animate-in fade-in">
-              <div className="flex items-center justify-between text-xs font-bold text-indigo-900 dark:text-indigo-200 mb-1">
-                <span>🕒 Lịch sử cuộc trò chuyện gần đây ({sessions.length}/10)</span>
-                <button
-                  type="button"
-                  onClick={() => setShowHistoryPanel(false)}
-                  className="text-[11px] text-indigo-600 hover:underline"
-                >
-                  Đóng
-                </button>
-              </div>
-              {sessions.length === 0 ? (
-                <div className="text-xs text-gray-500 py-2 text-center">
-                  Chưa có cuộc trò chuyện nào được lưu.
-                </div>
-              ) : (
-                sessions.map((sess) => (
-                  <div
-                    key={sess.id}
-                    onClick={() => handleSelectSession(sess)}
-                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer transition-all ${
-                      sess.id === currentSessionId
-                        ? 'bg-indigo-600 text-white border-indigo-600 font-semibold'
-                        : 'bg-white dark:bg-slate-800 text-gray-800 dark:text-gray-200 border-gray-200 hover:border-indigo-300'
-                    }`}
-                  >
-                    <div className="truncate flex-1 pr-2">
-                      <div className="truncate">{sess.title}</div>
-                      <div
-                        className={`text-[10px] ${
-                          sess.id === currentSessionId ? 'text-indigo-100' : 'text-gray-400'
-                        }`}
-                      >
-                        {sess.updatedAt} · {sess.messages.length} tin nhắn
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDeleteSession(e, sess.id)}
-                      className={`p-1 rounded hover:bg-rose-500 hover:text-white transition-colors ${
-                        sess.id === currentSessionId ? 'text-indigo-100' : 'text-gray-400'
-                      }`}
-                      title="Xóa phiên trò chuyện này"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
+            onToggleMaximize={toggleMaximize}
+            onClose={() => setIsOpen(false)}
+          />
 
           {/* Quick Context Chips Bar (Mục #16) */}
           <div className="flex items-center gap-1.5 overflow-x-auto border-b border-gray-100 bg-gray-50/80 px-3 py-2 text-xs no-scrollbar">

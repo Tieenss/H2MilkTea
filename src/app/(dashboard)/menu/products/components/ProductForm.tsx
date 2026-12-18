@@ -19,7 +19,6 @@ import {
  CommandItem,
  CommandList,
 } from '@/components/ui/command';
-import { DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { Product, ProductFormData } from '../types/product';
 import { PRODUCT_STATUS, PRODUCT_UNITS } from '../utils/constants';

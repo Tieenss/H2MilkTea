@@ -1,8 +1,8 @@
 // components/CustomerDetailsModal.tsx
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { X, Edit, Phone, Mail, MapPin, Calendar, Gift, CreditCard, History } from 'lucide-react';
+import React from 'react';
+import { Edit, Phone, Mail, MapPin, Calendar, Gift, CreditCard, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';

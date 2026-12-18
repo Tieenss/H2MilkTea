@@ -30,7 +30,6 @@ import { NoteModal } from './components/NoteModal';
 import { ReceiptSettings } from './components/ReceiptSettings';
 import './styles/pos.css';
 import { QROrderInbox } from './components/QROrderInbox';
-import type { Customer } from '@/app/(dashboard)/khachhang/types/customer';
 // POSAssistant moved to GlobalAssistant across all dashboard pages (Mục #16)
 import { CartConflictModal } from './components/CartConflictModal';
 import { getPendingOfflineCount, syncPendingCheckouts } from '@/lib/offline/offlineSyncQueue';

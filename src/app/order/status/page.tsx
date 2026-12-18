@@ -3,9 +3,21 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  CheckCircle2, Clock3, RefreshCw, Wifi, WifiOff,
-  AlertCircle, ArrowLeft, Plus, Bell, X, Check,
-  UtensilsCrossed, ReceiptText, Sparkles, Coffee, AlertTriangle
+  Clock3,
+  RefreshCw,
+  Wifi,
+  WifiOff,
+  AlertCircle,
+  ArrowLeft,
+  Plus,
+  Bell,
+  X,
+  Check,
+  UtensilsCrossed,
+  ReceiptText,
+  Sparkles,
+  Coffee,
+  AlertTriangle,
 } from 'lucide-react';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';

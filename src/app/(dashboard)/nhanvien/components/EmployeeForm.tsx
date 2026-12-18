@@ -2,12 +2,23 @@
 
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import toast from 'react-hot-toast';
 import {
-  Save, Loader2, X, User, Mail, Phone, MapPin, FileText,
-  CalendarIcon, Eye, EyeOff, Shield, Briefcase, Plus,
-  ChevronDown, CheckCircle2
+  Save,
+  Loader2,
+  X,
+  User,
+  Mail,
+  Phone,
+  MapPin,
+  FileText,
+  Eye,
+  EyeOff,
+  Shield,
+  Briefcase,
+  Plus,
+  ChevronDown,
+  CheckCircle2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +35,6 @@ import {
 } from '@/components/ui/command';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/DatePicker';
-import { DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { Employee, EmployeeFormData } from '../types/employee';
 import { navigation, NavigationItem } from '@/lib/navigation';

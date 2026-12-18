@@ -2,7 +2,7 @@ import React from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Edit, Trash2, Star, Phone, Mail, Building2 } from 'lucide-react';
+import { Eye, Edit, Trash2, Phone, Mail, Building2 } from 'lucide-react';
 import type { Supplier } from '../types/supplier';
 import { formatCurrency, formatRating, getStatusColor, calculateTotalOrderValue } from '../utils/formatters';
 

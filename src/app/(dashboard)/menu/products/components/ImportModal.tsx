@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Upload, Download, X, Check, AlertCircle, FileText } from 'lucide-react';
+import { Upload, Download, Check, AlertCircle, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -66,7 +66,6 @@ const SAMPLE_DATA = [
 ];
 
 export function ImportModal({ isOpen, onClose, onConfirm }: ImportModalProps) {
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewData, setPreviewData] = useState<PreviewData | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [step, setStep] = useState<'upload' | 'preview'>('upload');
@@ -156,7 +155,6 @@ export function ImportModal({ isOpen, onClose, onConfirm }: ImportModalProps) {
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      setSelectedFile(file);
       processFile(file);
     }
   };
@@ -169,7 +167,6 @@ export function ImportModal({ isOpen, onClose, onConfirm }: ImportModalProps) {
   };
 
   const handleClose = () => {
-    setSelectedFile(null);
     setPreviewData(null);
     setStep('upload');
     onClose();

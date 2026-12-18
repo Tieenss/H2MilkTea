@@ -33,7 +33,7 @@ function CartPageContent() {
   const searchParams = useSearchParams();
   const {
     items, totalItems, totalAmount, tableId, tableName,
-    updateQuantity, removeItem, clearCart, orderNote, setOrderNote
+    updateQuantity, clearCart, orderNote, setOrderNote
   } = useCart();
 
   const [isSubmitting, setIsSubmitting] = useState(false);

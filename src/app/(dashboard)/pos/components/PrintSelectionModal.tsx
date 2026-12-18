@@ -8,13 +8,11 @@ import {
   CheckSquare,
   Square,
   X,
-  Sparkles,
-  Layers
+  Layers,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { CartItem } from '../types/pos';
-import { formatCurrency } from '../utils/formatters';
 
 export type PrintActionType = 'labels' | 'receipt' | 'both';
 

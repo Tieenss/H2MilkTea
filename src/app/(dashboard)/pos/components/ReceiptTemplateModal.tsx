@@ -45,7 +45,6 @@ export const ReceiptTemplateModal: React.FC<ReceiptTemplateModalProps> = ({
   currentTemplate
 }) => {
   const [template, setTemplate] = useState<ReceiptTemplate>(currentTemplate);
-  const [showPreview, setShowPreview] = useState(false);
 
   useEffect(() => {
     setTemplate(currentTemplate);
@@ -63,7 +62,7 @@ export const ReceiptTemplateModal: React.FC<ReceiptTemplateModalProps> = ({
       onSave(template);
       toast.success('Mẫu hóa đơn đã được lưu thành công!');
       onClose();
-    } catch (error) {
+    } catch {
       toast.error('Có lỗi xảy ra khi lưu mẫu hóa đơn!');
     }
   };

@@ -66,7 +66,7 @@ export function parseFlexibleDecimal(input: string | number): number {
  * - Kẹp giá trị an toàn trong khoảng [0, subtotal]
  */
 export function validateDiscountInput(
-  rawDiscount: any,
+  rawDiscount: string | number | null | undefined,
   subtotal: number
 ): { valid: boolean; value: number; error?: string } {
   const safeSubtotal = Number.isFinite(subtotal) ? Math.max(0, subtotal) : 0;
@@ -114,7 +114,7 @@ export function validateDiscountInput(
  * Kiểm tra số lượng / định mức dương (> 0, không NaN).
  */
 export function validatePositiveQuantity(
-  rawQty: any,
+  rawQty: string | number | null | undefined,
   fieldName = 'Số lượng'
 ): { valid: boolean; value: number; error?: string } {
   const label = (fieldName || 'Số lượng').trim();

@@ -2,9 +2,9 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { NavigationItem } from '@/lib/navigation';
-import { getFeatureBadge, type DeviceFeatureState } from '@/utils/featureTracker';
+import { getFeatureBadge } from '@/utils/featureTracker';
 
 interface GroupHubViewProps {
   title: string;

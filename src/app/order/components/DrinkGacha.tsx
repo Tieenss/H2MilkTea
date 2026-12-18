@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { X, Volume2, VolumeX, Sparkles, ShoppingBag, RotateCw, CheckCircle2 } from 'lucide-react';
+import { X, Volume2, VolumeX, Sparkles, ShoppingBag, RotateCw } from 'lucide-react';
 import type { Product } from '../types/customer-order';
 import { useCart } from '../context/CartContext';
 import { getSafeImageUrl } from '@/utils/imageUtils';

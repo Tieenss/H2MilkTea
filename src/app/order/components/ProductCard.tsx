@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, memo } from 'react';
+import React, { useState, useEffect, memo } from 'react';
 import { Plus } from 'lucide-react';
 import type { Product } from '../types/customer-order';
 import { getSafeImageUrl } from '@/utils/imageUtils';

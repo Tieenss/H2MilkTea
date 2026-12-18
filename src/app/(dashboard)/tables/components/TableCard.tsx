@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Users, Edit, Trash, MoreVertical, MapPin, Coffee, CheckCircle } from 'lucide-react';
+import { Users, Edit, Trash, MoreVertical, MapPin, CheckCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';

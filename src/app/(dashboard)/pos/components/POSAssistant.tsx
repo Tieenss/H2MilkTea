@@ -88,7 +88,7 @@ export function POSAssistant({
   const [message, setMessage] = useState('');
   const [items, setItems] = useState<AssistantItem[]>([]);
   const [targetTable, setTargetTable] = useState<{ id: string; name: string } | null>(null);
-  const [reply, setReply] = useState('');
+  const [, setReply] = useState('');
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState<'add' | 'remove' | 'select_table' | 'qa' | 'none'>('none');

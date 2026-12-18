@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TrendingUp, TrendingDown, Package, DollarSign, Calendar, Clock } from 'lucide-react';
 import { formatCurrency } from '../utils/formatters';
 import { InventoryStats } from '../types/inventory';

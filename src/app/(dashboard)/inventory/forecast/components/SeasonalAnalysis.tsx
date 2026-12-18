@@ -5,7 +5,7 @@ interface SeasonalAnalysisProps {
   data: ForecastData[];
 }
 
-export function SeasonalAnalysis({ data }: SeasonalAnalysisProps) {
+export const SeasonalAnalysis: React.FC<SeasonalAnalysisProps> = () => {
   // Mock seasonal data
   const seasonalData = [
     { season: 'Mùa xuân', demand: 120, percentage: 25 },
@@ -64,7 +64,7 @@ export function SeasonalAnalysis({ data }: SeasonalAnalysisProps) {
       <div>
         <h4 className="font-medium mb-3">Phân tích theo ngày trong tuần</h4>
         <div className="space-y-2">
-          {weekdayData.map((item, index) => (
+          {weekdayData.map((item) => (
             <div key={item.day} className="flex items-center justify-between">
               <span className="text-sm">{item.day}</span>
               <div className="flex items-center gap-2">

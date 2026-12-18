@@ -1,4 +1,3 @@
-import { Package, AlertTriangle } from 'lucide-react';
 import type { MaterialFormData } from '../types/material';
 
 export const MATERIAL_UNITS = [

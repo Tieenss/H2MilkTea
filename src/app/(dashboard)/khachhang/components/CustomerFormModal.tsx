@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Save, User, Phone, Mail, MapPin, Calendar, Gift } from 'lucide-react';
+import { Save, User, Phone, Mail, MapPin, Calendar, Gift } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

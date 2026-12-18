@@ -4,7 +4,7 @@ export interface ExportColumn {
   key: string;
   label: string;
   align?: 'left' | 'center' | 'right';
-  format?: (value: any, row: any) => string | number;
+  format?: (value: unknown, row: Record<string, unknown>) => string | number;
 }
 
 export interface FormattedExportOptions {
@@ -12,7 +12,7 @@ export interface FormattedExportOptions {
   subtitle?: string;
   filename: string;
   columns?: ExportColumn[];
-  data: any[];
+  data: object[];
   summaryRows?: Array<{ label: string; value: string | number }>;
   summaryStats?: Array<{ label: string; value: string | number }>;
   preparedBy?: string;
@@ -20,26 +20,28 @@ export interface FormattedExportOptions {
 
 function normalizeRowsAndColumns(options: FormattedExportOptions): {
   columns: ExportColumn[];
-  rows: Record<string, any>[];
+  rows: Record<string, unknown>[];
 } {
   const { data, columns } = options;
   if (!Array.isArray(data) || data.length === 0) {
     return { columns: columns || [], rows: [] };
   }
 
+  const firstRow = data[0] as Record<string, unknown>;
   const effectiveColumns: ExportColumn[] =
     columns && columns.length > 0
       ? columns
-      : Object.keys(data[0])
+      : Object.keys(firstRow)
           .filter((k) => k !== '_RowNumber')
           .map((key) => ({
             key,
             label: key,
-            align: typeof data[0][key] === 'number' ? 'right' : 'left',
+            align: typeof firstRow[key] === 'number' ? 'right' : 'left',
           }));
 
-  const rows = data.map((row, idx) => {
-    const formatted: Record<string, any> = { STT: idx + 1 };
+  const rows = data.map((rawRow, idx) => {
+    const row = rawRow as Record<string, unknown>;
+    const formatted: Record<string, unknown> = { STT: idx + 1 };
     effectiveColumns.forEach((col) => {
       const rawVal = row[col.key];
       formatted[col.label] = col.format ? col.format(rawVal, row) : rawVal ?? '';
@@ -60,7 +62,7 @@ export function exportToFormattedExcel(options: FormattedExportOptions) {
   const { columns, rows } = normalizeRowsAndColumns(options);
 
   const nowStr = new Date().toLocaleString('vi-VN');
-  const aoa: any[][] = [
+  const aoa: unknown[][] = [
     ['HỆ THỐNG TRÀ SỮA & ĐỒ UỐNG H2 MILKTEA'],
     [title.toUpperCase()],
     [subtitle || `Ngày xuất báo cáo: ${nowStr}`],

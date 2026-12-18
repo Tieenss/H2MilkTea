@@ -79,5 +79,16 @@ describe('Floating Bubbles UX (QA Feedback & Agent AI)', () => {
       expect(customerSrc).toContain('consumeFabDragFlag');
       expect(customerSrc).toContain('z-[45]');
     });
+
+    it('stacks QABugReporter and ScrollToTop vertically without colliding with GlobalAssistant (BUG-16)', () => {
+      const qaSrc = readSrc('src/components/assistant/QABugReporter.tsx');
+      expect(qaSrc).not.toContain('lg:right-[4.75rem]');
+      expect(qaSrc).not.toContain('lg:right-[calc(390px+4.5rem)]');
+      expect(qaSrc).toContain('bottom-[5.5rem]');
+
+      const scrollTopSrc = readSrc('src/components/ui/scroll-to-top.tsx');
+      expect(scrollTopSrc).not.toContain('bottom-6 right-6');
+      expect(scrollTopSrc).toContain('bottom-[9.25rem]');
+    });
   });
 });

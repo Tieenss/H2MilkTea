@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Trash2, CheckCircle2, Database, HardDrive, RefreshCw, Cookie } from 'lucide-react';
+import { CheckCircle2, Database, HardDrive, RefreshCw, Cookie } from 'lucide-react';
 
 interface ClearCacheProgressModalProps {
   isOpen: boolean;

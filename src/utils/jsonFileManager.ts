@@ -1,14 +1,14 @@
 // Server-side only imports
-let fs: any = null;
-let path: any = null;
+let fs: typeof import('fs/promises') | null = null;
+let path: typeof import('path') | null = null;
 
 // Only import Node.js modules on server-side
 if (typeof window === 'undefined') {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const fsModule = require('fs/promises');
+    const fsModule = require('fs/promises') as typeof import('fs/promises');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const pathModule = require('path');
+    const pathModule = require('path') as typeof import('path');
     fs = fsModule;
     path = pathModule;
   } catch (error) {
@@ -17,7 +17,7 @@ if (typeof window === 'undefined') {
 }
 
 // Import environment configuration
-import { envConfig, DATA_DIR, BACKUP_DIR, MAX_BACKUP_AGE, MAX_FILE_SIZE } from '@/config/environment';
+import { envConfig, DATA_DIR, BACKUP_DIR, MAX_BACKUP_AGE } from '@/config/environment';
 
 // Types
 export interface FileMetadata {
@@ -102,10 +102,10 @@ export class JsonFileManager {
       const fileName = `${tableName.toUpperCase()}.json`;
 
       let filePath: string;
-      let finalData: any;
+      let finalData: unknown;
 
       if (backup) {
-        if (!BACKUP_DIR) {
+        if (!BACKUP_DIR || !path) {
           throw new Error('Backup directory không khả dụng');
         }
         const backupFileName = `${tableName.toUpperCase()}_${timestamp.replace(/[:.]/g, '-')}.json`;
@@ -123,7 +123,7 @@ export class JsonFileManager {
           data
         };
       } else {
-        if (!DATA_DIR) {
+        if (!DATA_DIR || !path) {
           throw new Error('Data directory không khả dụng');
         }
         filePath = path.join(DATA_DIR, fileName);
@@ -135,6 +135,9 @@ export class JsonFileManager {
       }
 
       const jsonString = JSON.stringify(finalData, null, 2);
+      if (!fs) {
+        throw new Error('File system không khả dụng');
+      }
       await fs.writeFile(filePath, jsonString, 'utf8');
 
       const stats = await fs.stat(filePath);
@@ -172,7 +175,7 @@ export class JsonFileManager {
     await this.initialize();
 
     try {
-      if (!DATA_DIR) {
+      if (!DATA_DIR || !path || !fs) {
         throw new Error('Data directory không khả dụng');
       }
 
@@ -229,7 +232,7 @@ export class JsonFileManager {
     await this.initialize();
 
     try {
-      if (!DATA_DIR || !await this.fileExists(DATA_DIR)) {
+      if (!DATA_DIR || !fs || !await this.fileExists(DATA_DIR)) {
         return [];
       }
 
@@ -253,7 +256,7 @@ export class JsonFileManager {
     await this.initialize();
 
     try {
-      if (!BACKUP_DIR || !await this.fileExists(BACKUP_DIR)) {
+      if (!BACKUP_DIR || !path || !fs || !await this.fileExists(BACKUP_DIR)) {
         return [];
       }
 
@@ -281,7 +284,7 @@ export class JsonFileManager {
               createdAt: new Date(data.metadata.timestamp)
             });
           }
-        } catch (error) {
+        } catch {
           console.warn(`⚠️ Không thể đọc backup file: ${file}`);
         }
       }
@@ -302,7 +305,7 @@ export class JsonFileManager {
     await this.initialize();
 
     try {
-      if (!BACKUP_DIR) {
+      if (!BACKUP_DIR || !path || !fs) {
         throw new Error('Backup directory không khả dụng');
       }
 
@@ -353,7 +356,7 @@ export class JsonFileManager {
     await this.initialize();
 
     try {
-      if (!BACKUP_DIR) {
+      if (!BACKUP_DIR || !fs) {
         return 0;
       }
 
@@ -388,7 +391,7 @@ export class JsonFileManager {
     await this.initialize();
 
     try {
-      if (!DATA_DIR) {
+      if (!DATA_DIR || !path || !fs) {
         return { exists: false };
       }
 
@@ -412,6 +415,7 @@ export class JsonFileManager {
 
   // Helper methods
   private async fileExists(filePath: string): Promise<boolean> {
+    if (!fs) return false;
     try {
       await fs.access(filePath);
       return true;
@@ -420,7 +424,7 @@ export class JsonFileManager {
     }
   }
 
-  private validateData(data: any[]): void {
+  private validateData<T>(data: T[]): void {
     if (!Array.isArray(data)) {
       throw new Error('Data phải là array');
     }
@@ -429,25 +433,26 @@ export class JsonFileManager {
       throw new Error('Data không được rỗng');
     }
 
-    const ids = new Set();
-    for (const item of data) {
+    const ids = new Set<unknown>();
+    for (const rawItem of data) {
+      const item = rawItem as Record<string, unknown>;
       if (item.ID || item.id) {
         const id = item.ID || item.id;
         if (ids.has(id)) {
-          throw new Error(`Duplicate ID found: ${id}`);
+          throw new Error(`Duplicate ID found: ${String(id)}`);
         }
         ids.add(id);
       }
     }
   }
 
-  private async compressData(data: any): Promise<any> {
+  private async compressData<T>(data: T): Promise<T> {
     return data;
   }
 
   private async createAutoBackup<T>(tableName: string, data: T[], timestamp: string): Promise<void> {
     try {
-      if (!envConfig.enableAutoBackup || !BACKUP_DIR) {
+      if (!envConfig.enableAutoBackup || !BACKUP_DIR || !path || !fs) {
         return;
       }
 
@@ -472,7 +477,7 @@ export class JsonFileManager {
   }
 
   private async ensureDirectories(): Promise<void> {
-    if (!this.isServer()) return;
+    if (!this.isServer() || !fs) return;
 
     const dirs = [DATA_DIR, BACKUP_DIR];
 

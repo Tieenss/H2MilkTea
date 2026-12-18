@@ -29,7 +29,7 @@ export function DemandChart({ data }: DemandChartProps) {
 
   return (
     <div className="space-y-4">
-      {topMaterials.map((material, index) => {
+      {topMaterials.map((material) => {
         const totalForecast = material.data.reduce((sum, item) => sum + item.SoLuongDuBao, 0);
         const totalActual = material.data.reduce((sum, item) => sum + item.SoLuongThucTe, 0);
         const accuracy = material.data.reduce((sum, item) => sum + item.TyLeChinhXac, 0) / material.data.length;

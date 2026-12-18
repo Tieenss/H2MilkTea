@@ -52,10 +52,6 @@ export const TableQRModal: React.FC<TableQRModalProps> = ({
     }
   };
 
-  const handleOpenDemo = () => {
-    window.open(orderUrl, '_blank', 'noopener,noreferrer');
-  };
-
   const handlePrint = () => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;

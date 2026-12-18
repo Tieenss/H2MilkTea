@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useReceiptSettings, CompanyInfo } from '@/hooks/useReceiptSettings';
+import { useReceiptSettings } from '@/hooks/useReceiptSettings';
 
 interface ReceiptItem {
   name: string;

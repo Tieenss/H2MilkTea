@@ -53,7 +53,6 @@ export function DataTable<TData, TValue>({
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = React.useState<string>('');
-  const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
 
   // Load/save column visibility
   React.useEffect(() => {

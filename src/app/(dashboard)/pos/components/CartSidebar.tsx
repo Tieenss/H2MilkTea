@@ -2,12 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Trash, User, Gift, Plus, Minus, ChefHat, Tag, QrCode, AlertTriangle, Receipt, CheckCircle2, Clock, Utensils } from 'lucide-react';
-import { formatCurrency, formatPoints } from '../utils/formatters';
+import { formatCurrency } from '../utils/formatters';
 import type { CartItem } from '../types/pos';
 import { Customer } from '@/app/(dashboard)/khachhang/types/customer';
-import { getCustomerTypeColor } from '@/app/(dashboard)/khachhang/utils/customerFormatters';
 import { getLabelSettings } from '@/lib/settings/labelSettings';
 import { printOrderLabels } from '@/lib/printing/labelPrint';
 import { PrintSelectionModal, PrintActionType } from './PrintSelectionModal';

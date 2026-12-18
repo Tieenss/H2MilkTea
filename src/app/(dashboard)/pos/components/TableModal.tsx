@@ -10,13 +10,12 @@ import type { Table, CartItem } from '../types/pos';
 import type { TablePresenceSummary } from '@/hooks/useTablePresence';
 import {
   detectTableArea,
-  DEFAULT_AREAS,
   AREA_DISPLAY_ORDER,
   TABLE_SORT_OPTIONS,
   getAreaMeta,
   sortTables,
   groupTablesByArea,
-  type TableSortMode
+  type TableSortMode,
 } from '@/app/(dashboard)/tables/utils/constants';
 
 interface TableModalProps {

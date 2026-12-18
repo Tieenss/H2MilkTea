@@ -1,6 +1,5 @@
 import React from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TrendingUp, Target, AlertTriangle, BarChart3, DollarSign, TrendingDown } from 'lucide-react';
 import type { ForecastStats } from '../types/forecast';
 import { formatCurrency, formatPercentage } from '../utils/formatters';

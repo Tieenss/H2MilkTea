@@ -2,12 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Building2, Plus, Filter, Download, Search, Star, Phone, Mail } from 'lucide-react';
+import { Plus, Filter, Download, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
 import { useSuppliers } from './hooks/useSuppliers';
 import { SupplierStatsComponent } from './components/SupplierStats';
 import { SupplierDataTable } from './components/SupplierDataTable';
@@ -25,7 +24,6 @@ export default function SuppliersPage() {
     suppliers,
     loading,
     stats,
-    fetchSuppliers,
     addSupplier,
     updateSupplier,
     deleteSupplier
@@ -112,7 +110,7 @@ export default function SuppliersPage() {
       try {
         await deleteSupplier(supplierId);
         toast.success('Xóa nhà cung cấp thành công');
-      } catch (error) {
+      } catch {
         toast.error('Lỗi khi xóa nhà cung cấp');
       }
     }
@@ -129,7 +127,7 @@ export default function SuppliersPage() {
         toast.success('Thêm nhà cung cấp thành công');
       }
       setShowFormModal(false);
-    } catch (error) {
+    } catch {
       toast.error('Lỗi khi lưu nhà cung cấp');
     }
   };
@@ -139,53 +137,9 @@ export default function SuppliersPage() {
     try {
       exportSupplierData(filteredSuppliers);
       toast.success('Xuất dữ liệu thành công');
-    } catch (error) {
+    } catch {
       toast.error('Lỗi khi xuất dữ liệu');
     }
-  };
-
-  // Generate CSV content
-  const generateCSVContent = (data: any[]): string => {
-    const headers = [
-      'ID Nhà cung cấp',
-      'Tên nhà cung cấp',
-      'Mã số thuế',
-      'Địa chỉ',
-      'Số điện thoại',
-      'Email',
-      'Người đại diện',
-      'SĐT liên hệ',
-      'Email liên hệ',
-      'Ngày hợp tác',
-      'Trạng thái',
-      'Đánh giá',
-      'Thời gian giao hàng',
-      'Phương thức thanh toán',
-      'Ghi chú'
-    ];
-
-    const csvContent = [
-      headers.join(','),
-      ...data.map(supplier => [
-        supplier.IDNhaCungCap,
-        `"${supplier.TenNhaCungCap}"`,
-        supplier.MaSoThue,
-        `"${supplier.DiaChi}"`,
-        supplier.SoDienThoai,
-        supplier.Email,
-        `"${supplier.NguoiDaiDien}"`,
-        supplier.SoDienThoaiLienHe,
-        supplier.EmailLienHe,
-        supplier.NgayHopTac,
-        supplier.TrangThai,
-        supplier.DanhGia,
-        supplier.ThoiGianGiaoHang,
-        supplier.PhuongThucThanhToan,
-        `"${supplier.GhiChu}"`
-      ].join(','))
-    ].join('\n');
-
-    return csvContent;
   };
 
   return (

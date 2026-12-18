@@ -114,7 +114,7 @@ export const validateReceiptSettings = (settings: any): boolean => {
       typeof settings.templates.pos.companyInfo.name === 'string' &&
       typeof settings.templates.pos.headerText === 'string'
     );
-  } catch (error) {
+  } catch {
     return false;
   }
 };

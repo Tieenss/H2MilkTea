@@ -468,8 +468,8 @@ export function QABugReporter() {
     ? isOrder
       ? 'right-3 bottom-52 sm:right-5 sm:bottom-36'
       : isPOS
-        ? 'right-3 bottom-[8.75rem] lg:right-[calc(390px+4.5rem)] lg:bottom-5'
-        : 'right-3 bottom-20 lg:right-[4.75rem] lg:bottom-5'
+        ? 'right-3.5 bottom-[9.5rem] lg:right-[calc(390px+1.5rem)] lg:bottom-[5.5rem]'
+        : 'right-6 bottom-[5.5rem]'
     : '';
 
   return (

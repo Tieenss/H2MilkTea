@@ -1,8 +1,8 @@
 // components/InvoiceDetailsModal.tsx
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { X, Printer, Download } from 'lucide-react';
+import React from 'react';
+import { Printer, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -37,7 +37,6 @@ export const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
   details,
   isOpen,
   onClose,
-  onPrint,
   onSettleInvoiceDebt
 }) => {
   if (!invoice) return null;

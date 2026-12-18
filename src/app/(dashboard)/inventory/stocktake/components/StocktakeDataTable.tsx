@@ -88,7 +88,7 @@ export function StocktakeDataTable({
                     (() => {
                       try {
                         return new Date(stocktake.NgayKiemKe.split('/').reverse().join('-')).toLocaleDateString('vi-VN');
-                      } catch (error) {
+                      } catch {
                         return stocktake.NgayKiemKe; // Fallback to original string
                       }
                     })() 

@@ -33,7 +33,7 @@ export const ScrollToTop = () => {
   return (
     <button
       onClick={scrollToTop}
-      className="fixed bottom-6 right-6 z-50 w-12 h-12 rounded-full backdrop-blur-md bg-white/20 border border-white/30 shadow-lg hover:bg-white/30 transition-all duration-300 flex items-center justify-center text-gray-700 hover:text-gray-900"
+      className="fixed bottom-[9.25rem] right-6 z-40 w-10 h-10 rounded-full backdrop-blur-md bg-white/85 dark:bg-slate-800/85 border border-slate-200/80 dark:border-slate-700/80 shadow-lg hover:bg-white dark:hover:bg-slate-700 transition-all duration-300 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-slate-900 print:hidden"
       aria-label="Lên đầu trang"
     >
       <ChevronUp className="w-6 h-6" />

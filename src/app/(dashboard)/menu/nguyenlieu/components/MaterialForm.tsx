@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import {
     Save, Loader2, X, Package, Hash, FileText, AlertTriangle,
@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
 import type { Material, MaterialFormData } from '../types/material';
-import { BASE_UNITS, COMMON_CONVERSIONS, MATERIAL_UNITS } from '../utils/constants';
+import { BASE_UNITS, MATERIAL_UNITS } from '../utils/constants';
 
 import { formatNumber, parseNumber } from '../utils/formatters';
 
@@ -54,7 +54,6 @@ const EditableSelect = React.memo<EditableSelectProps>(({
 }) => {
     const [open, setOpen] = useState(false);
     const [inputValue, setInputValue] = useState(value);
-    const [isTyping, setIsTyping] = useState(false);
 
     useEffect(() => {
         if (inputValue !== value) {
@@ -68,13 +67,11 @@ const EditableSelect = React.memo<EditableSelectProps>(({
             onValueChange(selectedValue);
         }
         setOpen(false);
-        setIsTyping(false);
     }, [onValueChange, value]);
 
     const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const newValue = e.target.value;
         setInputValue(newValue);
-        setIsTyping(true);
 
         if (newValue.trim() === '') {
             setOpen(true);
@@ -96,7 +93,6 @@ const EditableSelect = React.memo<EditableSelectProps>(({
 
     const handleButtonClick = useCallback(() => {
         setOpen(!open);
-        setIsTyping(false);
     }, [open]);
 
     const filteredOptions = useMemo(() => {
@@ -280,15 +276,6 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
             updateFormData('Số lượng cảnh báo', value);
         },
     }), [updateFormData]);
-    const handleUnitChange = useCallback((newUnit: string) => {
-        inputHandlers.unit(newUnit);
-
-        // Auto-suggest base unit and conversion ratio
-        const conversionKey = `${newUnit} -> ${formData['Đơn vị cơ sở']}`;
-        if (COMMON_CONVERSIONS[conversionKey as keyof typeof COMMON_CONVERSIONS]) {
-            updateFormData('Hệ số quy đổi', COMMON_CONVERSIONS[conversionKey as keyof typeof COMMON_CONVERSIONS]);
-        }
-    }, [inputHandlers, formData, updateFormData]);
     return (
         <div className="flex flex-col h-full max-h-screen">
             {/* Scrollable Content */}

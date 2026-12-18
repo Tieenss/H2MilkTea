@@ -4,12 +4,20 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 
-import type { Product, Table, CartItem, Category, POSState, ModalState } from '../types/pos';
+import type { Table, CartItem } from '../types/pos';
 import { useProducts } from './useProducts';
 import { useTables } from './useTables';
 import { useCart } from './useCart';
-import { formatCurrency, generateId, formatDate } from '../utils/formatters';
-import { printReceipt } from '../utils/receipt';
+import { playPosChimeSound, playPaymentSuccessSound } from '../utils/posSounds';
+import {
+  resolveStaffDisplayName,
+  formatToVietnameseDateTime,
+  getDeviceId,
+  isMatchingTable,
+  subtractItemsFromCart,
+  toComparableCartSignature,
+} from '../utils/posHelpers';
+import { usePosModalState } from './usePosModalState';
 import authUtils from '@/utils/authUtils';
 import { resolveCartConflict } from '@/lib/cart/mergeCart';
 import { Customer } from '@/app/(dashboard)/khachhang/types/customer';
@@ -19,139 +27,12 @@ import {
   type PosAiOperation,
   type PosCommandResult,
 } from '@/lib/pos/commandBus';
-
-function playPosChimeSound() {
-  try {
-    const AudioContextClass = typeof window !== 'undefined' ? (window.AudioContext || (window as any).webkitAudioContext) : null;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    const now = ctx.currentTime;
-    
-    // Nốt 1 (880Hz)
-    const osc1 = ctx.createOscillator();
-    const gain1 = ctx.createGain();
-    osc1.frequency.setValueAtTime(880, now);
-    gain1.gain.setValueAtTime(0.15, now);
-    gain1.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
-    osc1.connect(gain1);
-    gain1.connect(ctx.destination);
-    osc1.start(now);
-    osc1.stop(now + 0.3);
-
-    // Nốt 2 (1320Hz)
-    const osc2 = ctx.createOscillator();
-    const gain2 = ctx.createGain();
-    osc2.frequency.setValueAtTime(1320, now + 0.12);
-    gain2.gain.setValueAtTime(0.18, now + 0.12);
-    gain2.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
-    osc2.connect(gain2);
-    gain2.connect(ctx.destination);
-    osc2.start(now + 0.12);
-    osc2.stop(now + 0.45);
-  } catch {}
-}
-
-function playPaymentSuccessSound() {
-  try {
-    const AudioContextClass = typeof window !== 'undefined' ? (window.AudioContext || (window as any).webkitAudioContext) : null;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    const now = ctx.currentTime;
-
-    const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6 (chord vui tươi tiền về)
-    notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const startTime = now + i * 0.08;
-      osc.frequency.setValueAtTime(freq, startTime);
-      gain.gain.setValueAtTime(0.2, startTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.35);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(startTime);
-      osc.stop(startTime + 0.35);
-    });
-  } catch {}
-}
-import { calculatePointsFromSpending } from '@/app/(dashboard)/khachhang/utils/customerFormatters';
 import { useSharedCartDraft, type CartDraft } from './useSharedCartDraft';
 import { useTablePresence } from '@/hooks/useTablePresence';
 import { createClient } from '@/lib/supabase/client';
 import { getVatSettings } from '@/lib/settings/vatSettings';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import { generateStandardInvoiceId } from '@/utils/invoiceId';
-
-function resolveStaffDisplayName(user: any): string {
-  if (!user || typeof user !== 'object') return 'Thu ngân';
-  const fullName = String(user['Họ và Tên'] || user.fullName || user.name || '').trim();
-  const username = String(user.username || '').trim();
-  const email = String(user.email || user.Email || '').trim();
-  return fullName || username || email || 'Thu ngân';
-}
-
-// Helper function to format date to Vietnamese format (DD/MM/YYYY HH:mm:ss)
-const formatToVietnameseDateTime = (date: Date): string => {
-  const day = date.getDate().toString().padStart(2, '0');
-  const month = (date.getMonth() + 1).toString().padStart(2, '0');
-  const year = date.getFullYear();
-  const hour = date.getHours().toString().padStart(2, '0');
-  const minute = date.getMinutes().toString().padStart(2, '0');
-  const second = date.getSeconds().toString().padStart(2, '0');
-
-  return `${day}/${month}/${year} ${hour}:${minute}:${second}`;
-};
-
-function getDeviceId(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    let id = window.localStorage.getItem('pos_device_id');
-    if (!id) {
-      id = 'dev_' + Math.random().toString(36).slice(2, 10);
-      window.localStorage.setItem('pos_device_id', id);
-    }
-    return id;
-  } catch {
-    return 'dev_unknown';
-  }
-}
-
-function isMatchingTable(tableA?: string | null, tableB?: string | null): boolean {
-  if (!tableA || !tableB) return false;
-  if (tableA === tableB) return true;
-  const normA = String(tableA).trim().toLowerCase();
-  const normB = String(tableB).trim().toLowerCase();
-  if (normA === normB) return true;
-  const numA = normA.replace(/\D/g, '');
-  const numB = normB.replace(/\D/g, '');
-  return Boolean(numA && numB && numA === numB);
-}
-
-function subtractItemsFromCart(currentCart: CartItem[], itemsToRemove: any[]): CartItem[] {
-  if (!Array.isArray(currentCart) || currentCart.length === 0) return [];
-  if (!Array.isArray(itemsToRemove) || itemsToRemove.length === 0) return [...currentCart];
-
-  let remaining = [...currentCart];
-  for (const toRemove of itemsToRemove) {
-    const removeId = toRemove.productId || toRemove.id;
-    const removeName = toRemove.productName || toRemove.name;
-    let qtyToRemove = Number(toRemove.quantity || 1);
-
-    remaining = remaining.map((item) => {
-      if (qtyToRemove <= 0) return item;
-      const isMatch = (removeId && (item.id === removeId || (item as any).productId === removeId)) ||
-                      (removeName && (item.name === removeName || (item as any).productName === removeName));
-      if (isMatch) {
-        const itemQty = Number(item.quantity || 1);
-        const take = Math.min(itemQty, qtyToRemove);
-        qtyToRemove -= take;
-        const newQty = itemQty - take;
-        return newQty > 0 ? { ...item, quantity: newQty } : null;
-      }
-      return item;
-    }).filter(Boolean) as CartItem[];
-  }
-  return remaining;
-}
 
 // Import customer types và utils
 export const usePOS = () => {
@@ -231,8 +112,20 @@ export const usePOS = () => {
 
   // Customer state & per-table customer map
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [showCustomerModal, setShowCustomerModal] = useState(false);
-  const [showTableQRModal, setShowTableQRModal] = useState(false);
+  const {
+    modalState,
+    showCustomerModal,
+    setShowCustomerModal,
+    showTableQRModal,
+    setShowTableQRModal,
+    setShowTableModal,
+    setShowCheckoutModal,
+    setShowTransferModal,
+    setShowNoteModal,
+    setShowClearConfirmation,
+    setSelectedItemForNote,
+    setNoteInput,
+  } = usePosModalState();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const tableCustomersRef = useRef<Map<string, Customer | null>>(new Map());
   const globalChannelRef = useRef<any>(null);
@@ -289,8 +182,7 @@ export const usePOS = () => {
     tables,
     isLoading: tablesLoading,
     fetchTables,
-    updateTableStatus,
-    updateTableStatusInDB
+    updateTableStatus
   } = useTables();
 
   const {
@@ -433,18 +325,7 @@ export const usePOS = () => {
     };
   }, [selectedTableId, clearLocalCart, cancelPendingAutosave, setActiveOrders, updateTableStatus, setCart]);
 
-  // Modal state
-  const [modalState, setModalState] = useState<ModalState>({
-    showTableModal: false,
-    showCheckoutModal: false,
-    showTransferModal: false,
-    showNoteModal: false,
-    showClearConfirmation: false,
-    selectedItemForNote: null,
-    noteInput: ''
-  });
-
-  // Loading state
+  // Loading state (modalState managed by usePosModalState)
   const [loadingText, setLoadingText] = useState('Đang tải dữ liệu...');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [activePOSOrderIds, setActivePOSOrderIds] = useState<string[]>([]);
@@ -873,12 +754,10 @@ export const usePOS = () => {
     const hasServerDraft = Boolean(serverDraft && typeof serverDraft.version === 'number');
     const serverCartItems = Array.isArray(serverDraft?.cart) ? serverDraft!.cart : [];
 
-    // Kiểm tra xem server (/api/pos/orders/decision) đã gộp sẵn toàn bộ món khớp với local chưa
-    const toComparableSig = (items: any[]) =>
-      JSON.stringify(items.map((i) => [String(i.id || ''), Number(i.quantity || 1), String(i.note || '')]));
     const isServerAlreadySynced =
       hasServerDraft &&
-      (existingCart.length === 0 || toComparableSig(serverCartItems) === toComparableSig(mergedCart));
+      (existingCart.length === 0 ||
+        toComparableCartSignature(serverCartItems) === toComparableCartSignature(mergedCart));
 
     const targetCart = isServerAlreadySynced && serverCartItems.length > 0 ? serverCartItems : mergedCart;
     const initialVersion = hasServerDraft ? Number(serverDraft!.version) : 1;
@@ -929,39 +808,6 @@ export const usePOS = () => {
       console.error('Error fetching customers:', error);
     }
   }, []);
-
-  // Modal handlers
-  const updateModalState = useCallback((updates: Partial<ModalState>) => {
-    setModalState(prev => ({ ...prev, ...updates }));
-  }, []);
-
-  const setShowTableModal = useCallback((show: boolean) => {
-    updateModalState({ showTableModal: show });
-  }, [updateModalState]);
-
-  const setShowCheckoutModal = useCallback((show: boolean) => {
-    updateModalState({ showCheckoutModal: show });
-  }, [updateModalState]);
-
-  const setShowTransferModal = useCallback((show: boolean) => {
-    updateModalState({ showTransferModal: show });
-  }, [updateModalState]);
-
-  const setShowNoteModal = useCallback((show: boolean) => {
-    updateModalState({ showNoteModal: show });
-  }, [updateModalState]);
-
-  const setShowClearConfirmation = useCallback((show: boolean) => {
-    updateModalState({ showClearConfirmation: show });
-  }, [updateModalState]);
-
-  const setSelectedItemForNote = useCallback((item: CartItem | null) => {
-    updateModalState({ selectedItemForNote: item });
-  }, [updateModalState]);
-
-  const setNoteInput = useCallback((note: string) => {
-    updateModalState({ noteInput: note });
-  }, [updateModalState]);
 
   // Customer handlers (Mục #10: Đồng bộ khách hàng theo bàn)
   const handleSelectCustomer = useCallback((customer: Customer | null) => {

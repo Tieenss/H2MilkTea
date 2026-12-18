@@ -61,6 +61,7 @@ export const useTables = () => {
       };
 
       const { IDBAN, ...tableData } = updatedTable;
+      void IDBAN;
       const result = await authUtils.apiRequest('DSBAN', 'update', {
         IDBAN: tableId,
         ...tableData

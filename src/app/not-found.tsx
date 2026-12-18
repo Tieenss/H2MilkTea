@@ -7,9 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import {
   Home,
   ArrowLeft,
-  Search,
-  AlertTriangle,
-  RefreshCw
+  RefreshCw,
 } from 'lucide-react';
 
 export default function NotFound() {

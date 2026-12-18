@@ -82,7 +82,8 @@ export function getUnreadCount(notifications: AppNotification[]): number {
 export function playDesktopChime(): void {
   if (typeof window === 'undefined') return;
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const win = window as Window & { webkitAudioContext?: typeof AudioContext };
+    const AudioCtx = window.AudioContext || win.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const notes = [880, 1174.66]; // A5 -> D6 ("tinh - tinh")

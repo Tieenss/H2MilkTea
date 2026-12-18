@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { MapPin, ArrowRight, Coffee, Clock, Wifi, Sparkles, AlertCircle, ShoppingBag, LayoutGrid, List } from 'lucide-react';
+import { MapPin, ArrowRight, Coffee, Clock, Wifi, Sparkles, ShoppingBag, LayoutGrid, List } from 'lucide-react';
 import { useCart } from './context/CartContext';
 import { StoreFAQModal } from './components/StoreFAQModal';
 import { ServiceCallButton } from './components/ServiceCallButton';

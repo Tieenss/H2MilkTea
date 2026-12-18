@@ -327,13 +327,13 @@ export function DataTable<TData, TValue>({
 }
 
 // Pagination Component
-interface DataTablePaginationProps<TData> {
+interface DataTablePaginationProps {
   table: any; // Replace with proper type from @tanstack/react-table
 }
 
-function DataTablePagination<TData>({
+function DataTablePagination({
   table,
-}: DataTablePaginationProps<TData>) {
+}: DataTablePaginationProps) {
   return (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 py-2.5 sm:py-4 w-full min-w-0">
       <div className="flex items-center text-xs sm:text-sm text-muted-foreground order-2 sm:order-1 whitespace-nowrap">

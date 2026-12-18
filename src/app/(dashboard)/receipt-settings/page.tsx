@@ -11,12 +11,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { 
-  Printer, 
-  FileText, 
-  Settings, 
-  Upload, 
-  Download, 
+import {
+  Printer,
+  Settings,
+  Upload,
+  Download,
   Save,
   RefreshCw,
   Monitor,
@@ -25,11 +24,9 @@ import {
   Copy,
   Tag,
   ChefHat,
-  Building,
-  CreditCard
+  CreditCard,
 } from 'lucide-react';
 import useReceiptTemplate from '../pos/hooks/useReceiptTemplate';
-import { useReceiptSettings } from '@/hooks/useReceiptSettings';
 import ReceiptPreview, { sampleReceiptData } from '@/components/printing/ReceiptPreview';
 import { applyReceiptSettingsToAll } from '@/lib/settings/receiptSettings';
 import { LabelSettingsTab } from '@/components/printing/LabelSettingsTab';
@@ -83,13 +80,8 @@ const FONT_SIZES = {
   'xlarge': { name: 'Rất lớn', size: '16px', description: 'Cho người già' }
 };
 
-const TEMPLATES = {
-  pos: 'Mẫu hóa đơn bán hàng',
-  report: 'Mẫu báo cáo'
-};
-
 export default function ReceiptSettingsPage() {
-  const { template, saveTemplate, exportTemplate, importTemplate } = useReceiptTemplate();
+  const { template } = useReceiptTemplate();
   const [currentTab, setCurrentTab] = useState('pos');
   const [paperSize, setPaperSize] = useState('80mm');
   const [customWidth, setCustomWidth] = useState(80);
@@ -251,10 +243,6 @@ export default function ReceiptSettingsPage() {
     setCustomWidth(80);
     setCustomHeight(200);
     toast.success('Đã khôi phục cài đặt mặc định!');
-  };
-
-  const getCurrentPaperSize = () => {
-    return PAPER_SIZES[paperSize as keyof typeof PAPER_SIZES];
   };
 
   const updateTemplateSettings = (templateType: string, key: string, value: any) => {

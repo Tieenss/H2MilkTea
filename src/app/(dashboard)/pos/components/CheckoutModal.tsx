@@ -10,7 +10,7 @@ import { X, Gift, ChevronDown, ChevronUp, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import authUtils from '@/utils/authUtils';
 import { playDesktopChime } from '@/utils/notificationStore';
-import { formatCurrency, formatInputCurrency, formatPoints, getNumericValue } from '../utils/formatters';
+import { formatCurrency, formatInputCurrency, formatPoints } from '../utils/formatters';
 import { PAYMENT_TYPES } from '../utils/constants';
 import { QRBankSelector, DEFAULT_STORE_BANK, DEFAULT_STORE_ACCOUNT_NUMBER, DEFAULT_STORE_ACCOUNT_NAME, type Bank } from './QRBankSelector';
 import type { CartItem } from '../types/pos';
@@ -252,11 +252,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const uniqueAbove = Array.from(new Set(candidates.filter((v) => v > base))).sort((a, b) => a - b);
     return uniqueAbove.slice(0, 3);
   }, [finalTotal]);
-
-  const handleQuickAmount = (percentage: number) => {
-    const amount = Math.ceil(finalTotal * percentage / 1000) * 1000;
-    handleSetExactPaidAmount(amount);
-  };
 
   const handlePaymentTypeChange = (paymentType: string) => {
     handleInputChange('paymentType', paymentType);

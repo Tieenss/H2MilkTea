@@ -14,7 +14,6 @@ import { LiveTableServingDrawer } from '../components/LiveTableServingDrawer';
 import { useCart } from '../context/CartContext';
 import { useTablePresence } from '@/hooks/useTablePresence';
 import type { Product } from '../types/customer-order';
-import { toast } from 'react-hot-toast';
 import { createClient } from '@/lib/supabase/client';
 
 // Import fallback menu data

@@ -5,16 +5,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { 
-  Cloud, 
-  CloudOff, 
-  RefreshCw, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Clock, 
+import {
+  Cloud,
+  CloudOff,
+  RefreshCw,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
   Download,
-  Upload,
-  Activity
+  Activity,
 } from 'lucide-react';
 import GoogleDriveUtils from '@/utils/googleDriveUtils';
 import { toast } from 'react-hot-toast';
@@ -140,18 +139,11 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({ onSyncComplete }) => {
         toast.error('Không thể đồng bộ dữ liệu');
         onSyncComplete?.(false);
       }
-    } catch (error) {
+    } catch {
       setSyncStatus(prev => ({ ...prev, isSyncing: false, syncProgress: 0 }));
       toast.error('Có lỗi xảy ra khi đồng bộ');
       onSyncComplete?.(false);
     }
-  };
-
-  const getStatusColor = () => {
-    if (!syncStatus.connected) return 'text-gray-500';
-    if (syncStatus.needsSync) return 'text-orange-500';
-    if (syncStatus.autoBackup) return 'text-green-500';
-    return 'text-blue-500';
   };
 
   const getStatusIcon = () => {

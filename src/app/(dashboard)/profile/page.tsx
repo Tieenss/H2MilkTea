@@ -3,10 +3,28 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    Pencil, Save, X, KeyRound, Shield, Camera, User,
-    Mail, Building, Briefcase, Phone, MapPin, Activity,
-    Calendar, FileText, Eye, EyeOff, Loader2,
-    Edit, UserCheck, Store, Database, Copy, CheckCircle2
+  Pencil,
+  Save,
+  X,
+  KeyRound,
+  Shield,
+  Camera,
+  User,
+  Mail,
+  Building,
+  Briefcase,
+  Phone,
+  MapPin,
+  Activity,
+  FileText,
+  Eye,
+  EyeOff,
+  Loader2,
+  Edit,
+  UserCheck,
+  Store,
+  Database,
+  Copy,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -214,7 +232,7 @@ const ProfilePage: React.FC = () => {
                     icon: '⚠️',
                 });
             }
-        } catch (e) {
+        } catch {
             toast.error('Lỗi khi lưu hồ sơ doanh nghiệp');
         }
     };

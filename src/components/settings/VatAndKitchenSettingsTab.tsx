@@ -7,7 +7,6 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import {
   Receipt,
   ChefHat,
@@ -16,11 +15,8 @@ import {
   RotateCcw,
   ExternalLink,
   Volume2,
-  CheckCircle2,
-  Clock,
   Sparkles,
   HelpCircle,
-  AlertCircle
 } from 'lucide-react';
 import {
   VatSettings,

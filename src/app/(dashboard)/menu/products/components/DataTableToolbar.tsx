@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, X, Plus, Upload, Download, Sparkles, CopyCheck } from 'lucide-react';
+import { ChevronDown, X, Plus, Upload, Sparkles, CopyCheck } from 'lucide-react';
 import type { Table } from '@tanstack/react-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
