@@ -9,18 +9,18 @@ import { ScrollToTop } from '@/components/ui/scroll-to-top';
 import { RouteProgress } from '@/components/ui/route-progress';
 import { cn } from '@/lib/utils';
 import { TodayOrdersProvider } from '@/context/TodayOrdersContext';
-import { GlobalPosSyncProvider } from '@/components/GlobalPosSyncProvider';
+import { GlobalPosSyncProvider } from '@/components/providers/GlobalPosSyncProvider';
 import dynamic from 'next/dynamic';
 import { useSingleActiveSession } from '@/hooks/useSingleActiveSession';
-import { ModuleRouteGuard } from '@/components/ModuleRouteGuard';
+import { ModuleRouteGuard } from '@/components/providers/ModuleRouteGuard';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 const GlobalAssistant = dynamic(
-  () => import('@/components/GlobalAssistant').then((m) => m.GlobalAssistant),
+  () => import('@/components/assistant/GlobalAssistant').then((m) => m.GlobalAssistant),
   { ssr: false }
 );
 const QABugReporter = dynamic(
-  () => import('@/components/QABugReporter').then((m) => m.QABugReporter),
+  () => import('@/components/assistant/QABugReporter').then((m) => m.QABugReporter),
   { ssr: false }
 );
 

@@ -44,10 +44,10 @@ import {
     filterNotificationsByFeatures,
     type AppNotification,
 } from '@/utils/notificationStore';
-import { getAppearanceSettings, saveAppearanceSettings } from '@/utils/appearanceSettings';
+import { getAppearanceSettings, saveAppearanceSettings } from '@/lib/settings/appearanceSettings';
 import { findActiveNavigationContext } from '@/lib/navigation';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
-import { TodayOrdersBadge } from '@/components/TodayOrdersBadge';
+import { TodayOrdersBadge } from '@/components/reports/TodayOrdersBadge';
 
 interface HeaderProps {
     onToggleSidebar: () => void;

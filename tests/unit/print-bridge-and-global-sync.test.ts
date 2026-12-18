@@ -5,9 +5,9 @@ import {
   getPrintDeviceConfig,
   savePrintDeviceConfig,
   syncPrintConfigFromCloud,
-} from '@/utils/printBridgeClient';
+} from '@/lib/printing/printBridgeClient';
 import { printReceiptWithSettings } from '@/app/(dashboard)/pos/utils/receiptPrint';
-import { printOrderLabels } from '@/utils/labelPrint';
+import { printOrderLabels } from '@/lib/printing/labelPrint';
 
 function installMockBrowserEnv() {
   const store = new Map<string, string>();

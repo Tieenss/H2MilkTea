@@ -71,7 +71,7 @@ import {
   CHATBOT_FONT_SIZE_MAP,
   THEME_COLOR_MAP,
   COLOR_MODE_OPTIONS,
-} from '@/utils/appearanceSettings';
+} from '@/lib/settings/appearanceSettings';
 import { navigation, getNavigationByGroup } from '@/lib/navigation';
 import { RARITY_CONFIGS, getProductPrice } from '@/app/order/components/DrinkGacha';
 import { GOOGLE_DRIVE_CONFIG } from '@/config/googleDrive';

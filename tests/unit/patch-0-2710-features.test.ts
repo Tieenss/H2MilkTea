@@ -34,7 +34,7 @@ import {
   saveAppearanceSettings,
   applyAppearanceSettings,
   DEFAULT_APPEARANCE_SETTINGS,
-} from '@/utils/appearanceSettings';
+} from '@/lib/settings/appearanceSettings';
 
 describe('Patch 0.2710 - Application-Level Sync, Duplicate Prevention & Triggers', () => {
   beforeEach(() => {

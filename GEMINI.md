@@ -28,4 +28,23 @@
   - **Báo cáo chuẩn doanh nghiệp phục vụ Đồ án tốt nghiệp**: Mỗi đợt nâng cấp/tối ưu trên `master` cần lập báo cáo bài bản (lưu trong `docs/stable/` gồm: mục tiêu, phạm vi thay đổi, kết quả kiểm thử, kế hoạch triển khai & rollback, rủi ro còn lại) để cả người dùng và Agent cùng theo dõi và làm nguyên liệu trực tiếp cho **Đồ án tốt nghiệp**.
   - **Giải thích dễ hiểu, đúng mục tiêu**: Khi đề xuất hoặc báo cáo các đợt tối ưu kỹ thuật trên `master`, luôn giải thích rõ **giá trị thực tế cho quán** bằng ngôn ngữ đời thường (tránh chỉ ném thuật ngữ kỹ thuật gây rối) và chỉ thực hiện khi người dùng đã nắm rõ và đồng ý.
 
+## 5. Kỷ luật Kỹ thuật Phần mềm (Engineering Discipline)
+- **Thống nhất hướng làm trước khi sửa lớn**: Với tính năng mới, thay đổi schema DB hoặc trích tính năng từ `exp/thesis-perfect` sang `master`, trình bày ngắn gọn phạm vi, ảnh hưởng và phương án xử lý trước khi viết code; không làm rườm rà với các chỉnh sửa nhỏ về UI/text.
+- **Debug tận gốc (Root-Cause First)**: Khi gặp lỗi (POS, đồng bộ đa thiết bị, thanh toán, in bill, API/Supabase), luôn tái hiện hoặc đọc log/code để tìm đúng nguyên nhân gốc trước khi sửa, tránh vá chắp vá. Nếu 2 lần sửa liên tiếp chưa dứt điểm, dừng lại rà soát lại giả thuyết và trao đổi với người dùng.
+- **Kiểm thử ưu tiên logic lõi (Pragmatic TDD)**: Khi thêm hoặc sửa logic nghiệp vụ nhạy cảm (tính tiền, tách/gộp bàn, khuyến mãi, đơn hàng, tồn kho, phân quyền, API lõi), ưu tiên viết hoặc cập nhật unit test trong `tests/unit` (chạy bằng `npm test`) song hành cùng thay đổi code; không ép TDD máy móc cho phần giao diện thuần túy.
+- **Xác minh bằng chứng trước khi chốt (Verification Before Completion)**: Không báo "đã xong" hay "đã sửa lỗi" nếu chưa chạy lệnh kiểm tra thực tế tương ứng với phạm vi thay đổi (`npm test`, `npm run lint`, `npm run build` hoặc `npm run verify`) và kiểm chứng đầu ra sạch lỗi. Luôn tuân thủ nguyên tắc tách biệt môi trường DB tại mục 4.
+- **Tự rà soát trước khi commit/merge (Self-Review)**: Trước khi đề xuất commit hoặc merge (nhất là khi đưa code lên `master`), tự kiểm tra `git diff` để rà soát xung đột, lỗ hổng bảo mật (auth, RLS, biến môi trường/secret), và rủi ro ảnh hưởng tới vận hành thực tế của quán.
+
+## 6. Quy ước Cấu trúc Thư mục & Chống Rác Codebase
+- **Tra cứu trước khi tạo mới**: Đọc [CODEBASE_MAP.md](./CODEBASE_MAP.md) và [docs/README.md](./docs/README.md) để đặt file đúng vị trí ngay từ đầu, tránh tạo file trùng lặp hoặc sai tầng.
+- **Vị trí code trong `src/`**:
+  - UI/hook/type chỉ dùng cho 1 màn hình: đặt trong `src/app/(dashboard)/<feature>/{components,hooks,types,utils}/` (hoặc `src/app/order/`).
+  - UI dùng chung nhiều route: đặt vào đúng nhóm dưới `src/components/{providers,assistant,printing,reports,sync,settings,common,ui}/`, **không đặt phẳng** trực tiếp tại `src/components/`.
+  - Logic nghiệp vụ theo domain & server helpers: đặt vào `src/lib/<domain>/` (`ai`, `auth`, `cart`, `inventory`, `offline`, `pos`, `printing`, `qr`, `settings`, `supabase`, `themes`).
+  - Tiện ích thuần chung không gắn domain: đặt ở `src/utils/`.
+- **Tuyệt đối không để file nháp hoặc dữ liệu backup trong `src/`**: Không lưu file `.txt`, file `*Example.tsx`, hoặc thư mục snapshot backup JSON vào `src/` (snapshot dữ liệu lưu vào `backups/`).
+- **Không xả file rời ra thư mục gốc**: Tài liệu kỹ thuật/báo cáo mới phải đặt đúng nhóm trong `docs/{architecture,guides,planning,thesis,notes,agent,report}/`, script tiện ích đặt trong `scripts/` (hoặc `scripts/db/`).
+- **Không đổi tên/di chuyển file trong `tests/unit/` và `tests/e2e/` nếu chưa cập nhật `MASTER_AUTO_TEST_SUITES`** trong `src/lib/qa-bug-reporter.ts`, và giữ nguyên các file pinned tại `docs/` gốc (`erd.md`, `api-reference.md`, `traceability.md`, `QA_MANUAL_TEST_RUNNER.html`, `BAO_CAO_TEST_MANUAL_TOAN_DU_AN.md`).
+
+
 

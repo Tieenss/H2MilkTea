@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Check, Loader2, Mic, Send, X, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearanceSettings';
+import { getAppearanceSettings, applyAppearanceSettings } from '@/lib/settings/appearanceSettings';
 import authUtils from '@/utils/authUtils';
 import {
   resolveChatAccountKey,

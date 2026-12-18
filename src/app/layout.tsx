@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Be_Vietnam_Pro, Inter, Lexend, Roboto } from "next/font/google";
 import "./globals.css";
-import { ToastProvider } from "@/components/ToastProvider";
-import { AppearanceProvider } from "@/components/AppearanceProvider";
+import { ToastProvider } from "@/components/providers/ToastProvider";
+import { AppearanceProvider } from "@/components/providers/AppearanceProvider";
 import { getThemeBootstrapScript } from "@/lib/themes/registry";
 import { Analytics } from "@vercel/analytics/next";
 

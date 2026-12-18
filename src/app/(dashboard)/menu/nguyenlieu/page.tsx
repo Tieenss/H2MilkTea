@@ -26,7 +26,7 @@ import toast from 'react-hot-toast';
 import { ImportModal } from './components/ImportModal';
 import { formatNumber } from './utils/formatters';
 import { AIInventoryQuickModal } from './components/AIInventoryQuickModal';
-import { ExportDropdownButton } from '@/components/ExportDropdownButton';
+import { ExportDropdownButton } from '@/components/reports/ExportDropdownButton';
 
 export default function MaterialPage() {
   const router = useRouter();

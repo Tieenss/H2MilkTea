@@ -1,4 +1,4 @@
-﻿
+
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
@@ -77,7 +77,7 @@ import { calculatePointsFromSpending } from '@/app/(dashboard)/khachhang/utils/c
 import { useSharedCartDraft, type CartDraft } from './useSharedCartDraft';
 import { useTablePresence } from '@/hooks/useTablePresence';
 import { createClient } from '@/lib/supabase/client';
-import { getVatSettings } from '@/utils/vatSettings';
+import { getVatSettings } from '@/lib/settings/vatSettings';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import { generateStandardInvoiceId } from '@/utils/invoiceId';
 

@@ -61,6 +61,8 @@
 
 ## 📚 Tài Liệu Kỹ Thuật (Documentation)
 
+- 🗺️ **Bản đồ Codebase cho Dev (Tìm nhanh file & luồng xử lý)**: [`CODEBASE_MAP.md`](./CODEBASE_MAP.md)
+- 📂 **Mục lục toàn bộ Tài liệu (`docs/`)**: [`docs/README.md`](./docs/README.md)
 - 📌 **Ma trận truy vết yêu cầu (RTM)**: [`docs/traceability.md`](./docs/traceability.md)
 - 📌 **Sơ đồ cơ sở dữ liệu (ERD Mermaid)**: [`docs/erd.md`](./docs/erd.md)
 - 📌 **Danh mục API đầy đủ**: [`docs/api-reference.md`](./docs/api-reference.md)

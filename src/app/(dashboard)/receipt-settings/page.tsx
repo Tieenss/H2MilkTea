@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,11 +30,11 @@ import {
 } from 'lucide-react';
 import useReceiptTemplate from '../pos/hooks/useReceiptTemplate';
 import { useReceiptSettings } from '@/hooks/useReceiptSettings';
-import ReceiptPreview, { sampleReceiptData } from '@/components/ReceiptPreview';
-import { applyReceiptSettingsToAll } from '@/utils/receiptSettings';
-import { LabelSettingsTab } from '@/components/LabelSettingsTab';
-import { VatAndKitchenSettingsTab } from '@/components/VatAndKitchenSettingsTab';
-import { PrintBridgeSettingsCard } from '@/components/PrintBridgeSettingsCard';
+import ReceiptPreview, { sampleReceiptData } from '@/components/printing/ReceiptPreview';
+import { applyReceiptSettingsToAll } from '@/lib/settings/receiptSettings';
+import { LabelSettingsTab } from '@/components/printing/LabelSettingsTab';
+import { VatAndKitchenSettingsTab } from '@/components/settings/VatAndKitchenSettingsTab';
+import { PrintBridgeSettingsCard } from '@/components/printing/PrintBridgeSettingsCard';
 import toast from 'react-hot-toast';
 
 // Paper size configurations

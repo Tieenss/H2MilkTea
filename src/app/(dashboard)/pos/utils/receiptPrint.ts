@@ -1,4 +1,4 @@
-import { dispatchDirectOrRemotePrint } from '@/utils/printBridgeClient';
+import { dispatchDirectOrRemotePrint } from '@/lib/printing/printBridgeClient';
 
 export interface ReceiptData {
   receiptNumber: string;

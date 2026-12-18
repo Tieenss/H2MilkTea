@@ -3,12 +3,12 @@ import {
   getDefaultLabelSettings,
   getPresetElementSizes,
   DEFAULT_LABEL_ELEMENT_SIZES,
-} from '@/utils/labelSettings';
+} from '@/lib/settings/labelSettings';
 import {
   renderSingleLabelHtml,
   resolveLabelElementSizes,
   getLabelDimensions,
-} from '@/utils/labelPrint';
+} from '@/lib/printing/labelPrint';
 import type { PrintableLabelItem, LabelOrderInfo } from '@/types/labelSettings';
 
 describe('Label Customization Engine (Giai đoạn 3 - Vấn đề 4)', () => {

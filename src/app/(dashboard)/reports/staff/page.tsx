@@ -28,7 +28,7 @@ import {
 } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
 import AuthUtils from '@/utils/authUtils';
-import { ExportDropdownButton } from '@/components/ExportDropdownButton';
+import { ExportDropdownButton } from '@/components/reports/ExportDropdownButton';
 import { ExportColumn } from '@/utils/exportUtils';
 import toast from 'react-hot-toast';
 

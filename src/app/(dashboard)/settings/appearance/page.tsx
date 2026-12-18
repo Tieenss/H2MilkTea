@@ -36,8 +36,8 @@ import {
   ColorModeOption,
   getAppearanceSettings,
   saveAppearanceSettings,
-} from '@/utils/appearanceSettings';
-import { ThemeIcon } from '@/components/ThemeIcon';
+} from '@/lib/settings/appearanceSettings';
+import { ThemeIcon } from '@/components/common/ThemeIcon';
 
 export default function AppearanceSettingsPage() {
   const [settings, setSettings] = useState<AppearanceSettings>(DEFAULT_APPEARANCE_SETTINGS);

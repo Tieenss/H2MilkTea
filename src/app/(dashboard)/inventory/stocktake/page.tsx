@@ -18,7 +18,7 @@ import { STOCKTAKE_TYPES, STOCKTAKE_STATUS } from './utils/constants';
 import type { Stocktake, StocktakeFormData } from './types/stocktake';
 import authUtils from '@/utils/authUtils';
 import toast from 'react-hot-toast';
-import { ExportDropdownButton } from '@/components/ExportDropdownButton';
+import { ExportDropdownButton } from '@/components/reports/ExportDropdownButton';
 
 export default function StocktakePage() {
   const router = useRouter();

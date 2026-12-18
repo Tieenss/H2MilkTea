@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import toast from 'react-hot-toast';
-import { getAppearanceSettings, applyAppearanceSettings } from '@/utils/appearanceSettings';
+import { getAppearanceSettings, applyAppearanceSettings } from '@/lib/settings/appearanceSettings';
 import { buildMergedToppingNote } from '@/lib/ai/customerDrinkParser';
 import type { Product } from '../types/customer-order';
 import { useCart } from '../context/CartContext';

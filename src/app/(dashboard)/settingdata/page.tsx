@@ -64,8 +64,8 @@ import {
   Bot,
 } from 'lucide-react';
 import AuthUtils, { DataActivityLogItem } from '@/utils/authUtils';
-import GoogleDriveSync from '@/components/GoogleDriveSync';
-import SyncStatusCard from '@/components/SyncStatusCard';
+import GoogleDriveSync from '@/components/sync/GoogleDriveSync';
+import SyncStatusCard from '@/components/sync/SyncStatusCard';
 import { Switch } from '@/components/ui/switch';
 import GoogleDriveUtils from '@/utils/googleDriveUtils';
 import { toast } from 'react-hot-toast';

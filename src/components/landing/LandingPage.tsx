@@ -30,8 +30,8 @@ import {
 import {
   getAppearanceSettings,
   saveAppearanceSettings,
-} from '@/utils/appearanceSettings';
-import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
+} from '@/lib/settings/appearanceSettings';
+import { ThemeIcon, useActiveTheme } from '@/components/common/ThemeIcon';
 import type { FeatureIconKey } from '@/lib/themes/iconPacks';
 
 interface WorkflowStep {

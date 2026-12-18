@@ -55,7 +55,7 @@ describe('Floating Bubbles UX (QA Feedback & Agent AI)', () => {
     });
 
     it('uses useDraggableFloatingBubble and compact default bubble in QABugReporter', () => {
-      const qaSrc = readSrc('src/components/QABugReporter.tsx');
+      const qaSrc = readSrc('src/components/assistant/QABugReporter.tsx');
       expect(qaSrc).toContain('useDraggableFloatingBubble');
       expect(qaSrc).toContain('h2-floating-bubble');
       expect(qaSrc).toContain('h2_qa_reporter_fab_pos');
@@ -68,7 +68,7 @@ describe('Floating Bubbles UX (QA Feedback & Agent AI)', () => {
     });
 
     it('uses useDraggableFloatingBubble and scroll isolation in both GlobalAssistant and CustomerChatbot', () => {
-      const globalSrc = readSrc('src/components/GlobalAssistant.tsx');
+      const globalSrc = readSrc('src/components/assistant/GlobalAssistant.tsx');
       expect(globalSrc).toContain('useDraggableFloatingBubble');
       expect(globalSrc).toContain('h2-floating-bubble');
       expect(globalSrc).toContain('consumeFabDragFlag');

@@ -25,7 +25,7 @@ import toast from 'react-hot-toast';
 import { ImportModal } from './components/ImportModal';
 import { AIProductCreatorModal } from './components/AIProductCreatorModal';
 import { DuplicateProductCheckerModal } from './components/DuplicateProductCheckerModal';
-import { ExportDropdownButton } from '@/components/ExportDropdownButton';
+import { ExportDropdownButton } from '@/components/reports/ExportDropdownButton';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 export default function ProductPage() {

@@ -20,8 +20,8 @@ import {
   
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TodayOrdersCard } from '@/components/TodayOrdersCard';
-import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
+import { TodayOrdersCard } from '@/components/reports/TodayOrdersCard';
+import { ThemeIcon, useActiveTheme } from '@/components/common/ThemeIcon';
 import { isBomRequiredProduct } from '@/lib/inventory/bomHelpers';
 
 const DashboardPage = () => {

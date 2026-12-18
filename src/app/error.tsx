@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, Home, Trash2, AlertTriangle } from 'lucide-react';
-import { ClearCacheProgressModal } from '@/components/ClearCacheProgressModal';
+import { ClearCacheProgressModal } from '@/components/sync/ClearCacheProgressModal';
 
 export default function GlobalError({
   error,

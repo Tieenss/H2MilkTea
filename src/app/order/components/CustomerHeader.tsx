@@ -5,7 +5,7 @@ import { ShoppingBag, MapPin, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { StoreFAQModal } from './StoreFAQModal';
 import { ServiceCallButton } from './ServiceCallButton';
-import { getAppearanceSettings, saveAppearanceSettings } from '@/utils/appearanceSettings';
+import { getAppearanceSettings, saveAppearanceSettings } from '@/lib/settings/appearanceSettings';
 
 interface CustomerHeaderProps {
   onCartClick?: () => void;

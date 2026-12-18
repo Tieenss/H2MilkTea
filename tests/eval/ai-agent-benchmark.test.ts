@@ -639,7 +639,7 @@ describe('H2 MilkTea AI Agent — Real-World Benchmark Suite', () => {
   // -------------------------------------------------------------------------
   describe('Group 7: GlobalAssistant UX Invariants', () => {
     const assistantSrc = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/components/GlobalAssistant.tsx'),
+      path.resolve(process.cwd(), 'src/components/assistant/GlobalAssistant.tsx'),
       'utf8'
     );
 

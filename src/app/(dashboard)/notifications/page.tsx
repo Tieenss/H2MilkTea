@@ -37,7 +37,7 @@ import {
   type AppNotification,
 } from '@/utils/notificationStore';
 import authUtils from '@/utils/authUtils';
-import { getPrintDeviceConfig } from '@/utils/printBridgeClient';
+import { getPrintDeviceConfig } from '@/lib/printing/printBridgeClient';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 function isStaffCallNotification(n: AppNotification): boolean {

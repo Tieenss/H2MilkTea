@@ -123,7 +123,7 @@ describe('H2MilkTea AI Agent — Adversarial Suite (36 Zero-Tolerance Cases)', (
   describe('Group A: Execution Integrity & Anti-False-Completion', () => {
     it('TC-A01: GlobalAssistant must NOT report success blindly on send_kitchen without ACK', () => {
       const assistantSrc = fs.readFileSync(
-        path.resolve(process.cwd(), 'src/components/GlobalAssistant.tsx'),
+        path.resolve(process.cwd(), 'src/components/assistant/GlobalAssistant.tsx'),
         'utf8'
       );
       expect(assistantSrc).toContain('dispatchPosCommand');
@@ -470,7 +470,7 @@ describe('H2MilkTea AI Agent — Adversarial Suite (36 Zero-Tolerance Cases)', (
 
     it('TC-B09: GlobalAssistant recognizes polite clear_cart phrasing without requiring ^xóa at start', () => {
       const assistantSrc = fs.readFileSync(
-        path.resolve(process.cwd(), 'src/components/GlobalAssistant.tsx'),
+        path.resolve(process.cwd(), 'src/components/assistant/GlobalAssistant.tsx'),
         'utf8'
       );
       // Should not strictly anchor clear_cart only at start of string
@@ -570,7 +570,7 @@ describe('H2MilkTea AI Agent — Adversarial Suite (36 Zero-Tolerance Cases)', (
 
     it('TC-C04: GlobalAssistant removes stale local-only table/revenue/inventory/cart handlers in favor of server ERP', () => {
       const assistantSrc = fs.readFileSync(
-        path.resolve(process.cwd(), 'src/components/GlobalAssistant.tsx'),
+        path.resolve(process.cwd(), 'src/components/assistant/GlobalAssistant.tsx'),
         'utf8'
       );
       expect(assistantSrc).not.toContain('Lệnh 6.6');

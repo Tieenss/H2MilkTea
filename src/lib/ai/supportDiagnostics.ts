@@ -3,11 +3,11 @@ import {
   getAppearanceSettings,
   saveAppearanceSettings,
   applyAppearanceSettings,
-} from '@/utils/appearanceSettings';
+} from '@/lib/settings/appearanceSettings';
 import {
   getPrintDeviceConfig,
   savePrintDeviceConfig,
-} from '@/utils/printBridgeClient';
+} from '@/lib/printing/printBridgeClient';
 import { isBusinessProfileComplete } from '@/utils/notificationStore';
 import {
   getRecentRuntimeErrors,

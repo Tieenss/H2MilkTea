@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { printOrderLabels } from '@/utils/labelPrint';
-import { getDefaultLabelSettings } from '@/utils/labelSettings';
+import { printOrderLabels } from '@/lib/printing/labelPrint';
+import { getDefaultLabelSettings } from '@/lib/settings/labelSettings';
 import {
   getVatSettings,
   saveVatSettings,
@@ -8,7 +8,7 @@ import {
   getKitchenSettings,
   saveKitchenSettings,
   getDefaultKitchenSettings,
-} from '@/utils/vatSettings';
+} from '@/lib/settings/vatSettings';
 import type { CartItem } from '@/app/(dashboard)/pos/types/pos';
 
 describe('Phase 4: Cup Label Printing, Kitchen KDS & VAT Settings', () => {

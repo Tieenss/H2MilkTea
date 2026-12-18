@@ -4,6 +4,13 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { createClient } from '@/lib/supabase/client';
 import authUtils from '@/utils/authUtils';
 import toast from 'react-hot-toast';
@@ -26,11 +33,12 @@ import {
   FlaskConical,
   ChevronDown,
   MoreVertical,
-  Layers,
   LayoutGrid,
   Check,
-  X,
   ListTodo,
+  BookOpen,
+  UserCircle2,
+  Beaker,
 } from 'lucide-react';
 
 export interface KitchenOrderItem {
@@ -55,6 +63,7 @@ export interface KitchenOrder {
   estimatedTime?: number;
   notes?: string;
   source?: 'POS_COUNTER' | 'QR_TABLE' | 'DEMO_TEST';
+  isSample?: boolean;
 }
 
 interface KitchenDisplayProps {
@@ -62,9 +71,59 @@ interface KitchenDisplayProps {
   maxOrders?: number;
 }
 
+interface BomRecipeLine {
+  materialId: string;
+  materialName: string;
+  quantity: string;
+  unit: string;
+  baseConverted?: string;
+  note?: string;
+}
+
+interface StandardRecipeSpec {
+  traNen: string;
+  sua: string;
+  duong: string;
+  da: string;
+  topping: string;
+  steps: string[];
+}
+
+interface RecipeModalData {
+  item: KitchenOrderItem;
+  orderTableName?: string;
+  orderId?: string;
+  bomLines: BomRecipeLine[];
+  standardSpec: StandardRecipeSpec;
+}
+
 const LOCAL_KDS_ORDERS_KEY = 'h2_kds_local_orders_v1';
 const LOCAL_KDS_STATUS_MAP_KEY = 'h2_kds_status_overrides_v1';
 const LOCAL_KDS_COMPLETED_ITEMS_KEY = 'h2_kds_completed_items_v1';
+
+const isSampleOrder = (orderId: string, order?: KitchenOrder | null): boolean => {
+  if (!orderId) return false;
+  if (order?.isSample || order?.source === 'DEMO_TEST') return true;
+  const trimmed = orderId.trim();
+  return (
+    trimmed.startsWith('MO-') ||
+    trimmed.startsWith('#MO-') ||
+    trimmed.startsWith('KDS-') ||
+    trimmed.toLowerCase().startsWith('demo-')
+  );
+};
+
+const normalizeText = (val: string): string =>
+  val
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const formatShortOrderCode = (orderId: string): string => {
+  const cleaned = String(orderId || '').replace(/[^a-zA-Z0-9]/g, '');
+  return (cleaned || String(orderId || '')).slice(-6).toUpperCase();
+};
 
 const detectStation = (itemName: string, category?: string): 'bar' | 'kitchen' => {
   const text = `${itemName} ${category || ''}`.toLowerCase();
@@ -87,6 +146,125 @@ const detectStation = (itemName: string, category?: string): 'bar' | 'kitchen' =
   return 'bar';
 };
 
+const getStandardRecipeSpec = (item: KitchenOrderItem): StandardRecipeSpec => {
+  const name = normalizeText(item.name);
+  const note = normalizeText(item.note || '');
+
+  // Điều chỉnh định lượng đường theo ghi chú khách hàng
+  let sugarAmount = '25ml (100% đường)';
+  if (note.includes('0%') || note.includes('không đường')) {
+    sugarAmount = '0ml (Không đường)';
+  } else if (note.includes('30%')) {
+    sugarAmount = '8ml (30% đường)';
+  } else if (note.includes('50%')) {
+    sugarAmount = '15ml (50% đường)';
+  } else if (note.includes('70%')) {
+    sugarAmount = '20ml (70% đường)';
+  }
+
+  // Điều chỉnh định lượng đá theo ghi chú
+  let iceAmount = '180g đá bi (100% đá)';
+  if (note.includes('nóng') || name.includes('nóng')) {
+    iceAmount = '0g (Pha nóng)';
+  } else if (note.includes('không đá')) {
+    iceAmount = '0g (Không đá)';
+  } else if (note.includes('ít đá') || note.includes('50% đá')) {
+    iceAmount = '100g đá bi (Ít đá)';
+  } else if (note.includes('70% đá')) {
+    iceAmount = '140g đá bi (70% đá)';
+  } else if (note.includes('đá riêng')) {
+    iceAmount = '180g đá bi (Đóng cốc đá riêng)';
+  }
+
+  // Xác định topping từ tên món & ghi chú
+  const detectedToppings: string[] = [];
+  if (name.includes('trân châu đường đen')) detectedToppings.push('1 muôi Trân châu đường đen (50g)');
+  else if (name.includes('trân châu trắng')) detectedToppings.push('1 muôi Trân châu trắng (45g)');
+  else if (name.includes('trân châu')) detectedToppings.push('1 muôi Trân châu (45g)');
+  if (name.includes('kem cheese') || name.includes('macchiato') || note.includes('kem cheese')) {
+    detectedToppings.push('40ml Kem Cheese / Macchiato mặn (để riêng nếu khách yêu cầu)');
+  }
+  if (name.includes('đào')) detectedToppings.push('3-4 miếng Đào ngâm + 15ml nước đào');
+  if (name.includes('vải')) detectedToppings.push('3 quả Vải ngâm + 15ml nước vải');
+  if (name.includes('thạch') || note.includes('thạch')) detectedToppings.push('1 phần Thạch (40g)');
+  if (name.includes('pudding') || note.includes('pudding')) detectedToppings.push('1 viên Pudding (50g)');
+  const toppingText = detectedToppings.length > 0 ? detectedToppings.join(', ') : 'Không có / Theo ghi chú khách';
+
+  if (detectStation(item.name, item.category) === 'kitchen') {
+    return {
+      traNen: 'Không dùng trà (Món bếp / bánh)',
+      sua: name.includes('tiramisu') || name.includes('flan') ? 'Kem Mascarpone / Sữa tươi chuẩn phần' : 'Không dùng',
+      duong: 'Định lượng có sẵn theo mẻ bánh',
+      da: 'Không dùng đá (Hâm nóng 160°C trong 2 phút hoặc giữ lạnh 4°C)',
+      topping: item.note ? `Lưu ý bếp: ${item.note}` : 'Trang trí bột cacao / sốt kèm đĩa',
+      steps: [
+        'Kiểm tra tình trạng bánh/đồ ăn trong tủ mát hoặc quầy giữ nóng.',
+        'Nếu khách yêu cầu hâm nóng giòn: nướng 160-170°C trong 2-3 phút.',
+        'Bày ra đĩa/hộp mang về sạch sẽ, kèm dao nĩa/tương ớt đầy đủ.'
+      ]
+    };
+  }
+
+  if (name.includes('cà phê') || name.includes('cafe') || name.includes('bạc xỉu')) {
+    return {
+      traNen: 'Cốt cà phê Robusta pha phin/máy: 45ml (Bạc xỉu: 25ml)',
+      sua: name.includes('đen') ? 'Không dùng sữa' : name.includes('bạc xỉu') ? '35ml Sữa đặc + 70ml Sữa tươi' : '30ml Sữa đặc',
+      duong: name.includes('đen') ? sugarAmount : 'Tùy chỉnh từ sữa đặc (hoặc +5ml đường nước)',
+      da: iceAmount,
+      topping: toppingText,
+      steps: [
+        'Đong sữa đặc / đường vào ly trước, rót cốt cà phê nóng và đánh tạo bọt.',
+        'Thêm đá (nếu uống lạnh) hoặc sữa tươi đối với Bạc xỉu.',
+        'Kiểm tra độ ngọt/đá theo ghi chú đơn rồi dán tem cốc.'
+      ]
+    };
+  }
+
+  if (name.includes('matcha')) {
+    return {
+      traNen: '6g Bột Matcha Nhật Bản đánh tan với 40ml nước nóng 75°C',
+      sua: '130ml Sữa tươi không đường + 15ml Sữa đặc',
+      duong: sugarAmount,
+      da: iceAmount,
+      topping: toppingText === 'Không có / Theo ghi chú khách' ? '40ml Kem Cheese phủ mặt (nếu gọi Latte Kem Cheese)' : toppingText,
+      steps: [
+        'Rây 6g bột Matcha, dùng chổi chasen/máy đánh tan mịn với 40ml nước 75°C.',
+        'Rót sữa tươi + đường + đá vào ly trước để tạo phân tầng đẹp.',
+        'Rót hỗn hợp Matcha lên trên, thêm kem cheese/topping theo đơn.'
+      ]
+    };
+  }
+
+  if (name.includes('trà đào') || name.includes('trà vải') || name.includes('trà chanh') || name.includes('trà trái cây') || name.includes('ép')) {
+    return {
+      traNen: name.includes('ép') ? '220ml Nước ép trái cây tươi nguyên chất' : '150ml Trà Lục / Hồng trà ủ lạnh',
+      sua: 'Không dùng sữa',
+      duong: sugarAmount,
+      da: iceAmount,
+      topping: toppingText,
+      steps: [
+        'Đong cốt trà nền, syrup trái cây (20-30ml) và nước đường vào bình shaker.',
+        'Thêm đá và lắc đều 8-10 nhịp để hòa quyện hương vị.',
+        'Rót ra ly, xếp topping đào/vải/sả cây lên bề mặt và đậy nắp.'
+      ]
+    };
+  }
+
+  // Mặc định: Trà sữa & Macchiato
+  return {
+    traNen: name.includes('ô long') ? '150ml Cốt trà Ô Long nướng đậm vị' : '150ml Cốt Hồng trà (Trà đen) ủ chuẩn 12 phút',
+    sua: name.includes('macchiato') ? 'Không pha bột sữa (Phủ 45ml kem mặn)' : '25g Bột sữa béo + 15ml Sữa đặc (hoặc 80ml Sữa tươi)',
+    duong: sugarAmount,
+    da: iceAmount,
+    topping: toppingText,
+    steps: [
+      'Hòa tan bột sữa béo và đường với 150ml cốt trà nóng 65°C trong bình shaker.',
+      'Thêm đá theo tỷ lệ định mức và lắc đều 10 giây cho đến khi lạnh sâu.',
+      'Cho topping (trân châu/thạch) vào đáy ly trước, rót trà sữa và phủ kem cheese (nếu có).'
+    ]
+  };
+};
+
 const getDefaultSeedKitchenOrders = (): KitchenOrder[] => {
   const now = Date.now();
   return [
@@ -99,10 +277,11 @@ const getDefaultSeedKitchenOrders = (): KitchenOrder[] => {
       status: 'pending',
       priority: 'urgent',
       source: 'QR_TABLE',
+      isSample: true,
       notes: 'Khách xin thêm khăn giấy, làm gấp giúp bàn 2',
       items: [
         {
-          id: 'SP001',
+          id: 'DEMO-SP001',
           name: 'Trà sữa truyền thống trân châu đường đen',
           quantity: 2,
           unit: 'Ly',
@@ -110,7 +289,7 @@ const getDefaultSeedKitchenOrders = (): KitchenOrder[] => {
           station: 'bar',
         },
         {
-          id: 'SP005',
+          id: 'DEMO-SP005',
           name: 'Trà đào cam sả',
           quantity: 1,
           unit: 'Ly',
@@ -118,7 +297,7 @@ const getDefaultSeedKitchenOrders = (): KitchenOrder[] => {
           station: 'bar',
         },
         {
-          id: 'SP012',
+          id: 'DEMO-SP012',
           name: 'Bánh Tiramisu Cacao',
           quantity: 1,
           unit: 'Phần',
@@ -136,9 +315,10 @@ const getDefaultSeedKitchenOrders = (): KitchenOrder[] => {
       status: 'preparing',
       priority: 'normal',
       source: 'POS_COUNTER',
+      isSample: true,
       items: [
         {
-          id: 'SP003',
+          id: 'DEMO-SP003',
           name: 'Matcha Latte Kem Cheese',
           quantity: 2,
           unit: 'Ly',
@@ -146,7 +326,7 @@ const getDefaultSeedKitchenOrders = (): KitchenOrder[] => {
           station: 'bar',
         },
         {
-          id: 'SP015',
+          id: 'DEMO-SP015',
           name: 'Bánh Sừng Bò Croissant Bơ Tỏi',
           quantity: 2,
           unit: 'Cái',
@@ -164,10 +344,11 @@ const getDefaultSeedKitchenOrders = (): KitchenOrder[] => {
       status: 'ready',
       priority: 'normal',
       source: 'POS_COUNTER',
+      isSample: true,
       notes: 'Đóng túi đôi mang đi, kèm 3 ống hút lớn',
       items: [
         {
-          id: 'SP008',
+          id: 'DEMO-SP008',
           name: 'Hồng trà macchiato',
           quantity: 3,
           unit: 'Ly',
@@ -193,22 +374,54 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
   const [statusFilter, setStatusFilter] = useState<'active' | 'pending' | 'preparing' | 'ready'>('active');
   const [completedItemsMap, setCompletedItemsMap] = useState<Record<string, boolean>>({});
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
   const [showMobileMoreMenu, setShowMobileMoreMenu] = useState(false);
   const [viewMode, setViewMode] = useState<'cards' | 'batch'>('cards');
+  const [currentUser, setCurrentUser] = useState<{ name: string; role: string } | null>(null);
+  const isAdmin = currentUser?.role === 'Admin';
+
+  // BOM & Recipe Modal state
+  const [bomConfigs, setBomConfigs] = useState<any[]>([]);
+  const [materialsList, setMaterialsList] = useState<any[]>([]);
+  const [productsList, setProductsList] = useState<any[]>([]);
+  const [recipeModal, setRecipeModal] = useState<RecipeModalData | null>(null);
 
   const knownOrderIds = React.useRef(new Set<string>());
   const soundEnabledRef = React.useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
 
-  // Responsive mobile screen detection
+  // Lấy thông tin tài khoản đăng nhập hiển thị trên Header của /kitchen
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(typeof window !== 'undefined' && window.innerWidth < 768);
+    const userData = authUtils.getUserData();
+    if (userData) {
+      setCurrentUser({
+        name: userData['Họ và Tên'] || userData.fullName || userData.username || 'Nhân viên Bếp',
+        role: userData['Phân quyền'] || userData.role || 'Pha chế',
+      });
+    }
+  }, []);
+
+  // Nạp dữ liệu công thức BOM (CAUHINH + NGUYENLIEU + DMHH) để tra cứu nhanh
+  useEffect(() => {
+    let active = true;
+    const loadRecipes = async () => {
+      try {
+        const [cauhinhRes, nguyenlieuRes, dmhhRes] = await Promise.all([
+          authUtils.apiRequest('CAUHINH', 'getall', {}),
+          authUtils.apiRequest('NGUYENLIEU', 'getall', {}),
+          authUtils.apiRequest('DMHH', 'getall', {}),
+        ]);
+        if (!active) return;
+        setBomConfigs(Array.isArray(cauhinhRes) ? cauhinhRes : []);
+        setMaterialsList(Array.isArray(nguyenlieuRes) ? nguyenlieuRes : []);
+        setProductsList(Array.isArray(dmhhRes) ? dmhhRes : []);
+      } catch (err) {
+        console.warn('Could not load BOM recipes:', err);
+      }
     };
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
+    loadRecipes();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Load completed item checkboxes from localStorage
@@ -263,6 +476,70 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
     }
   };
 
+  const openRecipeModal = useCallback(
+    (item: KitchenOrderItem, order?: KitchenOrder) => {
+      const targetName = normalizeText(item.name);
+      const targetId = String(item.id || '').trim();
+
+      // Ưu tiên khớp 100% tên sản phẩm; chỉ khớp IDSP khi không bị lệch tên (tránh ID mẫu SP003 của Matcha Latte trúng SP003 Cafe đen đá)
+      const matchedByName = targetName
+        ? productsList.find((p: any) => normalizeText(String(p['Tên sản phẩm'] || '')) === targetName)
+        : undefined;
+      const matchedById = targetId
+        ? productsList.find((p: any) => String(p.IDSP || '').trim() === targetId)
+        : undefined;
+      const isIdNameConsistent =
+        !matchedById ||
+        !targetName ||
+        normalizeText(String(matchedById['Tên sản phẩm'] || '')) === targetName;
+
+      const matchedProduct = matchedByName || (isIdNameConsistent ? matchedById : undefined);
+      const resolvedProductId = matchedProduct
+        ? String(matchedProduct.IDSP || '').trim()
+        : (isIdNameConsistent ? targetId : '');
+
+      const matchedConfigs = bomConfigs.filter((cfg: any) => {
+        if (cfg['Trạng thái'] === 'Ngừng hoạt động') return false;
+        const cfgName = normalizeText(String(cfg['Tên sản phẩm'] || ''));
+        const cfgId = String(cfg.IDSP || '').trim();
+
+        if (cfgName && targetName) {
+          return cfgName === targetName;
+        }
+        if (resolvedProductId && cfgId === resolvedProductId) {
+          return !cfgName || !targetName || cfgName === targetName;
+        }
+        return false;
+      });
+
+      const bomLines: BomRecipeLine[] = matchedConfigs.map((cfg: any) => {
+        const mat = materialsList.find((m: any) => String(m.IDNguyenLieu) === String(cfg.IDNguyenLieu));
+        const ratio = parseFloat(String(mat?.['Hệ số quy đổi'] || '1').replace(',', '.')) || 1;
+        const needed = parseFloat(String(cfg['Số lượng cần'] || '0').replace(',', '.')) || 0;
+        const converted = Math.round(needed * ratio * 1000) / 1000;
+        const baseUnit = mat?.['Đơn vị cơ sở'] || cfg['Đơn vị gốc'] || '';
+
+        return {
+          materialId: String(cfg.IDNguyenLieu || ''),
+          materialName: cfg['Tên nguyên liệu'] || mat?.['Tên nguyên liệu'] || String(cfg.IDNguyenLieu),
+          quantity: String(cfg['Số lượng cần'] || '0'),
+          unit: cfg['Đơn vị sử dụng'] || mat?.['Đơn vị tính'] || '',
+          baseConverted: baseUnit && ratio > 1 ? `${converted} ${baseUnit}` : undefined,
+          note: cfg['Ghi chú'] || '',
+        };
+      });
+
+      setRecipeModal({
+        item,
+        orderTableName: order?.tableName,
+        orderId: order?.id,
+        bomLines,
+        standardSpec: getStandardRecipeSpec(item),
+      });
+    },
+    [bomConfigs, materialsList, productsList]
+  );
+
   const fetchOrders = useCallback(async (showToast = false) => {
     setIsSyncing(true);
     try {
@@ -270,7 +547,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       let apiOrders: KitchenOrder[] = [];
 
       try {
-        const response = await fetch('/api/kitchen/orders');
+        const response = await fetch('/api/kitchen/orders', { cache: 'no-store' });
         if (response.ok) {
           const data = await response.json();
           apiOrders = (data.orders || []).map((o: KitchenOrder) => ({
@@ -358,7 +635,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       const { tableId, tableName, orderIds } = event.detail || {};
       setOrders((prev) =>
         prev.filter((o) => {
-          if (o.id && (String(o.id).startsWith('KDS-') || String(o.id).startsWith('demo-kds-'))) return true;
+          if (isSampleOrder(o.id, o)) return true;
           if (orderIds && Array.isArray(orderIds) && orderIds.includes(o.id)) return false;
           if (tableId && (o.tableId === tableId || o.tableName === tableName)) return false;
           return true;
@@ -428,6 +705,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
   };
 
   const updateOrderStatus = async (orderId: string, status: KitchenOrder['status']) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
     writeStatusOverride(orderId, status);
 
     // Update local orders storage as well
@@ -450,9 +728,13 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
         : status === 'ready'
         ? 'Chờ phục vụ'
         : 'Đã hoàn tất';
-    toast.success(`Đơn #${orderId.slice(-6)}: ${statusLabel}`);
+    toast.success(`Đơn #${formatShortOrderCode(orderId)}: ${statusLabel}`);
 
-    // Also attempt backend PATCH if it's a Supabase order
+    // Đơn mẫu (MO-, #MO-, KDS-, demo-, isSample) chỉ cập nhật trong state/localStorage, không gọi PATCH /api/orders tránh 404
+    if (isSampleOrder(orderId, targetOrder)) {
+      return;
+    }
+
     try {
       await fetch('/api/orders', {
         method: 'PATCH',
@@ -514,14 +796,15 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
 
       const tableNum = Math.floor(Math.random() * 12) + 1;
       const newOrder: KitchenOrder = {
-        id: `KDS-${Date.now().toString().slice(-5)}`,
+        id: `KDS-${Date.now().toString().slice(-6)}`,
         tableId: `T${String(tableNum).padStart(2, '0')}`,
         tableName: `Bàn ${String(tableNum).padStart(2, '0')} - Khu Chính`,
-        employee: 'POS Thu Ngân',
+        employee: currentUser?.name || 'POS Thu Ngân',
         orderTime: new Date().toISOString(),
         status: 'pending',
         priority: Math.random() > 0.65 ? 'urgent' : 'normal',
         source: Math.random() > 0.5 ? 'QR_TABLE' : 'POS_COUNTER',
+        isSample: true,
         notes: 'Khách yêu cầu lên món cùng lúc',
         items: sampleItems,
       };
@@ -531,7 +814,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       saveLocalOrders(updated);
       if (soundEnabled) playNotificationSound();
       await fetchOrders(false);
-      toast.success(`Đã tạo đơn mẫu #${newOrder.id} cho ${newOrder.tableName}!`);
+      toast.success(`Đã tạo đơn mẫu #${formatShortOrderCode(newOrder.id)} cho ${newOrder.tableName}!`);
     } catch (error) {
       console.error('Error generating sample order:', error);
       toast.error('Không thể tạo đơn mẫu');
@@ -616,10 +899,10 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
     if (status === 'ready') {
       return 'border-emerald-400 bg-emerald-50/40 shadow-sm';
     }
-    if (priority === 'urgent' || age > 15) {
+    if (priority === 'urgent' || age > 10) {
       return 'border-red-500 bg-red-50/60 shadow-red-100 shadow-md';
     }
-    if (age > 10) {
+    if (age > 5) {
       return 'border-amber-500 bg-amber-50/60 shadow-amber-100 shadow-md';
     }
     return 'border-gray-200 bg-white shadow-sm';
@@ -640,12 +923,13 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
     }
   };
 
-  // Filtered orders based on station and status
+  // Filtered orders based on station and status (preserve _origIndex so itemKey never shifts across station filters)
   const filteredOrders = useMemo(() => {
     return orders
       .map((order) => {
-        if (stationFilter === 'all') return order;
-        const stationItems = order.items.filter(
+        const indexedItems = order.items.map((item, idx) => ({ ...item, _origIndex: idx }));
+        if (stationFilter === 'all') return { ...order, items: indexedItems };
+        const stationItems = indexedItems.filter(
           (item) => (item.station || detectStation(item.name, item.category)) === stationFilter
         );
         return { ...order, items: stationItems };
@@ -661,7 +945,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
     const pendingCount = orders.filter((o) => o.status === 'pending').length;
     const preparingCount = orders.filter((o) => o.status === 'preparing').length;
     const readyCount = orders.filter((o) => o.status === 'ready').length;
-    const urgentCount = orders.filter((o) => o.priority === 'urgent' || getOrderAge(o.orderTime) > 15).length;
+    const urgentCount = orders.filter((o) => o.priority === 'urgent' || getOrderAge(o.orderTime) > 10).length;
     return { pendingCount, preparingCount, readyCount, urgentCount, total: orders.length };
   }, [orders, currentTime]);
 
@@ -670,6 +954,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
     const map = new Map<
       string,
       {
+        sampleItem: KitchenOrderItem;
         name: string;
         station: 'bar' | 'kitchen';
         unit: string;
@@ -689,13 +974,15 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
 
     filteredOrders.forEach((order) => {
       order.items.forEach((item, index) => {
-        const itemKey = `${item.id}-${index}`;
+        const stableIndex = (item as KitchenOrderItem & { _origIndex?: number })._origIndex ?? index;
+        const itemKey = `${item.id}-${stableIndex}`;
         const isDone = !!completedItemsMap[`${order.id}__${itemKey}`];
         const station = item.station || detectStation(item.name, item.category);
         const groupKey = `${item.name.trim().toLowerCase()}__${station}`;
 
         if (!map.has(groupKey)) {
           map.set(groupKey, {
+            sampleItem: item,
             name: item.name,
             station,
             unit: item.unit || 'Ly',
@@ -724,13 +1011,15 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       });
     });
 
+    // Fix BUG-75749: Giữ cố định vị trí các nhóm đang làm dở (chỉ chuyển nhóm xuống cuối sau khi đã tick xong 100%)
     return Array.from(map.values()).sort((a, b) => {
-      const aRemaining = a.totalQuantity - a.completedQuantity;
-      const bRemaining = b.totalQuantity - b.completedQuantity;
-      if (aRemaining !== bRemaining) return bRemaining - aRemaining;
-      return b.totalQuantity - a.totalQuantity;
+      const aDone = a.completedQuantity >= a.totalQuantity ? 1 : 0;
+      const bDone = b.completedQuantity >= b.totalQuantity ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      if (b.totalQuantity !== a.totalQuantity) return b.totalQuantity - a.totalQuantity;
+      return a.name.localeCompare(b.name, 'vi');
     });
-  }, [filteredOrders, completedItemsMap, currentTime]);
+  }, [filteredOrders, completedItemsMap]);
 
   const totalUnfinishedBatchItems = useMemo(() => {
     return batchItems.reduce((acc, curr) => acc + Math.max(0, curr.totalQuantity - curr.completedQuantity), 0);
@@ -759,21 +1048,26 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col pb-24 md:pb-10">
       {/* ============================================================ */}
-      {/* 1. MOBILE COMPACT BARISTA TOPBAR (Screens < 768px, ~48px height) */}
+      {/* 1. MOBILE COMPACT BARISTA TOPBAR (Screens < 768px)           */}
       {/* ============================================================ */}
       <div className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 py-2 shadow-xs">
         <div className="flex items-center justify-between">
-          {/* Left: Chef icon + Brand + Live Clock */}
-          <div className="flex items-center gap-2">
+          {/* Left: Chef icon + Brand + Live Clock + Staff Info */}
+          <div className="flex items-center gap-2 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-xs shrink-0">
               <ChefHat className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5 leading-none">
                 <span className="font-black text-sm text-slate-900 tracking-tight">KDS Bếp</span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 leading-none">
                   {stationId.toUpperCase()}
                 </span>
+                {currentUser && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 truncate max-w-[120px]">
+                    {currentUser.name} ({currentUser.role})
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 font-medium">
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
@@ -785,7 +1079,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
           </div>
 
           {/* Right: Sound, Sync, More Dropdown */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -852,33 +1146,35 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                       Làm sạch bếp (Dọn đơn tồn)
                     </button>
 
-                    <div className="pt-1 border-t border-slate-100">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 py-0.5">
-                        Thử nghiệm / Demo KDS
+                    {isAdmin && (
+                      <div className="pt-1 border-t border-slate-100">
+                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 py-0.5">
+                          Thử nghiệm / Demo KDS (Chỉ Admin)
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileMoreMenu(false);
+                            handleGenerateSampleOrder();
+                          }}
+                          className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-orange-50 hover:text-orange-700 rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <PlusCircle className="w-4 h-4 text-orange-500 shrink-0" />
+                          + Tạo 1 đơn mẫu KDS
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileMoreMenu(false);
+                            handleResetDemoOrders();
+                          }}
+                          className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+                          Khôi phục 3 đơn mẫu chuẩn
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileMoreMenu(false);
-                          handleGenerateSampleOrder();
-                        }}
-                        className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-orange-50 hover:text-orange-700 rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
-                      >
-                        <PlusCircle className="w-4 h-4 text-orange-500 shrink-0" />
-                        + Tạo 1 đơn mẫu KDS
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMobileMoreMenu(false);
-                          handleResetDemoOrders();
-                        }}
-                        className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
-                      >
-                        <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
-                        Khôi phục 3 đơn mẫu chuẩn
-                      </button>
-                    </div>
+                    )}
 
                     <div className="pt-1 border-t border-slate-100">
                       <button
@@ -900,20 +1196,20 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
       {/* ============================================================ */}
       {/* 2. DESKTOP FULL HEADER (Screens >= 768px)                     */}
       {/* ============================================================ */}
-      <div className="hidden md:block bg-white shadow-xs border-b border-slate-200 px-6 py-4 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-sm">
-              <ChefHat className="w-6 h-6" />
+      <div className="hidden md:block bg-white shadow-xs border-b border-slate-200 px-4 lg:px-6 py-3.5 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-sm">
+              <ChefHat className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-xl lg:text-2xl font-bold text-slate-900 flex items-center gap-2">
-                Màn Hình Nhà Bếp & Quầy Pha Chế (KDS)
-                <Badge className="bg-orange-100 text-orange-800 border-orange-200 text-xs">
+            <div className="min-w-0">
+              <h1 className="text-lg lg:text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2 leading-tight">
+                <span>Màn Hình Nhà Bếp &amp; Quầy Pha Chế (KDS)</span>
+                <Badge className="bg-orange-100 text-orange-800 border-orange-200 text-xs shrink-0">
                   TRẠM {stationId.toUpperCase()}
                 </Badge>
               </h1>
-              <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
+              <div className="flex items-center gap-2.5 text-xs text-slate-500 mt-0.5 flex-wrap">
                 <span className="flex items-center gap-1 font-medium text-slate-700">
                   <Clock className="w-3.5 h-3.5 text-orange-500" />
                   {currentTime.toLocaleString('vi-VN')}
@@ -923,12 +1219,24 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                   <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
                   {isConnected ? 'Realtime KDS Đang hoạt động' : 'Chế độ Đồng bộ Nội bộ'}
                 </span>
+                {currentUser && (
+                  <>
+                    <span>•</span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                      <UserCircle2 className="w-3.5 h-3.5" />
+                      <span>{currentUser.name}</span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-600 text-white">
+                        {currentUser.role}
+                      </span>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
           {/* Action Controls */}
-          <div className="flex items-center gap-2 relative">
+          <div className="flex flex-wrap items-center gap-2 relative shrink-0">
             <Button
               onClick={() => fetchOrders(true)}
               variant="outline"
@@ -962,60 +1270,61 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
               {soundEnabled ? 'Chuông: BẬT' : 'Chuông: TẮT'}
             </Button>
 
-            {/* Menu công cụ thử nghiệm (Demo) */}
-            <div className="relative">
-              <Button
-                onClick={() => setShowDemoMenu(!showDemoMenu)}
-                variant="outline"
-                size="sm"
-                className="border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-800 text-xs"
-                title="Các công cụ tạo đơn mẫu"
-              >
-                <FlaskConical className="w-3.5 h-3.5 mr-1 text-amber-600" />
-                Demo / Thử nghiệm
-                <ChevronDown className="w-3 h-3 ml-1 text-slate-400" />
-              </Button>
+            {/* Menu công cụ thử nghiệm (Demo - Chỉ hiển thị cho Admin) */}
+            {isAdmin && (
+              <div className="relative z-50">
+                <Button
+                  onClick={() => setShowDemoMenu(!showDemoMenu)}
+                  variant="outline"
+                  size="sm"
+                  className="border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-800 text-xs"
+                  title="Các công cụ tạo đơn mẫu (Độc quyền Admin)"
+                >
+                  <FlaskConical className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                  Demo / Thử nghiệm
+                  <ChevronDown className="w-3 h-3 ml-1 text-slate-400" />
+                </Button>
 
-              {showDemoMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-50 space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 py-1">
-                    Công cụ thử nghiệm KDS
+                {showDemoMenu && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-50 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 py-1">
+                      Công cụ thử nghiệm KDS (Admin)
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDemoMenu(false);
+                        handleGenerateSampleOrder();
+                      }}
+                      className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-orange-50 hover:text-orange-700 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <PlusCircle className="w-4 h-4 text-orange-500 shrink-0" />
+                      + Tạo 1 đơn mẫu KDS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDemoMenu(false);
+                        handleResetDemoOrders();
+                      }}
+                      className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+                      Khôi phục 3 đơn mẫu chuẩn
+                    </button>
+                    <div className="text-[10px] text-slate-400 px-2 pt-1 border-t border-slate-100 italic">
+                      * Dùng để test khi không có khách gọi món thực tế.
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDemoMenu(false);
-                      handleGenerateSampleOrder();
-                    }}
-                    className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-orange-50 hover:text-orange-700 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <PlusCircle className="w-4 h-4 text-orange-500 shrink-0" />
-                    + Tạo 1 đơn mẫu KDS
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDemoMenu(false);
-                      handleResetDemoOrders();
-                    }}
-                    className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
-                    Khôi phục 3 đơn mẫu chuẩn
-                  </button>
-                  <div className="text-[10px] text-slate-400 px-2 pt-1 border-t border-slate-100 italic">
-                    * Dùng để test khi không có khách gọi món thực tế.
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* ============================================================ */}
-      {/* 3. ULTRA-COMPACT 1-ROW FILTER PILLS (Mobile & Desktop)        */}
-      {/* Saves ~350px vertical height so orders are visible immediately! */}
+      {/* 3. ULTRA-COMPACT 1-ROW FILTER PILLS                          */}
       {/* ============================================================ */}
       <div className="sticky top-[48px] md:top-[73px] z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-xs px-2.5 sm:px-6 py-1.5">
         <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5">
@@ -1179,7 +1488,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
             </div>
 
             {batchItems.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center max-w-md mx-auto my-6 shadow-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center max-w-xl w-full mx-auto my-6 shadow-xs">
                 <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-slate-800">Không có món nào cần pha chế</h3>
                 <p className="text-slate-500 text-xs sm:text-sm mt-1">
@@ -1208,7 +1517,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                         {/* Group Header */}
                         <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
                           <div className="flex-1">
-                            <div className="flex items-center gap-1.5 mb-1">
+                            <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                               <Badge
                                 className={`text-[10px] px-1.5 py-0 font-bold ${
                                   group.station === 'kitchen'
@@ -1218,9 +1527,16 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                               >
                                 {group.station === 'kitchen' ? '🥐 Bếp bánh' : '🧋 Pha chế'}
                               </Badge>
+                              <button
+                                type="button"
+                                onClick={() => openRecipeModal(group.sampleItem)}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 cursor-pointer"
+                              >
+                                📖 Xem công thức
+                              </button>
                               {isAllDone && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                  ✓ Đã xong hết
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white shadow-2xs">
+                                  ✓ Đã pha chế xong
                                 </span>
                               )}
                             </div>
@@ -1308,30 +1624,32 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
           /* VIEW 2: ORDER CARDS VIEW (DEFAULT - 1-tap touch cards) */
           <>
             {filteredOrders.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center max-w-md mx-auto my-6 shadow-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center max-w-xl w-full mx-auto my-6 shadow-xs">
                 <div className="w-14 h-14 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-3">
                   <ChefHat className="w-8 h-8" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-800">Hiện không có đơn nào</h3>
-                <p className="text-slate-500 text-xs sm:text-sm mt-1 leading-relaxed">
+                <p className="text-slate-500 text-xs sm:text-sm mt-1.5 leading-relaxed max-w-md mx-auto">
                   Đơn từ quầy POS hoặc mã QR tại bàn sẽ tự động đồng bộ tức thì lên màn hình.
                 </p>
-                <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2">
-                  <Button
-                    onClick={handleGenerateSampleOrder}
-                    className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white font-bold cursor-pointer"
-                  >
-                    <PlusCircle className="w-4 h-4 mr-1.5" />
-                    Tạo 1 đơn mẫu
-                  </Button>
-                  <Button
-                    onClick={handleResetDemoOrders}
-                    variant="outline"
-                    className="w-full sm:w-auto cursor-pointer"
-                  >
-                    Khôi phục 3 đơn mẫu
-                  </Button>
-                </div>
+                {isAdmin && (
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <Button
+                      onClick={handleGenerateSampleOrder}
+                      className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white font-bold cursor-pointer"
+                    >
+                      <PlusCircle className="w-4 h-4 mr-1.5 shrink-0" />
+                      Tạo 1 đơn mẫu (Admin)
+                    </Button>
+                    <Button
+                      onClick={handleResetDemoOrders}
+                      variant="outline"
+                      className="w-full sm:w-auto cursor-pointer"
+                    >
+                      Khôi phục 3 đơn mẫu (Admin)
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
@@ -1356,7 +1674,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                               <h3 className="font-black text-lg sm:text-xl text-slate-950 tracking-tight truncate">
                                 {order.tableName}
                               </h3>
-                              {(order.priority === 'urgent' || age > 15) && (
+                              {(order.priority === 'urgent' || age > 10) && (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white animate-pulse">
                                   <AlertTriangle className="w-3 h-3" />
                                   GẤP
@@ -1364,7 +1682,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                               )}
                             </div>
                             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-500 flex-wrap">
-                              <span className="font-mono font-semibold text-slate-700">#{order.id.slice(-6)}</span>
+                              <span className="font-mono font-semibold text-slate-700">#{formatShortOrderCode(order.id)}</span>
                               <span>•</span>
                               <Badge
                                 className={`text-[10px] px-1.5 py-0 ${
@@ -1388,7 +1706,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                             </Badge>
                             <div
                               className={`text-[11px] font-bold flex items-center justify-end gap-1 ${
-                                age > 15 ? 'text-red-600' : age > 10 ? 'text-amber-600' : 'text-slate-500'
+                                age > 10 ? 'text-red-600' : age > 5 ? 'text-amber-600' : 'text-slate-500'
                               }`}
                             >
                               <Clock className="w-3 h-3" />
@@ -1397,7 +1715,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                           </div>
                         </div>
 
-                        {/* Order Items with Large Touch-Friendly Row & 1-Tap Checkbox */}
+                        {/* Order Items with Large Touch-Friendly Row, 1-Tap Checkbox & Xem công thức */}
                         <div className="space-y-1.5 mb-3">
                           {order.items.map((item, index) => {
                             const itemKey = `${item.id}-${index}`;
@@ -1408,9 +1726,9 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                               <div
                                 key={itemKey}
                                 onClick={() => toggleItemCompleted(order.id, itemKey)}
-                                className={`flex justify-between items-center p-2.5 rounded-xl border cursor-pointer transition-all select-none active:scale-[0.99] min-h-[46px] ${
+                                className={`flex justify-between items-center p-2.5 rounded-xl border cursor-pointer transition-all select-none active:scale-[0.99] min-h-[48px] ${
                                   isItemDone
-                                    ? 'bg-emerald-50/70 border-emerald-300 opacity-70'
+                                    ? 'bg-emerald-50/70 border-emerald-300 opacity-75'
                                     : 'bg-white border-slate-200 hover:border-orange-300 shadow-2xs'
                                 }`}
                                 title="Chạm để đánh dấu xong món"
@@ -1435,7 +1753,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                                     >
                                       {item.name}
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                    <div className="flex flex-wrap items-center gap-1 mt-1">
                                       <span
                                         className={`text-[9px] px-1 py-0.2 rounded font-bold ${
                                           itemStation === 'kitchen'
@@ -1445,6 +1763,17 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                                       >
                                         {itemStation === 'kitchen' ? '🍰 Bếp' : '🧋 Pha'}
                                       </span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openRecipeModal(item, order);
+                                        }}
+                                        className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                                        title={`Xem công thức pha chế ${item.name}`}
+                                      >
+                                        📖 Xem công thức
+                                      </button>
                                       {item.note && (
                                         <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-950 font-bold text-[11px] px-1.5 py-0.2 rounded border border-amber-300">
                                           <span>⚡</span> {item.note}
@@ -1493,7 +1822,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                         {order.status === 'pending' && (
                           <Button
                             onClick={() => updateOrderStatus(order.id, 'preparing')}
-                            className="w-full bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm py-2.5 rounded-xl shadow-xs cursor-pointer"
+                            className="w-full min-h-[48px] bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm py-2.5 rounded-xl shadow-xs cursor-pointer"
                           >
                             <Flame className="w-4 h-4 mr-1.5" />
                             ▶ Bắt đầu pha chế
@@ -1503,7 +1832,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                         {order.status === 'preparing' && (
                           <Button
                             onClick={() => updateOrderStatus(order.id, 'ready')}
-                            className="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm py-2.5 rounded-xl shadow-xs cursor-pointer"
+                            className="w-full min-h-[48px] bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm py-2.5 rounded-xl shadow-xs cursor-pointer"
                           >
                             <CheckCircle2 className="w-4 h-4 mr-1.5" />
                             ✓ Hoàn thành (Báo phục vụ)
@@ -1513,7 +1842,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                         {order.status === 'ready' && (
                           <Button
                             onClick={() => updateOrderStatus(order.id, 'served')}
-                            className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-sm py-2.5 rounded-xl shadow-xs cursor-pointer"
+                            className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-sm py-2.5 rounded-xl shadow-xs cursor-pointer"
                           >
                             🚀 Đã phục vụ khách (Xong)
                           </Button>
@@ -1523,14 +1852,26 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                           <span>
                             Lúc: {new Date(order.orderTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => updateOrderStatus(order.id, 'served')}
-                            className="hover:text-red-600 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Ẩn đơn
-                          </button>
+                          <div className="flex items-center gap-2.5">
+                            {order.items[0] && (
+                              <button
+                                type="button"
+                                onClick={() => openRecipeModal(order.items[0], order)}
+                                className="text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              >
+                                <BookOpen className="w-3 h-3" />
+                                Công thức
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => updateOrderStatus(order.id, 'served')}
+                              className="hover:text-red-600 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Ẩn đơn
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </Card>
@@ -1541,6 +1882,112 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
           </>
         )}
       </div>
+
+      {/* Modal hiển thị công thức & định lượng pha chế chuẩn */}
+      <Dialog open={!!recipeModal} onOpenChange={(open) => !open && setRecipeModal(null)}>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto bg-white text-slate-900 border-slate-200">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-indigo-900 pr-6">
+              <BookOpen className="w-5 h-5 text-indigo-600 shrink-0" />
+              <span>Công thức pha chế chuẩn: {recipeModal?.item.name}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              {recipeModal?.orderTableName
+                ? `${recipeModal.orderTableName} • Số lượng: x${recipeModal.item.quantity} ${recipeModal.item.unit}`
+                : `Định lượng chuẩn cho 1 ${recipeModal?.item.unit || 'ly'}`}
+            </DialogDescription>
+          </DialogHeader>
+
+          {recipeModal && (
+            <div className="space-y-4 text-sm">
+              {/* Ghi chú tùy chỉnh của khách */}
+              {recipeModal.item.note && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-800 mb-0.5">
+                    ⚡ Yêu cầu tùy chỉnh của khách trên đơn
+                  </div>
+                  <div className="font-semibold text-sm">{recipeModal.item.note}</div>
+                </div>
+              )}
+
+              {/* Định lượng BOM từ bảng CAUHINH nếu có */}
+              {recipeModal.bomLines.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                  <div className="font-bold text-xs uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                    <Beaker className="w-4 h-4" />
+                    Định mức nguyên liệu kho (BOM - CAUHINH)
+                  </div>
+                  <div className="divide-y divide-emerald-200/70 bg-white rounded-lg border border-emerald-200/80">
+                    {recipeModal.bomLines.map((line, idx) => (
+                      <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
+                        <div>
+                          <div className="font-semibold text-slate-900">{line.materialName}</div>
+                          <div className="text-[11px] text-slate-500">Mã: {line.materialId}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-bold text-emerald-700">
+                            {line.quantity} {line.unit}
+                          </div>
+                          {line.baseConverted && (
+                            <div className="text-[11px] text-slate-500">≈ {line.baseConverted}</div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Định lượng pha chế tiêu chuẩn (Trà nền, Sữa/Bột sữa, Đường, Đá, Topping) */}
+              <div className="rounded-xl border border-slate-200 overflow-hidden">
+                <div className="bg-indigo-50 px-3.5 py-2 border-b border-indigo-100 font-bold text-xs uppercase tracking-wider text-indigo-900">
+                  📋 Định lượng pha chế tiêu chuẩn (1 phần)
+                </div>
+                <div className="divide-y divide-slate-100 text-xs">
+                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-white">
+                    <span className="font-semibold text-slate-600 shrink-0">Trà nền / Cốt:</span>
+                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.traNen}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-slate-50/50">
+                    <span className="font-semibold text-slate-600 shrink-0">Sữa / Bột sữa:</span>
+                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.sua}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-white">
+                    <span className="font-semibold text-slate-600 shrink-0">Đường:</span>
+                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.duong}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-slate-50/50">
+                    <span className="font-semibold text-slate-600 shrink-0">Đá:</span>
+                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.da}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-white">
+                    <span className="font-semibold text-slate-600 shrink-0">Topping:</span>
+                    <span className="font-bold text-indigo-700 text-right">{recipeModal.standardSpec.topping}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Quy trình thực hiện */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="font-bold text-xs uppercase tracking-wider text-slate-700">
+                  👨‍🍳 Quy trình thao tác nhanh
+                </div>
+                <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-700">
+                  {recipeModal.standardSpec.steps.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-slate-100">
+                <Button onClick={() => setRecipeModal(null)} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+                  Đóng công thức
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

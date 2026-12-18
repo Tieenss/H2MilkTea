@@ -25,9 +25,9 @@ import {
 import { Bar, Line } from 'react-chartjs-2';
 import { DateRange } from 'react-day-picker';
 import { useReportData, ReportFilters } from '@/hooks/useReportData';
-import { ReportFilters as ReportFiltersComponent } from '@/components/ReportFilters';
-import { ReportKPICards } from '@/components/ReportKPICards';
-import { ExportDropdownButton } from '@/components/ExportDropdownButton';
+import { ReportFilters as ReportFiltersComponent } from '@/components/reports/ReportFilters';
+import { ReportKPICards } from '@/components/reports/ReportKPICards';
+import { ExportDropdownButton } from '@/components/reports/ExportDropdownButton';
 import { ExportColumn } from '@/utils/exportUtils';
 import toast from 'react-hot-toast';
 

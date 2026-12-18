@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { UtensilsCrossed, ArrowLeft, Settings, ShieldAlert, UserCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { KitchenDisplay } from '@/app/(dashboard)/pos/components/kitchen/KitchenDisplay';
+import { KitchenDisplay } from './components/KitchenDisplay';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import authUtils from '@/utils/authUtils';
 

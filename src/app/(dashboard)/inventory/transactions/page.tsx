@@ -20,7 +20,7 @@ import authUtils from '@/utils/authUtils';
 import { parseFlexibleDate } from '@/utils/dateUtils';
 import toast from 'react-hot-toast';
 import { AIInventoryQuickModal } from '@/app/(dashboard)/menu/nguyenlieu/components/AIInventoryQuickModal';
-import { ExportDropdownButton } from '@/components/ExportDropdownButton';
+import { ExportDropdownButton } from '@/components/reports/ExportDropdownButton';
 
 export default function InventoryTransactionsPage() {
   const router = useRouter();

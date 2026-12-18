@@ -26,8 +26,8 @@ import {
 } from '@/lib/navigation';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import authUtils from '@/utils/authUtils';
-import { TodayOrdersBadge } from '@/components/TodayOrdersBadge';
-import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
+import { TodayOrdersBadge } from '@/components/reports/TodayOrdersBadge';
+import { ThemeIcon, useActiveTheme } from '@/components/common/ThemeIcon';
 import { toast } from 'react-hot-toast';
 import { getUnconfiguredBomProducts } from '@/lib/inventory/bomHelpers';
 import {

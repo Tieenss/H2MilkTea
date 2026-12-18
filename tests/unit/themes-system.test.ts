@@ -13,7 +13,7 @@ import {
   getAppearanceSettings,
   applyAppearanceSettings,
   DEFAULT_APPEARANCE_SETTINGS,
-} from '@/utils/appearanceSettings';
+} from '@/lib/settings/appearanceSettings';
 import { navigation } from '@/lib/navigation';
 
 function createMockStorage() {
