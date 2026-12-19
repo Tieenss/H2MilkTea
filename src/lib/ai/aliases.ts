@@ -17,7 +17,7 @@ export const DEFAULT_ALIASES: Record<string, string> = {
 
   // Viết tắt đồ uống an toàn
   'ts': 'tra sua tran chau den',
-  'tsnt': 'tra sua nuong',
+  'tsnt': 'tra sua topping thach cu nang',
   'tstt': 'tra sua tran chau den',
   'tstc': 'tra sua tran chau den',
   'tsdd': 'tra sua tran chau duong den',

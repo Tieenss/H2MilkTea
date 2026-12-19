@@ -204,25 +204,126 @@ const PAGE_CONTEXT_MAP: Record<string, PageContextInfo> = {
       'Đến máy bán hàng POS',
     ],
   },
+  '/menu/nguyenlieu': {
+    name: 'Quản Lý Nguyên Liệu',
+    category: 'Kho vận',
+    description: 'Theo dõi tồn kho, đơn giá nhập và cảnh báo nguyên liệu sắp hết',
+    icon: <Package className="h-4 w-4 text-amber-500" />,
+    suggestedChips: [
+      'Nguyên liệu nào sắp hết hàng?',
+      'Tổng giá trị tồn kho hiện tại?',
+      'Mở cấu hình định mức BOM',
+    ],
+  },
+  '/menu/cauhinhnguyenlieu': {
+    name: 'Định Mức Công Thức BOM',
+    category: 'Kho vận',
+    description: 'Thiết lập công thức pha chế, định lượng nguyên liệu và giá vốn COGS cho từng món',
+    icon: <Utensils className="h-4 w-4 text-emerald-500" />,
+    suggestedChips: [
+      'Món nào chưa cấu hình BOM?',
+      'Nguyên liệu nào sắp hết hàng?',
+      'Mở danh mục thực đơn',
+    ],
+  },
+  '/nhanvien': {
+    name: 'Quản Lý Nhân Viên',
+    category: 'Nhân sự',
+    description: 'Quản lý danh sách nhân sự, chức vụ và phân quyền truy cập hệ thống',
+    icon: <Users className="h-4 w-4 text-indigo-500" />,
+    suggestedChips: [
+      'Phân quyền Thu ngân và Pha chế khác nhau thế nào?',
+      'Cách tạo tài khoản nhân viên mới?',
+      'Đến báo cáo doanh thu nhân viên',
+    ],
+  },
+  '/settings/ai': {
+    name: 'Cài Đặt Trợ Lý AI & RAG',
+    category: 'Hệ thống',
+    description: 'Bật/tắt quyền thao tác AI, cấu hình alias, kho tri thức RAG và nhật ký kiểm toán',
+    icon: <Sparkles className="h-4 w-4 text-indigo-500" />,
+    suggestedChips: [
+      'Chính sách an toàn của Trợ lý AI?',
+      'Cách thêm từ viết tắt món cho AI?',
+      'Đến máy bán hàng POS',
+    ],
+  },
+  '/settingdata': {
+    name: 'Quản Trị & Sao Lưu Dữ Liệu',
+    category: 'Hệ thống',
+    description: 'Kiểm tra sức khỏe CSDL, xuất/nhập dữ liệu và đồng bộ sao lưu',
+    icon: <Settings className="h-4 w-4 text-slate-500" />,
+    suggestedChips: [
+      'Cách sao lưu dữ liệu an toàn?',
+      'Đến màn hình cài đặt hệ thống',
+    ],
+  },
 };
+
+const DEFAULT_PAGE_CONTEXT: PageContextInfo = {
+  name: 'H2 MilkTea Dashboard',
+  category: 'Hệ thống',
+  description: 'Phần mềm quản trị & vận hành quán trà sữa H2',
+  icon: <Sparkles className="h-4 w-4 text-indigo-500" />,
+  suggestedChips: [
+    'Đi đến máy bán hàng POS',
+    'Mở màn hình bếp pha chế',
+    'Xem danh mục thực đơn',
+    'Cài đặt mẫu in & VAT',
+  ],
+};
+
+function resolvePageContext(pathname: string): PageContextInfo {
+  if (PAGE_CONTEXT_MAP[pathname]) {
+    return PAGE_CONTEXT_MAP[pathname];
+  }
+  if (pathname.startsWith('/reports/')) {
+    return {
+      ...PAGE_CONTEXT_MAP['/reports'],
+      name:
+        pathname === '/reports/customers'
+          ? 'Báo Cáo Khách Hàng'
+          : pathname === '/reports/bestsellers'
+            ? 'Báo Cáo Món Bán Chạy'
+            : pathname === '/reports/staff'
+              ? 'Báo Cáo Nhân Viên'
+              : pathname === '/reports/comprehensive'
+                ? 'Báo Cáo Tổng Hợp'
+                : pathname === '/reports/sales'
+                  ? 'Báo Cáo Doanh Thu'
+                  : PAGE_CONTEXT_MAP['/reports'].name,
+    };
+  }
+  if (pathname.startsWith('/inventory/')) {
+    return {
+      ...PAGE_CONTEXT_MAP['/inventory'],
+      name:
+        pathname === '/inventory/transactions'
+          ? 'Nhập Xuất Kho'
+          : pathname === '/inventory/stocktake'
+            ? 'Kiểm Kê Kho'
+            : pathname === '/inventory/suppliers'
+              ? 'Nhà Cung Cấp'
+              : pathname === '/inventory/forecast'
+                ? 'Dự Báo Nguyên Liệu'
+                : PAGE_CONTEXT_MAP['/inventory'].name,
+    };
+  }
+  if (pathname.startsWith('/menu/')) {
+    return PAGE_CONTEXT_MAP['/menu/products'];
+  }
+  if (pathname.startsWith('/settings/')) {
+    return PAGE_CONTEXT_MAP['/receipt-settings'];
+  }
+  return DEFAULT_PAGE_CONTEXT;
+}
 
 export function GlobalAssistant() {
   const pathname = usePathname() || '/';
   const router = useRouter();
 
-  // Xác định ngữ cảnh trang hiện tại
-  const pageContext = PAGE_CONTEXT_MAP[pathname] || {
-    name: 'H2 MilkTea Dashboard',
-    category: 'Hệ thống',
-    description: 'Phần mềm quản trị & vận hành quán trà sữa H2',
-    icon: <Sparkles className="h-4 w-4 text-indigo-500" />,
-    suggestedChips: [
-      'Đi đến máy bán hàng POS',
-      'Mở màn hình bếp pha chế',
-      'Xem danh mục thực đơn',
-      'Cài đặt mẫu in & VAT',
-    ],
-  };
+  // Xác định ngữ cảnh trang hiện tại (hỗ trợ cả các route con /reports/*, /inventory/*, /menu/*, /settings/*)
+  const pageContext = resolvePageContext(pathname);
 
   const isPOS = pathname === '/pos' || pathname?.startsWith('/pos');
 

@@ -142,7 +142,7 @@ export const ProductGrid: React.FC<ProductGridProps> = memo(({
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-2">
             {products.map((product) => (
               <ProductListRow
                 key={product.IDSP}
@@ -324,7 +324,7 @@ const ProductListRow: React.FC<ProductCardProps> = memo(({
           />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm leading-snug line-clamp-2 break-words">
+          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm leading-snug line-clamp-2 break-normal">
             {product['Tên sản phẩm']}
           </h3>
           <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">

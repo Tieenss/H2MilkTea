@@ -346,13 +346,13 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
             {/* Nút xem mã QR của bàn (Mục #11) */}
             {selectedTableId && selectedTableName !== 'Khách mua về' && onShowQRModal && (
               <button
                 type="button"
                 onClick={onShowQRModal}
-                className="h-7 px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 shadow-2xs"
+                className="h-7 px-1.5 sm:px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 shadow-2xs"
                 title="Xem và in mã QR bàn này"
               >
                 <QrCode className="w-3 h-3 shrink-0" />
@@ -364,7 +364,7 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({
               type="button"
               onClick={handlePrintAllLabels}
               disabled={cart.length === 0}
-              className={`h-7 px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-7 px-1.5 sm:px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                 cart.length === 0
                   ? 'bg-gray-200 cursor-not-allowed text-gray-400'
                   : 'bg-purple-600 text-white hover:bg-purple-700 shadow-2xs'
@@ -379,7 +379,7 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({
               type="button"
               onClick={handleClearCart}
               disabled={cart.length === 0}
-              className={`h-7 px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-7 px-1.5 sm:px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                 cart.length === 0
                   ? 'text-gray-300 bg-gray-100 cursor-not-allowed'
                   : 'text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 active:scale-95'

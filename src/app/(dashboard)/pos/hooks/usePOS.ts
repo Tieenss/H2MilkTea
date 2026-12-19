@@ -190,8 +190,8 @@ export const usePOS = () => {
     activeOrders,
     selectedTableId,
     addToCart: addItemToCart,
-    removeFromCart,
-    adjustQuantity,
+    removeFromCart: removeLocalFromCart,
+    adjustQuantity: adjustLocalQuantity,
     clearCart: clearLocalCart,
     setCart,
     setActiveOrders,
@@ -255,11 +255,16 @@ export const usePOS = () => {
     cancelPendingAutosave();
     clearLocalCart();
     if (selectedTableId) {
+      const tableObj = tables.find(
+        (t) => t.IDBAN === selectedTableId || t['Tên bàn'] === selectedTableId
+      );
       tableCustomersRef.current.delete(selectedTableId);
       updateTableStatus(selectedTableId, 'Trống');
       setActiveOrders((prev) => {
         const next = new Map(prev);
         next.delete(selectedTableId);
+        if (tableObj?.IDBAN) next.delete(tableObj.IDBAN);
+        if (tableObj?.['Tên bàn']) next.delete(tableObj['Tên bàn']);
         return next;
       });
     }
@@ -267,7 +272,25 @@ export const usePOS = () => {
     void clearSharedCartDraft().catch((error) => {
       console.error('Không thể xóa giỏ hàng dùng chung:', error);
     });
-  }, [cancelPendingAutosave, clearLocalCart, clearSharedCartDraft, selectedTableId, updateTableStatus, setActiveOrders]);
+  }, [cancelPendingAutosave, clearLocalCart, clearSharedCartDraft, selectedTableId, tables, updateTableStatus, setActiveOrders]);
+
+  const removeFromCart = useCallback((productId: string) => {
+    const remaining = cart.filter((item) => item.id !== productId);
+    removeLocalFromCart(productId);
+    if (selectedTableId && remaining.length === 0) {
+      updateTableStatus(selectedTableId, 'Trống');
+    }
+  }, [cart, removeLocalFromCart, selectedTableId, updateTableStatus]);
+
+  const adjustQuantity = useCallback((productId: string, amount: number) => {
+    const remaining = cart
+      .map((item) => (item.id === productId ? { ...item, quantity: item.quantity + amount } : item))
+      .filter((item) => item.quantity > 0);
+    adjustLocalQuantity(productId, amount);
+    if (selectedTableId && remaining.length === 0) {
+      updateTableStatus(selectedTableId, 'Trống');
+    }
+  }, [cart, adjustLocalQuantity, selectedTableId, updateTableStatus]);
 
   // Lắng nghe sự kiện hủy đơn QR từ quầy POS để trừ món hoặc làm sạch giỏ hàng bàn lập tức
   useEffect(() => {
@@ -412,6 +435,7 @@ export const usePOS = () => {
               updateTableStatus(draft.table_id, 'Đang sử dụng');
             } else {
               next.delete(draft.table_id);
+              updateTableStatus(draft.table_id, 'Trống');
             }
             if (draft.selected_customer) {
               tableCustomersRef.current.set(draft.table_id, draft.selected_customer);

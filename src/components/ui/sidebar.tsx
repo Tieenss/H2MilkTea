@@ -81,6 +81,8 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             return;
         }
 
+        let isCancelled = false;
+
         const readBomCount = () => {
             try {
                 const raw = localStorage.getItem('h2_unconfigured_bom_count');
@@ -97,19 +99,13 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             return false;
         };
 
-        const handleUpdate = () => {
-            readBomCount();
-        };
-
-        if (!readBomCount()) {
-            // Tính nhanh lần đầu nếu chưa mở trang Cấu hình nguyên liệu
+        const refreshBomCountFromApi = () => {
             Promise.all([
-                authUtils.apiRequest('DMHH', 'getAll', {}).catch(() => []),
-                authUtils.apiRequest('CAUHINH', 'getAll', {}).catch(() => []),
+                authUtils.apiRequest('DMHH', 'getAll', {}).catch(() => null),
+                authUtils.apiRequest('CAUHINH', 'getAll', {}).catch(() => null),
             ]).then(([productsRes, configsRes]) => {
-                const products = Array.isArray(productsRes) ? productsRes : [];
-                const configs = Array.isArray(configsRes) ? configsRes : [];
-                const missingCount = getUnconfiguredBomProducts(products, configs).length;
+                if (isCancelled || !Array.isArray(productsRes) || !Array.isArray(configsRes)) return;
+                const missingCount = getUnconfiguredBomProducts(productsRes, configsRes).length;
                 setUnconfiguredBomCount(missingCount);
                 try {
                     localStorage.setItem('h2_unconfigured_bom_count', String(missingCount));
@@ -117,11 +113,20 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                     // ignore
                 }
             });
-        }
+        };
+
+        const handleUpdate = () => {
+            readBomCount();
+        };
+
+        // Hiển thị nhanh giá trị cache (nếu có) rồi luôn đồng bộ lại từ DB để tránh kẹt giá trị cũ
+        readBomCount();
+        refreshBomCountFromApi();
 
         window.addEventListener('h2_feature_state_updated', handleUpdate);
         window.addEventListener('storage', handleUpdate);
         return () => {
+            isCancelled = true;
             window.removeEventListener('h2_feature_state_updated', handleUpdate);
             window.removeEventListener('storage', handleUpdate);
         };

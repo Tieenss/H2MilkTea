@@ -161,7 +161,7 @@ const BestsellersReport = () => {
             id: productId,
             name: String(product?.['Tên sản phẩm'] || detail['Tên sản phẩm'] || `Món ${productId}`),
             category: String(product?.['Loại sản phẩm'] || detail['Loại sản phẩm'] || 'Đồ uống'),
-            unit: String(product?.['Đơn vị tính'] || detail['Đơn vị tính'] || 'ly'),
+            unit: String(product?.['Đơn vị tính'] || detail['Đơn vị tính'] || 'ly').trim().toLowerCase(),
             quantity,
             revenue,
             image: product?.['Hình ảnh'] || null
@@ -242,7 +242,7 @@ const BestsellersReport = () => {
           const product = productMap.get(id);
           return {
             name: String(product?.['Tên sản phẩm'] || `Món ${id}`),
-            unit: String(product?.['Đơn vị tính'] || 'ly'),
+            unit: String(product?.['Đơn vị tính'] || 'ly').trim().toLowerCase(),
             quantity,
           };
         })
