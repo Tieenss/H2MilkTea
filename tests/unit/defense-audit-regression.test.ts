@@ -6,7 +6,7 @@ import tableData from '@/data/DSBAN.json';
 import { toActiveCatalog } from '@/lib/ai/catalog';
 import { expandAliasesWithDict } from '@/lib/ai/aliases';
 import { matchRuleBased } from '@/lib/ai/ruleEngine';
-import { computeBomItemCost } from '@/lib/inventory/bomHelpers';
+import { computeBomItemCost, findBaristaRecipe } from '@/lib/inventory/bomHelpers';
 
 const activeCatalog = toActiveCatalog(menuData as Array<Record<string, unknown>>);
 const activeTables = (tableData as Array<Record<string, unknown>>)
@@ -166,5 +166,30 @@ describe('Defense Audit Regression Suite (AUD-01 -> AUD-06)', () => {
       'utf8'
     );
     expect(src).toContain('Chưa gồm VAT • Thanh toán tại quầy');
+  });
+
+  it('AUD-18: computeBomItemCost keeps sub-1 Kg quantities intact (prevents 1đ COGS on Cafe đen nóng/Cafe sữa đá)', () => {
+    // 0.01 Kg coffee beans at 180,000đ/Kg = 1,800đ (even if useUnit was mis-saved as 'g' or convertedQty divided twice)
+    expect(
+      computeBomItemCost({
+        unitCost: 180000,
+        rawNeeded: 0.01,
+        convertedQty: 0.00001,
+        conversionRate: 1000,
+        useUnit: 'g',
+        stockUnit: 'Kg',
+      })
+    ).toBeCloseTo(1800, 1);
+  });
+
+  it('AUD-19: findBaristaRecipe resolves unified store_recipes.json guides for KDS and AI', () => {
+    const tsdd = findBaristaRecipe('Trà sữa trân châu đường đen');
+    expect(tsdd).not.toBeNull();
+    expect(tsdd?.formulaNote).toContain('Size M');
+    expect(tsdd?.allergens.length).toBeGreaterThan(0);
+
+    const bacXiu = findBaristaRecipe('Bạc xỉu');
+    expect(bacXiu).not.toBeNull();
+    expect(bacXiu?.caffeineLevel).toBe('Cao');
   });
 });

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { createClient } from '@/lib/supabase/client';
 import authUtils from '@/utils/authUtils';
+import { findBaristaRecipe, type BaristaRecipeGuide } from '@/lib/inventory/bomHelpers';
 import toast from 'react-hot-toast';
 import {
   ChefHat,
@@ -95,6 +96,7 @@ interface RecipeModalData {
   orderId?: string;
   bomLines: BomRecipeLine[];
   standardSpec: StandardRecipeSpec;
+  baristaRecipe: BaristaRecipeGuide | null;
 }
 
 const LOCAL_KDS_ORDERS_KEY = 'h2_kds_local_orders_v1';
@@ -384,6 +386,7 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
   const [materialsList, setMaterialsList] = useState<any[]>([]);
   const [productsList, setProductsList] = useState<any[]>([]);
   const [recipeModal, setRecipeModal] = useState<RecipeModalData | null>(null);
+  const [recipeTab, setRecipeTab] = useState<'barista' | 'bom'>('barista');
 
   const knownOrderIds = React.useRef(new Set<string>());
   const soundEnabledRef = React.useRef(soundEnabled);
@@ -529,12 +532,14 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
         };
       });
 
+      setRecipeTab('barista');
       setRecipeModal({
         item,
         orderTableName: order?.tableName,
         orderId: order?.id,
         bomLines,
         standardSpec: getStandardRecipeSpec(item),
+        baristaRecipe: findBaristaRecipe(item.name),
       });
     },
     [bomConfigs, materialsList, productsList]
@@ -1910,74 +1915,149 @@ export const KitchenDisplay: React.FC<KitchenDisplayProps> = ({
                 </div>
               )}
 
-              {/* Định lượng BOM từ bảng CAUHINH nếu có */}
-              {recipeModal.bomLines.length > 0 && (
-                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-                  <div className="font-bold text-xs uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
-                    <Beaker className="w-4 h-4" />
-                    Định mức nguyên liệu kho (BOM - CAUHINH)
-                  </div>
-                  <div className="divide-y divide-emerald-200/70 bg-white rounded-lg border border-emerald-200/80">
-                    {recipeModal.bomLines.map((line, idx) => (
-                      <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
-                        <div>
-                          <div className="font-semibold text-slate-900">{line.materialName}</div>
-                          <div className="text-[11px] text-slate-500">Mã: {line.materialId}</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-bold text-emerald-700">
-                            {line.quantity} {line.unit}
-                          </div>
-                          {line.baseConverted && (
-                            <div className="text-[11px] text-slate-500">≈ {line.baseConverted}</div>
-                          )}
+              {/* Thanh chuyển đổi 2 tab rõ ràng: Barista vs Định mức trừ kho BOM */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setRecipeTab('barista')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    recipeTab === 'barista'
+                      ? 'bg-white text-indigo-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  👨‍🍳 Hướng dẫn pha chế
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecipeTab('bom')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    recipeTab === 'bom'
+                      ? 'bg-white text-emerald-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  📦 Trừ kho BOM ({recipeModal.bomLines.length})
+                </button>
+              </div>
+
+              {recipeTab === 'barista' ? (
+                <div className="space-y-3">
+                  {/* Sổ công thức chuẩn H2MilkTea (đồng bộ với AI từ store_recipes.json) */}
+                  {recipeModal.baristaRecipe && (
+                    <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="font-bold text-xs uppercase tracking-wider text-indigo-900">
+                          📖 Công thức chuẩn H2MilkTea
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[10px] font-semibold text-indigo-700">
+                            ☕ Caffeine: {recipeModal.baristaRecipe.caffeineLevel}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[10px] font-semibold text-slate-700">
+                            🔥 {recipeModal.baristaRecipe.caloriesEstimate}
+                          </span>
                         </div>
                       </div>
-                    ))}
+                      <p className="text-xs text-slate-800 leading-relaxed bg-white p-2.5 rounded-lg border border-indigo-100">
+                        <strong className="text-indigo-800">Định lượng Size M / L:</strong>{' '}
+                        {recipeModal.baristaRecipe.formulaNote}
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        <strong>Thành phần:</strong> {recipeModal.baristaRecipe.ingredients}
+                      </p>
+                      {recipeModal.baristaRecipe.allergens?.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                          <span className="text-[11px] font-semibold text-amber-800">⚠️ Lưu ý dị ứng:</span>
+                          {recipeModal.baristaRecipe.allergens.map((alg, idx) => (
+                            <span
+                              key={idx}
+                              className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-medium"
+                            >
+                              {alg}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Định lượng pha chế tiêu chuẩn (Trà nền, Sữa/Bột sữa, Đường, Đá, Topping) */}
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-xs uppercase tracking-wider text-slate-700">
+                      📋 Tóm tắt thao tác nhanh (1 phần)
+                    </div>
+                    <div className="divide-y divide-slate-100 text-xs">
+                      <div className="flex justify-between gap-3 px-3.5 py-2 bg-white">
+                        <span className="font-semibold text-slate-600 shrink-0">Trà nền / Cốt:</span>
+                        <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.traNen}</span>
+                      </div>
+                      <div className="flex justify-between gap-3 px-3.5 py-2 bg-slate-50/50">
+                        <span className="font-semibold text-slate-600 shrink-0">Sữa / Bột sữa:</span>
+                        <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.sua}</span>
+                      </div>
+                      <div className="flex justify-between gap-3 px-3.5 py-2 bg-white">
+                        <span className="font-semibold text-slate-600 shrink-0">Đường:</span>
+                        <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.duong}</span>
+                      </div>
+                      <div className="flex justify-between gap-3 px-3.5 py-2 bg-slate-50/50">
+                        <span className="font-semibold text-slate-600 shrink-0">Đá:</span>
+                        <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.da}</span>
+                      </div>
+                      <div className="flex justify-between gap-3 px-3.5 py-2 bg-white">
+                        <span className="font-semibold text-slate-600 shrink-0">Topping:</span>
+                        <span className="font-bold text-indigo-700 text-right">{recipeModal.standardSpec.topping}</span>
+                      </div>
+                    </div>
                   </div>
+
+                  {/* Quy trình thực hiện */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="font-bold text-xs uppercase tracking-wider text-slate-700">
+                      ✅ Các bước pha chế
+                    </div>
+                    <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-700">
+                      {recipeModal.standardSpec.steps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ol>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                  <div className="font-bold text-xs uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                    <Beaker className="w-4 h-4" />
+                    Định mức tự động trừ kho khi bán (BOM)
+                  </div>
+                  {recipeModal.bomLines.length > 0 ? (
+                    <div className="divide-y divide-emerald-200/70 bg-white rounded-lg border border-emerald-200/80">
+                      {recipeModal.bomLines.map((line, idx) => (
+                        <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
+                          <div>
+                            <div className="font-semibold text-slate-900">{line.materialName}</div>
+                            <div className="text-[11px] text-slate-500">Mã NVL: {line.materialId}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-bold text-emerald-700">
+                              {line.quantity} {line.unit}
+                            </div>
+                            {line.baseConverted && (
+                              <div className="text-[11px] text-slate-500">≈ {line.baseConverted}</div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-600 bg-white p-3 rounded-lg border border-emerald-100">
+                      Món này chưa khai báo định mức trừ kho BOM (hoặc là món đóng gói bán thẳng). Quản lý có thể cấu hình tại <strong>/menu/cauhinhnguyenlieu</strong>.
+                    </p>
+                  )}
+                  <p className="text-[11px] text-emerald-800/80">
+                    💡 Định mức BOM chỉ dùng cho kế toán kho &amp; tính giá vốn COGS, không thay thế hướng dẫn pha chế bên tab Barista.
+                  </p>
                 </div>
               )}
-
-              {/* Định lượng pha chế tiêu chuẩn (Trà nền, Sữa/Bột sữa, Đường, Đá, Topping) */}
-              <div className="rounded-xl border border-slate-200 overflow-hidden">
-                <div className="bg-indigo-50 px-3.5 py-2 border-b border-indigo-100 font-bold text-xs uppercase tracking-wider text-indigo-900">
-                  📋 Định lượng pha chế tiêu chuẩn (1 phần)
-                </div>
-                <div className="divide-y divide-slate-100 text-xs">
-                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-white">
-                    <span className="font-semibold text-slate-600 shrink-0">Trà nền / Cốt:</span>
-                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.traNen}</span>
-                  </div>
-                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-slate-50/50">
-                    <span className="font-semibold text-slate-600 shrink-0">Sữa / Bột sữa:</span>
-                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.sua}</span>
-                  </div>
-                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-white">
-                    <span className="font-semibold text-slate-600 shrink-0">Đường:</span>
-                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.duong}</span>
-                  </div>
-                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-slate-50/50">
-                    <span className="font-semibold text-slate-600 shrink-0">Đá:</span>
-                    <span className="font-bold text-slate-900 text-right">{recipeModal.standardSpec.da}</span>
-                  </div>
-                  <div className="flex justify-between gap-3 px-3.5 py-2.5 bg-white">
-                    <span className="font-semibold text-slate-600 shrink-0">Topping:</span>
-                    <span className="font-bold text-indigo-700 text-right">{recipeModal.standardSpec.topping}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Quy trình thực hiện */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div className="font-bold text-xs uppercase tracking-wider text-slate-700">
-                  👨‍🍳 Quy trình thao tác nhanh
-                </div>
-                <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-700">
-                  {recipeModal.standardSpec.steps.map((step, i) => (
-                    <li key={i}>{step}</li>
-                  ))}
-                </ol>
-              </div>
 
               <div className="flex justify-end pt-2 border-t border-slate-100">
                 <Button onClick={() => setRecipeModal(null)} className="bg-indigo-600 hover:bg-indigo-700 text-white">

@@ -289,11 +289,16 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
     return (
         <div className="h-full flex flex-col space-y-6">
             {/* Header */}
-            <div className="flex justify-between items-center">
-                <h3 className="text-3xl font-bold text-gray-800 flex items-center">
-                    <Settings className="mr-2 h-6 w-6 text-purple-600" />
-                    Cấu hình nguyên vật liệu sản phẩm
-                </h3>
+            <div className="flex flex-wrap justify-between items-start gap-3">
+                <div>
+                    <h3 className="text-2xl sm:text-3xl font-bold text-gray-800 flex items-center">
+                        <Settings className="mr-2 h-6 w-6 text-purple-600 shrink-0" />
+                        Định mức trừ kho (BOM) &amp; Giá vốn
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                        Khai báo lượng nguyên liệu tự động trừ kho &amp; tính giá vốn mỗi khi bán 1 ly. Hướng dẫn pha chế cho Barista hiển thị riêng tại Bếp KDS (<code className="text-purple-700">/kitchen</code>).
+                    </p>
+                </div>
                 <div className="flex items-center gap-2">
                     <Button
                         onClick={() => setIsCalculatorOpen(true)}

@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import type { ProductMaterial, ProductMaterialFormData, Product, Material } from '../types/productMaterial';
 import { STATUS_OPTIONS } from '../utils/constants';
 import { formatNumber } from '../utils/formatters';
+import { computeBomItemCost } from '@/lib/inventory/bomHelpers';
 
 const parseDecimal = (value: unknown): number => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
@@ -144,6 +145,30 @@ export const ProductMaterialForm: React.FC<ProductMaterialFormProps> = ({
     }
     return needed * (parseDecimal(selectedMaterial['Hệ số quy đổi']) || 1);
   }, [formData['Số lượng cần'], selectedMaterial]);
+
+  // Xem trước ước tính giá vốn cho 1 ly (VNĐ) và đơn vị quy đổi dễ hiểu
+  const estimatedLineCost = useMemo(() => {
+    const needed = parseDecimal(formData['Số lượng cần']);
+    if (!selectedMaterial || needed <= 0) return 0;
+    const matRecord = selectedMaterial as unknown as Record<string, unknown>;
+    const unitCost =
+      Number(matRecord['Đơn giá nhập gần nhất'] ?? matRecord['Giá nhập'] ?? matRecord['Đơn giá'] ?? 0) || 0;
+    return Math.round(
+      computeBomItemCost({
+        unitCost,
+        rawNeeded: needed,
+        convertedQty: convertedQuantity,
+        conversionRate: parseDecimal(selectedMaterial['Hệ số quy đổi']),
+        useUnit: selectedMaterial['Đơn vị tính'],
+        stockUnit: selectedMaterial['Đơn vị tính'],
+      })
+    );
+  }, [formData['Số lượng cần'], selectedMaterial, convertedQuantity]);
+
+  const isBulkWeightOrVolume = useMemo(() => {
+    const u = String(selectedMaterial?.['Đơn vị tính'] || '').toLowerCase();
+    return ['kg', 'lít', 'lit', 'hộp', 'chai', 'gói', 'bao'].some((k) => u.includes(k));
+  }, [selectedMaterial]);
 
   const validateForm = useCallback((): string[] => {
     const errors: string[] = [];
@@ -553,30 +578,39 @@ export const ProductMaterialForm: React.FC<ProductMaterialFormProps> = ({
                   )}
                 </div>
 
-                {/* Conversion Display */}
+                {/* Xem trước định mức & giá vốn dễ hiểu cho 1 ly */}
                 {selectedMaterial && parseDecimal(formData['Số lượng cần']) > 0 && !isSelfConfig && (
-                  <div className="p-4 bg-purple-50 rounded-lg">
-                    <div className="flex items-center gap-2 mb-3">
-                      <Calculator className="h-5 w-5 text-purple-600" />
-                      <h4 className="font-medium text-purple-800">Tính toán quy đổi</h4>
+                  <div className="p-4 bg-emerald-50/80 border border-emerald-200 rounded-lg space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <h4 className="font-semibold text-sm text-emerald-900">Xem trước định mức 1 ly</h4>
                     </div>
-                    <div className="space-y-2 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-purple-700">Đơn vị sử dụng:</span>
-                        <span className="font-semibold text-purple-800">
+                    <div className="space-y-1.5 text-xs sm:text-sm">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">Mỗi ly trừ kho:</span>
+                        <span className="font-bold text-slate-900">
                           {formatNumber(parseDecimal(formData['Số lượng cần']))} {selectedMaterial['Đơn vị tính']}
+                          {selectedMaterial['Đơn vị cơ sở'] &&
+                            selectedMaterial['Đơn vị cơ sở'] !== selectedMaterial['Đơn vị tính'] && (
+                              <span className="font-normal text-slate-500">
+                                {' '}
+                                (≈ {formatNumber(convertedQuantity)} {selectedMaterial['Đơn vị cơ sở']})
+                              </span>
+                            )}
                         </span>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-purple-700">Quy đổi ra đơn vị gốc:</span>
-                        <span className="font-semibold text-orange-600">
-                          {formatNumber(convertedQuantity)} {selectedMaterial['Đơn vị cơ sở']}
-                        </span>
-                      </div>
-                      <div className="text-xs text-purple-600 mt-2 p-2 bg-white rounded border">
-                        Công thức: {formatNumber(parseDecimal(formData['Số lượng cần']))} × {formatNumber(selectedMaterial['Hệ số quy đổi'])} = {formatNumber(convertedQuantity)}
-                      </div>
+                      {estimatedLineCost > 0 && (
+                        <div className="flex justify-between gap-2 pt-1 border-t border-emerald-200/70">
+                          <span className="text-slate-600">Ước tính giá vốn dòng này:</span>
+                          <span className="font-bold text-emerald-700">
+                            ~{estimatedLineCost.toLocaleString('vi-VN')} đ / ly
+                          </span>
+                        </div>
+                      )}
                     </div>
+                    <p className="text-[11px] text-emerald-800/80">
+                      💡 Hệ thống tự động trừ đúng lượng này khỏi kho khi thu ngân thanh toán.
+                    </p>
                   </div>
                 )}
 
@@ -599,48 +633,52 @@ export const ProductMaterialForm: React.FC<ProductMaterialFormProps> = ({
 
                 {/* Quick Quantity Actions */}
                 {!isSelfConfig && (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     <Label className="text-sm font-medium text-gray-700">
-                      Thiết lập nhanh
+                      {isBulkWeightOrVolume ? 'Chọn nhanh theo định lượng pha chế (g / ml)' : 'Thiết lập nhanh'}
                     </Label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickQuantity(1)}
-                        className="text-xs"
-                      >
-                        1 đơn vị
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickQuantity(0.5)}
-                        className="text-xs"
-                      >
-                        0.5 đơn vị
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickQuantity(0.1)}
-                        className="text-xs"
-                      >
-                        0.1 đơn vị
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickQuantity(0.01)}
-                        className="text-xs"
-                      >
-                        0.01 đơn vị
-                      </Button>
-                    </div>
+                    {isBulkWeightOrVolume ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {[
+                          { label: '10 g/ml (0.01)', val: 0.01 },
+                          { label: '20 g/ml (0.02)', val: 0.02 },
+                          { label: '25 g/ml (0.025)', val: 0.025 },
+                          { label: '30 g/ml (0.03)', val: 0.03 },
+                        ].map((preset) => (
+                          <Button
+                            key={preset.val}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleQuickQuantity(preset.val)}
+                            className="text-xs"
+                          >
+                            {preset.label}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleQuickQuantity(1)}
+                          className="text-xs"
+                        >
+                          1 đơn vị
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleQuickQuantity(0.5)}
+                          className="text-xs"
+                        >
+                          0.5 đơn vị
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
 

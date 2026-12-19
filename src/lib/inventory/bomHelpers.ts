@@ -1,3 +1,60 @@
+import storeRecipes from '@/data/store_recipes.json';
+
+export interface BaristaRecipeGuide {
+  id: string;
+  productName: string;
+  category: string;
+  ingredients: string;
+  formulaNote: string;
+  allergens: string[];
+  caffeineLevel: string;
+  caloriesEstimate: string;
+  dietaryAdvice: string;
+  keywords: string[];
+}
+
+function normalizeRecipeLookup(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Tra cứu hướng dẫn pha chế chuẩn (store_recipes.json — dùng chung giữa Bếp KDS và Trợ lý AI).
+ */
+export function findBaristaRecipe(productName: string): BaristaRecipeGuide | null {
+  const norm = normalizeRecipeLookup(productName);
+  if (!norm) return null;
+
+  const recipes = storeRecipes as BaristaRecipeGuide[];
+  // 1. Khớp trực tiếp tên công thức
+  const exact = recipes.find((r) => {
+    const rName = normalizeRecipeLookup(r.productName);
+    return rName === norm || rName.includes(norm) || norm.includes(rName);
+  });
+  if (exact) return exact;
+
+  // 2. Khớp theo từ khóa (ưu tiên từ khóa dài nhất khớp vào tên món)
+  let best: { recipe: BaristaRecipeGuide; score: number } | null = null;
+  for (const recipe of recipes) {
+    for (const kw of recipe.keywords || []) {
+      const normKw = normalizeRecipeLookup(kw);
+      if (normKw.length >= 3 && norm.includes(normKw)) {
+        const score = normKw.length;
+        if (!best || score > best.score) {
+          best = { recipe, score };
+        }
+      }
+    }
+  }
+  return best ? best.recipe : null;
+}
+
 export const NON_BOM_CATEGORIES = new Set([
   'ăn vặt',
   'bánh ngọt',
@@ -72,15 +129,18 @@ export function computeBomItemCost(params: {
 
   let factor = convertedQty > 0 ? convertedQty : rawNeeded;
 
-  if (smallToLarge && rawNeeded > 0) {
-    // Nếu Số lượng quy đổi bị trống HOẶC bị nhân ngược hệ số (>= rawNeeded), chuẩn hóa về chia 1000 (hoặc chia conversionRate > 1)
+  if (smallToLarge && rawNeeded >= 1) {
+    // Chỉ chia 1000 khi rawNeeded >= 1 (vd: 25 g -> 0.025 Kg); nếu rawNeeded < 1 (vd: 0.01) tức đã quy sẵn ra Kg/Lít
     if (convertedQty <= 0 || convertedQty >= rawNeeded) {
       const divisor = conversionRate > 1 ? conversionRate : 1000;
       factor = rawNeeded / divisor;
     }
-  } else if (rawNeeded > 0 && convertedQty > rawNeeded * 100 && conversionRate > 1) {
+  } else if (rawNeeded >= 1 && convertedQty > rawNeeded * 100 && conversionRate > 1) {
     // Chống trường hợp tổng quát bị nhân ngược hệ số quy đổi lớn (vd: 1000 thay vì 0.001)
     factor = rawNeeded / conversionRate;
+  } else if (rawNeeded > 0 && rawNeeded < 1 && convertedQty > 0 && convertedQty < rawNeeded / 100) {
+    // Chống trường hợp rawNeeded đã là Kg (0.01) nhưng convertedQty lại bị chia tiếp 1000 thành 0.00001
+    factor = rawNeeded;
   }
 
   return Math.max(0, factor * unitCost);
