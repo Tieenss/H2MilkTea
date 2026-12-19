@@ -334,15 +334,13 @@ export default function LandingPage() {
             <div className="leading-tight min-w-0">
               <span className="block font-extrabold text-sm sm:text-lg tracking-tight truncate">
                 H2 MilkTea{' '}
-                <span className="hidden xs:inline sm:inline" style={{ color: palette.primary }}>
-                  &amp; Roastery
-                </span>
+
               </span>
               <span
                 className="hidden sm:block text-[10px] font-semibold uppercase tracking-wider truncate"
                 style={{ color: palette.inkMuted }}
               >
-                Enterprise POS &amp; ERP • {activeTheme.shortName}
+                Ngoài kia bao nhiêu sự lựa chọn - Cám ơn bạn đã chọn H2MilkTea • {activeTheme.shortName}
               </span>
             </div>
           </Link>
@@ -1040,15 +1038,15 @@ export default function LandingPage() {
                           style={
                             selected
                               ? {
-                                  backgroundColor: palette.primary,
-                                  color: palette.primaryTextOnPrimary,
-                                  borderColor: palette.primary,
-                                }
+                                backgroundColor: palette.primary,
+                                color: palette.primaryTextOnPrimary,
+                                borderColor: palette.primary,
+                              }
                               : {
-                                  backgroundColor: palette.card,
-                                  color: palette.ink,
-                                  borderColor: palette.border,
-                                }
+                                backgroundColor: palette.card,
+                                color: palette.ink,
+                                borderColor: palette.border,
+                              }
                           }
                         >
                           {selected && <Check className="w-3 h-3" />}

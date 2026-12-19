@@ -1,0 +1,57 @@
+@startuml
+!include ../style.puml
+skinparam nodesep 14
+skinparam ranksep 46
+skinparam linetype polyline
+
+rectangle "Tầng 1\nGiao diện\n(Next.js)" as L1 #F8FAFC
+[Quản trị\n& Nhân sự] as ADM
+[Bếp KDS\n& In tem] as KDS
+[POS &\nĐơn QR] as POS
+[Đặt món\nQR Khách] as QR
+
+rectangle "Tầng 2\nNghiệp vụ\n& API\n(39/40 tệp)" as L2 #F8FAFC
+[API Auth &\nNhân sự (6)] as API_AUTH
+[API CSDL,\nIn, Hỗ trợ (9)] as API_DB
+[Pages: KDS (4)\n& SePay (1)] as API_PAGES
+[API POS &\nQR (12)] as API_POS
+[API AI &\nRAG (8)] as API_AI
+
+rectangle "Tầng 3\nDữ liệu &\nDịch vụ ngoài" as L3 #F8FAFC
+[Supabase Auth\n& Realtime] as SUPA
+database "PostgreSQL\n(15 bảng, 4 RPC)" as DB
+[Gemini 2.5,\nSePay, CDN] as EXT
+
+L1 -[hidden]right- ADM
+ADM -[hidden]right- KDS
+KDS -[hidden]right- POS
+POS -[hidden]right- QR
+
+L2 -[hidden]right- API_AUTH
+API_AUTH -[hidden]right- API_DB
+API_DB -[hidden]right- API_PAGES
+API_PAGES -[hidden]right- API_POS
+API_POS -[hidden]right- API_AI
+
+L3 -[hidden]right- SUPA
+SUPA -[hidden]right- DB
+DB -[hidden]right- EXT
+
+L1 -[hidden]down- L2
+L2 -[hidden]down- L3
+
+ADM --> API_AUTH
+ADM --> API_DB
+KDS --> API_PAGES
+POS --> API_POS
+POS --> API_AI
+QR --> API_POS
+
+API_AUTH --> SUPA
+API_POS --> SUPA
+API_DB --> DB
+API_PAGES --> DB
+API_POS --> DB
+API_PAGES --> EXT
+API_AI --> EXT
+@enduml

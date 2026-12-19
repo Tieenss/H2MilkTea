@@ -12,6 +12,77 @@ export interface TableInfo {
   status?: string;
 }
 
+const INACTIVE_TABLE_STATUS_KEYWORDS = [
+  'bao tri',
+  'ngung hoat dong',
+  'ngung su dung',
+  'tam ngung',
+  'da xoa',
+  'inactive',
+  'maintenance',
+];
+
+/**
+ * Kiểm tra trạng thái bàn có đang tạm ngừng phục vụ hay không (single source of truth).
+ * Các trạng thái hoạt động hợp lệ như "Đang hoạt động", "Trống", "Đang sử dụng", "Có khách", "Hoạt động" đều trả về `false`.
+ */
+export function isInactiveTableStatus(status?: unknown): boolean {
+  const norm = normalizeSearchText(String(status || ''));
+  if (!norm) return false;
+  return INACTIVE_TABLE_STATUS_KEYWORDS.some((kw) => norm.includes(kw));
+}
+
+/**
+ * Hợp nhất danh sách bàn từ DB (nguồn sự thật) với danh sách bàn từ client (nếu có).
+ * - Không bao giờ làm mất bàn active đang có trong DB chỉ vì client lọc thiếu.
+ * - Không bao giờ đưa lại bàn đang Bảo trì / Ngừng hoạt động / Ngưng sử dụng từ client vào danh sách active.
+ */
+export function mergeServerAndClientTables(
+  rawDbTables: Array<Record<string, any>>,
+  clientTables?: unknown
+): { activeTables: TableInfo[]; inactiveTables: TableInfo[] } {
+  const activeTables: TableInfo[] = [];
+  const inactiveTables: TableInfo[] = [];
+  const activeIds = new Set<string>();
+  const inactiveIds = new Set<string>();
+  const inactiveNormNames = new Set<string>();
+
+  for (const t of rawDbTables || []) {
+    const id = String(t?.IDBAN || t?.id || '').trim();
+    const name = String(t?.['Tên bàn'] || t?.name || '').trim();
+    const status = String(t?.['Trạng thái'] || t?.status || '').trim();
+    if (!id || !name) continue;
+
+    if (isInactiveTableStatus(status)) {
+      inactiveTables.push({ id, name, status });
+      inactiveIds.add(id);
+      const normName = normalizeSearchText(name);
+      if (normName) inactiveNormNames.add(normName);
+    } else if (!activeIds.has(id)) {
+      activeTables.push({ id, name });
+      activeIds.add(id);
+    }
+  }
+
+  if (Array.isArray(clientTables) && clientTables.length > 0) {
+    for (const ct of clientTables as Array<Record<string, any>>) {
+      const id = String(ct?.id || ct?.IDBAN || '').trim();
+      const name = String(ct?.name || ct?.['Tên bàn'] || '').trim();
+      const status = ct?.status ?? ct?.['Trạng thái'];
+      if (!id || !name) continue;
+      if (isInactiveTableStatus(status)) continue;
+      const normName = normalizeSearchText(name);
+      if (inactiveIds.has(id) || (normName && inactiveNormNames.has(normName))) continue;
+      if (!activeIds.has(id)) {
+        activeTables.push({ id, name });
+        activeIds.add(id);
+      }
+    }
+  }
+
+  return { activeTables, inactiveTables };
+}
+
 export interface TableMatchResult {
   table?: TableInfo;
   confidence: number;

@@ -42,6 +42,7 @@ import {
   type PosAiCommand,
 } from '@/lib/pos/commandBus';
 import { installRuntimeErrorListeners } from '@/lib/ai/runtimeErrorBuffer';
+import { isInactiveTableStatus } from '@/lib/ai/table';
 import {
   shouldInvokeSupportClassifier,
   collectClientDiagnostics,
@@ -971,8 +972,9 @@ export function GlobalAssistant() {
     // Bảo vệ (Fix BUG-96672): KHÔNG bao giờ kích hoạt điều hướng nếu câu lệnh mang ý định đặt/gọi/thêm/bớt món hoặc chỉ định số bàn cụ thể (vd: "đặt 3 trà sữa khoai môn vào bàn 3")
     const looksLikeOrderOrTableAction =
       /\b(đặt|gọi|thêm|lấy|cho|bớt|xóa|hủy|order|lên\s*đơn|tính\s*tiền|thanh\s*toán)\b/i.test(text) ||
+      /\b(mở|chọn|chuyển|đổi|gộp|ghép|mo|chon|chuyen|doi|gop|ghep)\s+(bàn|ban|phòng\s*vip|phong\s*vip|sofa|ghế\s*quầy\s*bar|ghe\s*quay\s*bar)\b/i.test(text) ||
       /\d+\s*(ly|cốc|món|phần|cái|trà|cà\s*phê|cafe|sữa|bánh|matcha|ô\s*long)/i.test(text) ||
-      /\bbàn\s*\d+\b/i.test(text);
+      /\b(bàn|ban)\s*(số\s*|so\s*)?\d+\b/i.test(text);
 
     if (!looksLikeOrderOrTableAction) {
       const explicitNavPrefix = /^(?:hãy\s*)?(?:mở|vào|đến|chuyển\s*sang|đi\s*tới)\s+(?:trang\s+|màn\s*hình\s+|phân\s*hệ\s*)?/i;
@@ -1117,7 +1119,7 @@ export function GlobalAssistant() {
         const { rows: liveTables } = await fetchLiveTableData('DSBAN');
         if (liveTables.length > 0) {
           clientTables = liveTables
-            .filter((t: any) => t['Trạng thái'] === 'Đang hoạt động' || !t['Trạng thái'])
+            .filter((t: any) => !isInactiveTableStatus(t['Trạng thái']))
             .map((t: any) => ({
               id: String(t.IDBAN || ''),
               name: String(t['Tên bàn'] || ''),

@@ -1,0 +1,23 @@
+@startuml
+!include ../style.puml
+
+|Thu ngân / Nhân viên POS|
+start
+:Chọn bàn và thêm món,\ntùy chọn vào giỏ;
+|Hệ thống|
+:Đồng bộ giỏ tạm theo phiên bản;
+if (\nXung đột\nphiên bản?\n) then ([Có: E1])
+  :Tải lại giỏ mới nhất và\ncảnh báo đối chiếu món;
+else ([Không])
+endif
+|Thu ngân / Nhân viên POS|
+:Chọn Tiền mặt / VietQR\nvà bấm xác nhận thanh toán;
+|Hệ thống|
+if (\nGiỏ hợp lệ,\nchưa trùng?\n) then ([Không: E2])
+  :Từ chối hoặc trả hóa đơn cũ;
+else ([Hợp lệ])
+  :Khóa bàn, lập hóa đơn,\ntrừ định mức và trả bàn;
+  :Xuất hóa đơn thanh toán;
+endif
+stop
+@enduml

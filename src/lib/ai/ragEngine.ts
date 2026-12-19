@@ -16,6 +16,7 @@ import {
   type StoreFAQItem,
   type StoreRecipeNote,
 } from './knowledge';
+import { isInactiveBomStatus, isInactiveProductStatus } from './catalog';
 
 export interface ProjectKnowledgeChunk {
   id: string;
@@ -303,8 +304,7 @@ function buildPublicCustomerMenuChunks(
 
   const activeItems = sourceProducts.filter((p) => {
     const name = String(p.name || p['Tên sản phẩm'] || '').trim();
-    const status = String(p.status || p['Trạng thái'] || '').toLowerCase();
-    return Boolean(name) && !status.includes('ngừng');
+    return Boolean(name) && !isInactiveProductStatus(p.status ?? p['Trạng thái']);
   });
 
   const byCategory = new Map<string, Array<{ name: string; price: number; unit: string; desc: string }>>();
@@ -417,7 +417,7 @@ function buildBomKnowledgeChunks(
 
   const byProduct = new Map<string, { productName: string; lines: string[] }>();
   for (const cfg of sourceBomRows) {
-    if (cfg['Trạng thái'] && cfg['Trạng thái'] !== 'Hoạt động') continue;
+    if (isInactiveBomStatus(cfg['Trạng thái'])) continue;
     const spId = String(cfg.IDSP || '');
     const nvlId = String(cfg.IDNguyenLieu || '');
     if (!spId || !nvlId) continue;

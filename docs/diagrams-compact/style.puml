@@ -1,0 +1,121 @@
+' Style chuẩn UML 2.5 cho Báo cáo Thực tập H2MilkTea (Phiên bản Tinh gọn)
+' Không shadowing, font Arial 22 @ 300 DPI (khi chèn 16 cm đạt >= 9.5 pt), đen trắng sắc nét
+
+skinparam dpi 300
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 24
+skinparam defaultMonospaceFontName "Consolas"
+skinparam defaultMonospaceFontSize 24
+skinparam RoundCorner 6
+skinparam padding 4
+skinparam BoxPadding 6
+
+skinparam ArrowColor #111111
+skinparam ArrowThickness 1.4
+skinparam ArrowFontColor #111111
+skinparam ArrowFontSize 24
+skinparam SequenceGroupHeaderFontSize 24
+skinparam SequenceGroupFontSize 24
+skinparam SequenceDividerFontSize 24
+skinparam NoteFontSize 24
+skinparam LegendFontSize 24
+
+hide circle
+hide empty methods
+
+skinparam actorStyle stick
+skinparam actorBackgroundColor #FFFFFF
+skinparam actorBorderColor #111111
+skinparam actorFontColor #111111
+skinparam actorFontStyle bold
+
+skinparam usecaseBackgroundColor #FFFFFF
+skinparam usecaseBorderColor #111111
+skinparam usecaseFontColor #111111
+
+skinparam rectangleBackgroundColor #FFFFFF
+skinparam rectangleBorderColor #111111
+skinparam rectangleFontColor #111111
+
+skinparam packageBackgroundColor #FAFAFA
+skinparam packageBorderColor #222222
+skinparam packageFontColor #111111
+
+skinparam nodeBackgroundColor #FFFFFF
+skinparam nodeBorderColor #111111
+skinparam nodeFontColor #111111
+
+skinparam databaseBackgroundColor #FFFFFF
+skinparam databaseBorderColor #111111
+skinparam databaseFontColor #111111
+
+skinparam cloudBackgroundColor #FFFFFF
+skinparam cloudBorderColor #111111
+skinparam cloudFontColor #111111
+
+skinparam componentBackgroundColor #FFFFFF
+skinparam componentBorderColor #111111
+skinparam componentFontColor #111111
+
+' Hình thoi 4 cạnh chuẩn UML 2.5 cho nút rẽ nhánh Activity
+skinparam conditionStyle InsideDiamond
+
+skinparam activity {
+  BackgroundColor #F8FAFC
+  BorderColor #111111
+  FontColor #111111
+  StartColor #111111
+  EndColor #111111
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #111111
+  DiamondFontColor #111111
+}
+
+skinparam swimlane {
+  BorderColor #111111
+  BorderThickness 1.5
+  TitleBackgroundColor #F1F5F9
+  TitleFontColor #111111
+  TitleFontStyle bold
+}
+
+skinparam sequence {
+  ArrowColor #111111
+  LifeLineBorderColor #333333
+  LifeLineBackgroundColor #FFFFFF
+  ParticipantBorderColor #111111
+  ParticipantBackgroundColor #FFFFFF
+  ParticipantFontColor #111111
+  ActorBorderColor #111111
+  ActorBackgroundColor #FFFFFF
+  BoundaryBorderColor #111111
+  BoundaryBackgroundColor #F8FAFC
+  ControlBorderColor #111111
+  ControlBackgroundColor #F8FAFC
+  EntityBorderColor #111111
+  EntityBackgroundColor #F8FAFC
+  GroupBorderColor #111111
+  GroupBackgroundColor #FFFFFF
+  GroupHeaderFontColor #111111
+}
+
+skinparam class {
+  BackgroundColor #FFFFFF
+  HeaderBackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.5
+  FontColor #000000
+  FontStyle bold
+  AttributeFontColor #000000
+  StereotypeFontColor #000000
+  RoundCorner 0
+}
+skinparam classAttributeIconSize 0
+
+skinparam note {
+  BackgroundColor #FAFAFA
+  BorderColor #444444
+  FontColor #111111
+}

@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import menuData from '@/data/DMHH.json';
 import tableData from '@/data/DSBAN.json';
 import { createAdminSupabaseClient, getAuthenticatedStaff, getStaffRole } from '@/lib/supabase/server';
-import { toActiveCatalog } from '@/lib/ai/catalog';
+import { normalizeSearchText, toActiveCatalog } from '@/lib/ai/catalog';
 import { processAiPipeline } from '@/lib/ai/pipeline';
-import type { TableInfo } from '@/lib/ai/types';
+import { mergeServerAndClientTables } from '@/lib/ai/table';
 import { setLiveRagSnapshot, type ProjectKnowledgeChunk } from '@/lib/ai/ragEngine';
 import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
@@ -98,42 +98,31 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Chưa tải được danh sách món đang bán.' }, { status: 503 });
     }
 
-    // 4. Tải danh sách bàn (DSBAN) — tách rõ bàn hoạt động & bàn đang Bảo trì/Ngừng hoạt động
-    let tables: TableInfo[] = [];
-    const inactiveTables: TableInfo[] = [];
-
+    // 4. Tải danh sách bàn (DSBAN) — dùng DB làm nguồn sự thật, hợp nhất an toàn với body.tables từ client
     const { data: liveTables } = supabase
       ? await supabase.from('DSBAN').select('IDBAN, "Tên bàn", "Trạng thái", "Sức chứa tối đa", "Khu vực"')
       : { data: null };
     const rawTables = liveTables?.length ? liveTables : tableData;
-    for (const t of rawTables as Array<{ IDBAN?: string; 'Tên bàn'?: string; 'Trạng thái'?: string }>) {
-      const id = String(t.IDBAN || '').trim();
-      const name = String(t['Tên bàn'] || '').trim();
-      const status = String(t['Trạng thái'] || '').trim();
-      if (!id || !name) continue;
-      if (['Bảo trì', 'Ngừng hoạt động'].includes(status)) {
-        inactiveTables.push({ id, name, status });
+    const { activeTables: tables, inactiveTables } = mergeServerAndClientTables(
+      rawTables as Array<Record<string, any>>,
+      body.tables
+    );
+
+    // 4.5. Tải live BOM (CAUHINH + NGUYENLIEU) khi câu hỏi liên quan đến định mức / nguyên liệu / BOM
+    let liveBomRows: Array<Record<string, any>> | null = null;
+    const normMessage = normalizeSearchText(message);
+    if (supabase && /(dinh muc|nguyen lieu|tru kho|bom|cauhinh|cong thuc kho)/i.test(normMessage)) {
+      const [bomRes, nvlRes] = await Promise.all([
+        supabase.from('CAUHINH').select('*').limit(500),
+        supabase.from('NGUYENLIEU').select('IDNguyenLieu, "Tên nguyên liệu", "Đơn vị tính"').limit(500),
+      ]);
+      if (Array.isArray(bomRes.data) && bomRes.data.length > 0) {
+        liveBomRows = bomRes.data as Array<Record<string, any>>;
       }
-    }
-
-    // Nếu client truyền danh sách bàn thực tế (vừa cập nhật / đổi tên bàn trong Quản lý bàn)
-    if (Array.isArray(body.tables) && body.tables.length > 0) {
-      tables = (body.tables as any[])
-        .map((t) => ({
-          id: String(t.id || t.IDBAN || ''),
-          name: String(t.name || t['Tên bàn'] || ''),
-        }))
-        .filter((t) => t.id && t.name);
-    }
-
-    if (tables.length === 0) {
-      tables = (rawTables as Array<{ IDBAN?: string; 'Tên bàn'?: string; 'Trạng thái'?: string }>)
-        .filter((t) => !['Bảo trì', 'Ngừng hoạt động'].includes(String(t['Trạng thái'] || '').trim()))
-        .map((t) => ({
-          id: String(t.IDBAN || ''),
-          name: String(t['Tên bàn'] || ''),
-        }))
-        .filter((t) => t.id && t.name);
+      setLiveRagSnapshot({
+        bomRows: liveBomRows,
+        ingredients: Array.isArray(nvlRes.data) ? (nvlRes.data as Array<Record<string, any>>) : undefined,
+      });
     }
 
     // 5. Thực thi qua AI Pipeline an toàn
@@ -193,6 +182,7 @@ export async function POST(request: NextRequest) {
       customFaqs,
       customAliases,
       customRagChunks,
+      liveBomRows,
       maxItemQuantity,
       supabaseAdmin: supabase,
       apiKey,

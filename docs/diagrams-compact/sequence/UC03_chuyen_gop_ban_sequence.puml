@@ -1,0 +1,43 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Thu ngân\nPOS" as Staff
+boundary "Sơ đồ bàn\nPOS" as UI
+control "Xử lý\nchuyển bàn" as API
+entity "CSDL (Hàm\nchuyển bàn)" as DB
+entity "Kênh\nRealtime" as RT
+
+Staff -> UI : Chọn đích,\nxác nhận
+activate UI
+UI -> API : Gửi yêu cầu\nchuyển/gộp
+activate API
+API -> API : Kiểm tra phiên\nvà hai bàn
+
+alt E1: Hết phiên
+  API --> UI : Báo lỗi phiên
+  UI --> Staff : Đăng nhập lại
+else E2: Sai bàn
+  API --> UI : Báo sai mã bàn
+  UI --> Staff : Chọn lại bàn
+else Hợp lệ
+  API -> DB : Gọi giao dịch\nchuyển/gộp
+  activate DB
+  DB -> DB : Khóa hai bàn\ntheo thứ tự
+  alt Đích có giỏ
+    DB -> DB : Gộp vào giỏ đích
+  else Đích trống
+    DB -> DB : Chuyển sang đích
+  end
+  DB -> DB : Cập nhật bàn, đơn
+  DB --> API : Trả giỏ mới
+  deactivate DB
+  API ->> RT : Phát thay đổi
+  API --> UI : Trả thành công
+  RT ->> UI : Cập nhật sơ đồ
+  UI --> Staff : Báo thành công
+end
+deactivate API
+deactivate UI
+@enduml

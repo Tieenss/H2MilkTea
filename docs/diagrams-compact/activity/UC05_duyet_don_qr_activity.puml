@@ -1,0 +1,21 @@
+@startuml
+!include ../style.puml
+
+|Hệ thống|
+start
+:Phát báo đơn QR mới lên POS;
+|Thu ngân / Nhân viên POS|
+:Mở chi tiết đơn và chọn\nDuyệt hoặc Từ chối;
+|Hệ thống|
+if (\nĐơn còn ở\nchờ duyệt?\n) then ([Không: E1])
+  :Báo đơn đã được\nmáy khác xử lý;
+else ([Còn])
+  if (\nQuyết định\nnhân viên?\n) then ([Duyệt])
+    :Gộp món vào giỏ bàn\nvà đẩy xuống bếp KDS;
+  else ([Từ chối])
+    :Đánh dấu từ chối\nkèm lý do cho khách;
+  endif
+  :Đồng bộ trạng thái về\nđiện thoại khách hàng;
+endif
+stop
+@enduml

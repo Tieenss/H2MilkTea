@@ -15,6 +15,7 @@ import {
   type ProjectKnowledgeChunk,
 } from '@/lib/ai/ragEngine';
 import { expandAliasesWithDict } from '@/lib/ai/aliases';
+import { isInactiveProductStatus } from '@/lib/ai/catalog';
 import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 // Rate limiting: 15 yêu cầu / phút / IP khách
@@ -234,7 +235,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const activeProducts = catalog.filter((p) => !p['Trạng thái'] || p['Trạng thái'] === 'Hoạt động');
+    const activeProducts = catalog.filter((p) => !isInactiveProductStatus(p['Trạng thái']));
 
     // 2.0. Chặn dò hỏi thông tin vận hành nội bộ trước mọi shortcut thành phần / FAQ
     const normProbe = normalizeText(message);

@@ -72,6 +72,18 @@
 ### 3.2. Kế hoạch tương lai (Phương án 2 — Lưu & đồng bộ lịch sử chat AI lên Supabase)
 - Đã ghi nhận trong [adversarial-eval-report.md](../agent/adversarial-eval-report.md#L73-L79): tạo bảng `ai_chat_sessions` (gắn `staff_id`, bật RLS theo user) + API `/api/ai/sessions` để đồng bộ hội thoại AI xuyên suốt máy tính quầy & điện thoại.
 
+### 3.3. Backlog nâng cấp tương lai sau vòng Re-QA (`7d71ddc` — Nâng từ 8.5 lên ≥ 9.5 / 10)
+1. **`BUG-16` (Vị trí nút nổi `QABugReporter`):** Đưa nút `Mở Báo lỗi QA` ra khỏi góc dưới phải (`fixed bottom-5 right-[4.75rem]` đang đè lên cột `Tổng tiền` trên `/orders` và `%` trên `/reports/sales` ở `1116x800`), chuyển thành nút gọn trên thanh header hoặc toggle mở qua phím tắt `Alt + B`.
+2. **`BUG-15` (Tối ưu POS `1116px` & xóa cache `localStorage` BOM cũ):**
+   - Trong [sidebar.tsx](../../src/components/ui/sidebar.tsx), ép tính lại `h2_unconfigured_bom_count` theo phiên bản/khi mount (tránh giá trị `'4'` cũ còn kẹt trong `localStorage` khiến POS/sidebar vẫn báo `4 thiếu BOM` dù `/dashboard` đã báo `BOM phủ 100%`).
+   - Trong [ProductGrid.tsx](../../src/app/(dashboard)/pos/components/ProductGrid.tsx), chuyển chế độ `Danh sách` (`ProductListRow`) sang 1 cột ở `< xl` (`grid-cols-1 xl:grid-cols-2`) và đổi `break-words` → `break-normal` (hết lỗi rớt chữ `Tiramis u` và cắt tên món dài).
+   - Chỉnh padding nút `Xóa` trên đầu cột Giỏ hàng để không bị xén mép ở `1116px`, và thay ảnh riêng cho món `Bạc xỉu` (`SP004` trong `DMHH` đang dùng trùng ảnh nước ép dưa hấu).
+3. **`BUG-04` (Hộp thư đơn QR chờ duyệt `awaiting_confirmation`):** Rà soát luồng hiển thị đơn QR `pos-live-qr-001` trên badge `Đang có đơn` / `/orders` (`Chờ xác nhận`), tách bạch rõ nút mở *Hộp thư đơn QR chờ duyệt* với modal *Mã QR đặt món* của bàn.
+4. **Tinh chỉnh nhỏ (Polish):**
+   - Bổ sung mapping route `/reports/customers` (và các sub-route báo cáo) vào `pageContext` của `GlobalAssistant.tsx` để câu chào không rơi về `H2 MilkTea Dashboard`.
+   - Chuẩn hóa đồng nhất chữ hoa/thường cột `DMHH."Đơn vị tính"` (`Ly` vs `ly`) trên `/reports/bestsellers`.
+   - Đồng bộ ngay trạng thái `TableModal` từ `Đang phục vụ (0 món)` sang `Bàn trống` khi vừa xóa sạch món trong giỏ.
+
 ---
 
 ## 4. Lộ trình triển khai đề xuất (Chia 3 Sprint gọn — Nâng điểm web từ 6.2 lên ≥ 9.2 / 10)
@@ -107,4 +119,4 @@
 - **Kiểm tra kiểu TypeScript (`npx tsc --noEmit`):** Exit code `0` (0 lỗi).
 - **Production Build (`npm run build`):** Exit code `0`, toàn bộ App Router & Pages API biên dịch sạch.
 - **Unit & Regression Test (`npm test`):** `57/57` file test, `457/457` test cases pass (gồm 6 case mới trong [qa-bugfix-sprint17.test.ts](../../tests/unit/qa-bugfix-sprint17.test.ts)).
-- **Trình duyệt Live (`https://h2milktea-doan.vercel.app`):** Chờ xác nhận push lên `origin/exp/thesis-perfect` và kiểm thử lại trực tiếp trên production preview sau khi deploy `READY`.
+- **Trình duyệt Live (`https://h2milktea-doan.vercel.app`, commit `7d71ddc`):** Đã kiểm thử lại toàn bộ 17 hạng mục sau deploy `READY` ở viewport laptop `1116x800` — đạt **8.5 / 10** (**14/17 PASS**, **2 Partial**: `BUG-04` phần QR Inbox & `BUG-15` cache `localStorage` `4 thiếu BOM` / List 2 cột `1116px`, **1 FAIL**: `BUG-16` nút QA vẫn đè cột tiền/bảng). Toàn bộ điểm tồn đọng đã đưa vào **Mục 3.3** để nâng cấp ở đợt tiếp theo.

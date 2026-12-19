@@ -1,0 +1,161 @@
+@startuml
+!include ../style.puml
+top to bottom direction
+skinparam linetype polyline
+skinparam RoundCorner 0
+skinparam nodesep 26
+skinparam ranksep 30
+
+' Hàng 1: Danh mục & Công thức
+entity "DMHH" as DMHH {
+  * IDSP : TEXT <<PK>>
+  --
+  Tên sản phẩm : TEXT
+  Đơn giá : NUMERIC
+  Giá vốn : NUMERIC
+}
+entity "CAUHINH" as CAUHINH {
+  * IDCauHinh : TEXT <<PK>>
+  --
+  IDSP : TEXT <<FK>>
+  IDNguyenLieu : TEXT <<FK>>
+  Số lượng quy đổi : NUMERIC
+}
+entity "NGUYENLIEU" as NGUYENLIEU {
+  * IDNguyenLieu : TEXT <<PK>>
+  --
+  Tên nguyên liệu : TEXT
+  Đơn vị cơ sở : TEXT
+  Số lượng cảnh báo : NUMERIC
+}
+
+' Hàng 2: Nhà cung cấp & Chứng từ kho
+entity "NHACUNGCAP" as NHACUNGCAP {
+  * IDNhaCungCap : TEXT <<PK>>
+  --
+  TenNhaCungCap : TEXT
+  SoDienThoai : TEXT
+}
+entity "NHAPXUATKHO" as NHAPXUATKHO {
+  * IDGiaoDich : TEXT <<PK>>
+  --
+  LoaiGiaoDich : TEXT
+  ChiTiet : JSONB
+}
+entity "KIEMKEKHO" as KIEMKEKHO {
+  * IDKiemKe : TEXT <<PK>>
+  --
+  NgayKiemKe : TEXT
+  ChiTiet : JSONB
+}
+
+' Hàng 3: Hóa đơn & Chi tiết
+entity "KHACHHANG" as KHACHHANG {
+  * IDKHACHHANG : TEXT <<PK>>
+  --
+  Tên khách hàng : TEXT
+  Điểm tích lũy : NUMERIC
+}
+entity "HOADON" as HOADON {
+  * IDHOADON : TEXT <<PK>>
+  --
+  IDBAN : TEXT <<FK>>
+  Tổng tiền : NUMERIC
+  idempotency_key : TEXT
+}
+entity "HOADONDETAIL" as HOADONDETAIL {
+  * IDHOADONDETAIL : TEXT <<PK>>
+  --
+  IDHOADON : TEXT <<FK>>
+  IDSP : TEXT <<FK>>
+  Thành tiền : NUMERIC
+}
+
+' Hàng 4: Bàn, Giỏ tạm, Đơn QR/POS
+entity "pos_cart_drafts" as pos_cart_drafts {
+  * table_id : TEXT <<PK>>
+  --
+  cart : JSONB
+  version : BIGINT
+}
+entity "DSBAN" as DSBAN {
+  * IDBAN : TEXT <<PK>>
+  --
+  Tên bàn : TEXT
+  Khu vực : TEXT
+  Trạng thái : TEXT
+}
+entity "pos_orders" as pos_orders {
+  * id : UUID <<PK>>
+  --
+  table_id : TEXT <<FK>>
+  order_status : TEXT
+  kitchen_status : TEXT
+}
+
+' Hàng 5: Nhân sự, Cấu hình & Nhật ký AI
+entity "app_settings" as app_settings {
+  * key : TEXT <<PK>>
+  --
+  value : JSONB
+  updated_by : UUID
+}
+entity "DSNV" as DSNV {
+  * username : TEXT <<PK>>
+  --
+  Họ và Tên : TEXT
+  Phân quyền : TEXT
+}
+entity "ai_audit_logs" as ai_audit_logs {
+  * id : UUID <<PK>>
+  --
+  staff_id : TEXT
+  source : TEXT
+  status : TEXT
+}
+
+DMHH ||--o{ CAUHINH
+CAUHINH }o--|| NGUYENLIEU
+NHACUNGCAP |o--o{ NHAPXUATKHO
+NHAPXUATKHO }o..o{ NGUYENLIEU
+KIEMKEKHO }o..o{ NGUYENLIEU
+
+KHACHHANG |o--o{ HOADON
+HOADON ||--|{ HOADONDETAIL
+DMHH ||--o{ HOADONDETAIL
+
+DSBAN ||--o{ HOADON
+DSBAN ||--o{ pos_orders
+DSBAN ||--o| pos_cart_drafts
+
+DSNV ||--o{ HOADON
+DSNV |o--o{ app_settings
+DSNV ||--o{ ai_audit_logs
+
+' Ép chặt 3 cột x 5 hàng
+DMHH -[hidden]right- CAUHINH
+CAUHINH -[hidden]right- NGUYENLIEU
+NHACUNGCAP -[hidden]right- NHAPXUATKHO
+NHAPXUATKHO -[hidden]right- KIEMKEKHO
+KHACHHANG -[hidden]right- HOADON
+HOADON -[hidden]right- HOADONDETAIL
+pos_cart_drafts -[hidden]right- DSBAN
+DSBAN -[hidden]right- pos_orders
+app_settings -[hidden]right- DSNV
+DSNV -[hidden]right- ai_audit_logs
+
+DMHH -[hidden]down- NHACUNGCAP
+NHACUNGCAP -[hidden]down- KHACHHANG
+KHACHHANG -[hidden]down- pos_cart_drafts
+pos_cart_drafts -[hidden]down- app_settings
+
+CAUHINH -[hidden]down- NHAPXUATKHO
+NHAPXUATKHO -[hidden]down- HOADON
+HOADON -[hidden]down- DSBAN
+DSBAN -[hidden]down- DSNV
+
+NGUYENLIEU -[hidden]down- KIEMKEKHO
+KIEMKEKHO -[hidden]down- HOADONDETAIL
+HOADONDETAIL -[hidden]down- pos_orders
+pos_orders -[hidden]down- ai_audit_logs
+@enduml

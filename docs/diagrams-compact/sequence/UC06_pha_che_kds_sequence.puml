@@ -1,0 +1,44 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Nhân viên\npha chế" as Barista
+boundary "Màn hình\nbếp KDS" as UI
+control "Điều phối\nbếp & in" as API
+entity "CSDL\n(Đơn hàng)" as DB
+entity "Kênh\nRealtime" as RT
+
+RT ->> UI : Đẩy đơn mới\nvào hàng đợi
+activate UI
+Barista -> UI : Bấm bắt đầu\npha chế
+UI -> API : Đổi sang đang\npha chế
+activate API
+API -> DB : Lưu đang pha
+activate DB
+DB --> API : Xác nhận lưu
+deactivate DB
+API --> UI : Làm mới thẻ
+deactivate API
+
+opt In tem dán ly
+  Barista -> UI : Bấm in tem
+  UI -> API : Gửi lệnh in tem
+  activate API
+  API --> UI : Trả kết quả\n(in xong / lỗi LAN)
+  deactivate API
+end
+
+Barista -> UI : Bấm hoàn thành
+UI -> API : Đổi sang sẵn\nsàng phục vụ
+activate API
+API -> DB : Lưu hoàn tất
+activate DB
+DB --> API : Xác nhận lưu
+deactivate DB
+API ->> RT : Báo POS & khách
+API --> UI : Hoàn thành
+deactivate API
+UI --> Barista : Cập nhật KDS
+deactivate UI
+@enduml

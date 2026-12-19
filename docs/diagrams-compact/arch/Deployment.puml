@@ -1,0 +1,46 @@
+@startuml
+!include ../style.puml
+top to bottom direction
+skinparam nodesep 20
+skinparam ranksep 46
+skinparam linetype polyline
+
+rectangle "Tầng 1\nThiết bị\nngười dùng" as L1 #F8FAFC
+[Điện thoại\nquét mã QR] as ClientQR
+[Máy POS &\nMàn hình KDS] as ClientPOS
+[Máy in nhiệt\n& Tem LAN] as Printer
+
+rectangle "Tầng 2\nVercel Cloud\n(Next.js)" as L2 #F8FAFC
+[Web SSR &\nMiddleware] as WebApp
+[40 tệp API\n(39 hoạt động)] as APIServer
+
+rectangle "Tầng 3\nSupabase &\nDịch vụ ngoài" as L3 #F8FAFC
+[Auth & Realtime\n(WebSocket CDC)] as RT
+database "PostgreSQL 15\n(12 mig, 4 RPC)" as PG
+[Google Gemini &\nSePay / CDN] as ThirdParty
+
+L1 -[hidden]right- ClientQR
+ClientQR -[hidden]right- ClientPOS
+ClientPOS -[hidden]right- Printer
+
+L2 -[hidden]right- WebApp
+WebApp -[hidden]right- APIServer
+
+L3 -[hidden]right- RT
+RT -[hidden]right- PG
+PG -[hidden]right- ThirdParty
+
+L1 -[hidden]down- L2
+L2 -[hidden]down- L3
+
+ClientPOS -right-> Printer : LAN
+ClientQR --> WebApp : HTTPS
+ClientPOS --> WebApp : HTTPS
+WebApp -right-> APIServer : Nội bộ
+
+APIServer --> RT : Auth/CDC
+APIServer --> PG : SQL/RPC
+APIServer --> ThirdParty : HTTPS / Webhook
+RT .up.> ClientQR : WebSocket
+RT .up.> ClientPOS : WebSocket
+@enduml

@@ -42,11 +42,37 @@ export function toCatalogProduct(raw: RawProduct): CatalogProduct | null {
   };
 }
 
+/**
+ * Kiểm tra trạng thái sản phẩm có đang ngừng bán / hết hàng hay không (single source of truth).
+ * Trả về `false` cho các trạng thái còn phục vụ như "Hoạt động", "Đang hoạt động", "Còn hàng", hoặc rỗng.
+ */
+export function isInactiveProductStatus(status?: unknown): boolean {
+  const norm = normalizeSearchText(String(status || ''));
+  if (!norm) return false;
+  return (
+    norm.includes('ngung') ||
+    norm.includes('het hang') ||
+    norm.includes('tam khoa') ||
+    norm === 'an' ||
+    norm === 'inactive' ||
+    norm === 'disabled'
+  );
+}
+
+/**
+ * Kiểm tra trạng thái dòng định mức BOM (CAUHINH) có đang tạm ngừng hay không.
+ */
+export function isInactiveBomStatus(status?: unknown): boolean {
+  const norm = normalizeSearchText(String(status || ''));
+  if (!norm) return false;
+  return norm.includes('ngung') || norm === 'inactive' || norm === 'disabled';
+}
+
 export function toActiveCatalog(products: RawProduct[]): CatalogProduct[] {
   return products
     .map(toCatalogProduct)
     .filter((product): product is CatalogProduct => Boolean(product))
-    .filter((product) => product.status === 'Hoạt động');
+    .filter((product) => !isInactiveProductStatus(product.status));
 }
 
 export const COMMON_ALIASES: Record<string, string> = {

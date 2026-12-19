@@ -1,0 +1,98 @@
+@startuml
+!include ../style.puml
+skinparam RoundCorner 0
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam nodesep 88
+skinparam ranksep 50
+skinparam linetype polyline
+
+class "NhanVien\n<<DSNV>>" as NV {
+  tenDangNhap : String
+  hoVaTen : String
+  phanQuyen : String
+}
+
+class "NhatKyAI\n<<ai_audit_logs>>" as NK {
+  id : UUID
+  maNhanVien : String
+  tinNhanGoc : String
+  nguonXuLy : String
+  trangThai : String
+  doTreMs : Integer
+}
+
+class "CauHinhHeThong\n<<app_settings>>" as CH {
+  khoaCauHinh : String
+  giaTri : JSON
+}
+
+class "DonHang\n<<pos_orders>>" as DH {
+  id : UUID
+  nguonDon : String
+  idBan : String
+  tongTien : Decimal
+  trangThaiDon : String
+  trangThaiBep : String
+  trangThaiTT : String
+  idHoaDon : String
+}
+
+class "HoaDon\n<<HOADON>>" as HD {
+  idHoaDon : String
+  idBan : String
+  ngayLap : String
+  tongTien : Decimal
+  loaiThanhToan : String
+  trangThai : String
+  khoaChongTrung : String
+}
+
+class "KhachHang\n<<KHACHHANG>>" as KH {
+  idKhachHang : String
+  soDienThoai : String
+  loaiKhachHang : String
+  diemTichLuy : Decimal
+}
+
+class "GioHangTam\n<<pos_cart_drafts>>" as GH {
+  idBan : String
+  danhSachMon : JSON
+  phienBan : Integer
+}
+
+class "BanPhucVu\n<<DSBAN>>" as BAN {
+  idBan : String
+  tenBan : String
+  khuVuc : String
+  trangThai : String
+}
+
+class "ChiTietHoaDon\n<<HOADONDETAIL>>" as CT {
+  idChiTietHD : String
+  idSanPham : String
+  soLuong : Decimal
+  donGia : Decimal
+  thanhTien : Decimal
+}
+
+NV "1" -left-> "0..*" CH : cấu hình
+NK "0..*" -left- "1" NV : ghi vết
+
+NV "1" -down- "0..*" HD : lập
+NV "1" -down- "0..*" DH : duyệt
+HD "0..1" -right- "0..1" DH : xuất từ
+KH "0..1" -right- "0..*" HD : mua
+
+HD "1" *-down- "1..*" CT : gồm
+HD "0..*" -down- "1" BAN : tại bàn
+DH "0..*" -down- "1" BAN : đặt bàn
+BAN "1" -right- "0..1" GH : giữ tạm
+
+CH -[hidden]down- KH
+NK -[hidden]down- DH
+KH -[hidden]down- CT
+DH -[hidden]down- GH
+CT -[hidden]right- BAN
+BAN -[hidden]right- GH
+@enduml

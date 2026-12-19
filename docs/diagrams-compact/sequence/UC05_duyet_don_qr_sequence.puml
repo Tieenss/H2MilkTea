@@ -1,0 +1,37 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Thu ngân\nPOS" as Staff
+boundary "Màn duyệt\nđơn POS" as UI
+control "Xử lý\nquyết định" as API
+entity "CSDL (Đơn,\nGiỏ bàn)" as DB
+entity "Kênh\nRealtime" as RT
+
+RT ->> UI : Báo có đơn\nQR mới
+activate UI
+Staff -> UI : Xem món, chọn\nduyệt / từ chối
+UI -> API : Gửi quyết định\nxử lý đơn
+activate API
+API -> DB : Kiểm tra trạng\nthái hiện tại
+activate DB
+alt E1: Đã xử lý
+  DB --> API : Đã có máy xử lý
+  API --> UI : Báo xung đột
+  UI --> Staff : Tải lại đơn
+else Còn chờ duyệt
+  alt Duyệt đơn
+    DB -> DB : Duyệt và gộp giỏ
+  else Từ chối
+    DB -> DB : Từ chối kèm lý do
+  end
+  DB --> API : Xác nhận xong
+  deactivate DB
+  API ->> RT : Báo KDS & khách
+  API --> UI : Thành công
+  UI --> Staff : Cập nhật danh sách
+end
+deactivate API
+deactivate UI
+@enduml

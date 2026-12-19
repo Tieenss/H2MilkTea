@@ -1,0 +1,27 @@
+@startuml
+!include ../style.puml
+
+|Thu ngân / Nhân viên POS|
+start
+:Nhập hoặc nói lệnh tiếng Việt;
+|Hệ thống|
+if (\nAI bật &\nan toàn?\n) then ([Không: E1/E2])
+  :Chặn lệnh,\nghi nhật ký;
+else ([Hợp lệ])
+  if (\nTầng 1\nhiểu?\n) then ([Có])
+    :Tách món\n(< 1 ms);
+  else ([Chưa])
+    :Tra RAG,\ngọi AI;
+  endif
+  :Tạo thẻ đối\nchiếu giỏ;
+  |Thu ngân / Nhân viên POS|
+  :Xem thẻ và bấm\nXác nhận / Hủy;
+  |Hệ thống|
+  if (\nThu ngân\nxác nhận?\n) then ([Có])
+    :Cập nhật giỏ,\nlưu xác nhận;
+  else ([Hủy])
+    :Giữ giỏ cũ,\nlưu từ chối;
+  endif
+endif
+stop
+@enduml

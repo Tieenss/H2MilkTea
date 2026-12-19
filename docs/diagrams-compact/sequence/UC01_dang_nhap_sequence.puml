@@ -1,0 +1,34 @@
+@startuml
+!include ../style.puml
+hide footbox
+autonumber
+
+actor "Nhân sự\nnội bộ" as User
+boundary "Màn hình\nđăng nhập" as UI
+control "Dịch vụ\nxác thực" as Auth
+entity "Cơ sở dữ liệu\n(Nhân sự)" as DB
+
+User -> UI : Nhập tài khoản,\nmật khẩu
+activate UI
+UI -> Auth : Gửi thông tin\nxác thực
+activate Auth
+Auth -> DB : Đối chiếu hồ sơ\nvà vai trò
+activate DB
+alt E1: Sai thông tin
+  DB --> Auth : Không khớp
+  Auth --> UI : Báo sai tài khoản
+  UI --> User : Yêu cầu nhập lại
+else Đúng tài khoản
+  DB --> Auth : Trả hồ sơ, quyền
+  Auth -> Auth : Tạo phiên, ghi cookie
+  opt Giới hạn 1 máy
+    Auth -> DB : Thu hồi phiên cũ
+    DB --> Auth : Xác nhận thu hồi
+  end
+  Auth --> UI : Trả phiên hợp lệ
+  UI --> User : Mở trang đích /\nbảng điều khiển
+end
+deactivate DB
+deactivate Auth
+deactivate UI
+@enduml

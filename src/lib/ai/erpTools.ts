@@ -4,7 +4,8 @@
  */
 
 import type { CatalogProduct, TableInfo } from './types';
-import { resolveTableFromMessage } from './table';
+import { isInactiveBomStatus } from './catalog';
+import { isInactiveTableStatus, resolveTableFromMessage } from './table';
 
 // ============================================================================
 // Types & RBAC Helpers
@@ -780,7 +781,7 @@ export async function getBomAndCogsAnalysis(params: {
     }
 
     const bomRows = (Array.isArray(bomRes.data) ? bomRes.data : []).filter((cfg: Record<string, any>) => {
-      if (cfg['Trạng thái'] && cfg['Trạng thái'] !== 'Hoạt động') return false;
+      if (isInactiveBomStatus(cfg['Trạng thái'])) return false;
       const cfgId = String(cfg.IDSP || '').trim();
       const cfgName = normalizeErpText(String(cfg['Tên sản phẩm'] || ''));
       return cfgId === targetProduct!.id || (cfgName && cfgName === normalizeErpText(targetProduct!.name));
@@ -1059,10 +1060,7 @@ export async function getTableAndOrderLookup(params: {
     ]);
 
     const rawTables = Array.isArray(tablesRes?.data) ? (tablesRes.data as Array<Record<string, any>>) : [];
-    const allTables = rawTables.filter((t) => {
-      const st = normalizeErpText(String(t['Trạng thái'] || ''));
-      return !st.includes('bao tri') && !st.includes('ngung hoat dong');
-    });
+    const allTables = rawTables.filter((t) => !isInactiveTableStatus(t['Trạng thái']));
     const allDrafts = Array.isArray(draftsRes?.data) ? (draftsRes.data as Array<Record<string, any>>) : [];
     const allPosOrders = Array.isArray(activeOrdersRes?.data)
       ? (activeOrdersRes.data as Array<Record<string, any>>)
@@ -1084,10 +1082,7 @@ export async function getTableAndOrderLookup(params: {
       status: String(t['Trạng thái'] || '').trim(),
     }));
     const inactiveTableInfos: TableInfo[] = rawTables
-      .filter((t) => {
-        const st = normalizeErpText(String(t['Trạng thái'] || ''));
-        return st.includes('bao tri') || st.includes('ngung hoat dong');
-      })
+      .filter((t) => isInactiveTableStatus(t['Trạng thái']))
       .map((t) => ({
         id: String(t.IDBAN || '').trim(),
         name: String(t['Tên bàn'] || '').trim(),

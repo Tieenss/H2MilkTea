@@ -5,6 +5,8 @@ import { matchRuleBased } from '@/lib/ai/ruleEngine';
 import { expandAliasesWithDict } from '@/lib/ai/aliases';
 import { AiOutputSchema, ParsedItemSchema } from '@/lib/ai/schema';
 import { createAuditLog, updateAuditLogStatus } from '@/lib/ai/auditLogger';
+import { isInactiveTableStatus, mergeServerAndClientTables } from '@/lib/ai/table';
+import { retrieveProjectKnowledge } from '@/lib/ai/ragEngine';
 
 const mockCatalog = [
   { id: 'SP001', name: 'Trà sữa trân châu đen', price: 30000, status: 'Hoạt động', category: 'Trà sữa', unit: 'ly' },
@@ -168,6 +170,78 @@ describe('AI Safe Pipeline & Guardrails (Phase 3)', () => {
 
       const updated = await updateAuditLogStatus(logId, 'confirmed');
       expect(typeof updated).toBe('boolean');
+    });
+  });
+
+  describe('6. Table & RAG Status Regression Guards', () => {
+    it('treats Trống, Đang hoạt động, Đang sử dụng, Có khách as active tables', () => {
+      expect(isInactiveTableStatus('Trống')).toBe(false);
+      expect(isInactiveTableStatus('Đang hoạt động')).toBe(false);
+      expect(isInactiveTableStatus('Đang sử dụng')).toBe(false);
+      expect(isInactiveTableStatus('Có khách')).toBe(false);
+      expect(isInactiveTableStatus('')).toBe(false);
+
+      expect(isInactiveTableStatus('Bảo trì')).toBe(true);
+      expect(isInactiveTableStatus('Ngừng hoạt động')).toBe(true);
+      expect(isInactiveTableStatus('Ngưng sử dụng')).toBe(true);
+    });
+
+    it('mergeServerAndClientTables keeps DB active tables even if client omits them and blocks DB inactive tables', () => {
+      const dbTables = [
+        { IDBAN: 'B001', 'Tên bàn': 'Bàn 01', 'Trạng thái': 'Trống' },
+        { IDBAN: 'B002', 'Tên bàn': 'Bàn 02', 'Trạng thái': 'Đang hoạt động' },
+        { IDBAN: 'B007', 'Tên bàn': 'Bàn 07', 'Trạng thái': 'Bảo trì' },
+      ];
+      // Client lọc thiếu Bàn 01 nhưng lại gửi nhầm Bàn 07 đang Bảo trì
+      const clientTables = [
+        { id: 'B002', name: 'Bàn 02' },
+        { id: 'B007', name: 'Bàn 07' },
+      ];
+
+      const merged = mergeServerAndClientTables(dbTables, clientTables);
+      expect(merged.activeTables.map((t) => t.id)).toEqual(['B001', 'B002']);
+      expect(merged.inactiveTables.map((t) => t.id)).toEqual(['B007']);
+    });
+
+    it('processAiPipeline opens Bàn 01 when its DB status is Trống and client omits it', async () => {
+      const dbTables = [
+        { IDBAN: 'B001', 'Tên bàn': 'Bàn 01', 'Trạng thái': 'Trống' },
+        { IDBAN: 'B002', 'Tên bàn': 'Bàn 02', 'Trạng thái': 'Đang hoạt động' },
+      ];
+      const { activeTables, inactiveTables } = mergeServerAndClientTables(dbTables, [
+        { id: 'B002', name: 'Bàn 02' },
+      ]);
+
+      const res = await processAiPipeline({
+        rawMessage: 'mở bàn 1',
+        staff: { id: 'staff-01', name: 'Admin', role: 'Admin', isAdmin: true },
+        catalog: mockCatalog,
+        tables: activeTables,
+        inactiveTables,
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.action).toBe('select_table');
+      expect(res.targetTable?.id).toBe('B001');
+      expect(res.targetTable?.name).toBe('Bàn 01');
+    });
+
+    it('customer RAG excludes Hết hàng and Ngừng kinh doanh products from menu_public chunks', () => {
+      const hits = retrieveProjectKnowledge('menu trà sữa', {
+        roleScope: 'customer',
+        topK: 5,
+        liveCatalog: [
+          { IDSP: 'SP1', 'Tên sản phẩm': 'Trà sữa truyền thống', 'Đơn giá': 25000, 'Loại sản phẩm': 'Trà sữa', 'Trạng thái': 'Hoạt động' },
+          { IDSP: 'SP2', 'Tên sản phẩm': 'Trà sữa hết hàng đặc biệt', 'Đơn giá': 30000, 'Loại sản phẩm': 'Trà sữa', 'Trạng thái': 'Hết hàng' },
+          { IDSP: 'SP3', 'Tên sản phẩm': 'Trà sữa ngừng kinh doanh', 'Đơn giá': 35000, 'Loại sản phẩm': 'Trà sữa', 'Trạng thái': 'Ngừng kinh doanh' },
+        ],
+      });
+
+      const menuChunk = hits.find((h) => h.sourceType === 'menu_public');
+      expect(menuChunk).toBeDefined();
+      expect(menuChunk?.content).toContain('Trà sữa truyền thống');
+      expect(menuChunk?.content).not.toContain('Trà sữa hết hàng đặc biệt');
+      expect(menuChunk?.content).not.toContain('Trà sữa ngừng kinh doanh');
     });
   });
 });

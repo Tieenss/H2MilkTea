@@ -11,6 +11,7 @@ import {
   getPosChatStorageKey,
   purgeLegacyUnscopedChatStorage,
 } from '@/lib/ai/chatStorage';
+import { isInactiveTableStatus } from '@/lib/ai/table';
 import type { Table, Product } from '../types/pos';
 
 interface SpeechRecognitionResultItem {
@@ -236,7 +237,9 @@ export function POSAssistant({
           history: messages,
           table: selectedTableName,
           cart,
-          tables: tables.map((t) => ({ id: String(t.IDBAN || ''), name: String(t['Tên bàn'] || '') })),
+          tables: tables
+            .filter((t) => !isInactiveTableStatus(t['Trạng thái']))
+            .map((t) => ({ id: String(t.IDBAN || ''), name: String(t['Tên bàn'] || '') })),
         }),
       });
       window.clearTimeout(timeout);
