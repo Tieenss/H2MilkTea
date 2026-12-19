@@ -364,7 +364,7 @@ export const InvoiceDataTable: React.FC<InvoiceDataTableProps> = ({
             ))}
           </select>
           <span>
-            • Trang {table.getState().pagination.pageIndex + 1} / {Math.max(1, table.getPageCount())}
+            • Trang {(table.getState().pagination?.pageIndex ?? 0) + 1} / {Math.max(1, table.getPageCount())}
           </span>
         </div>
         <div className="flex items-center space-x-2">
