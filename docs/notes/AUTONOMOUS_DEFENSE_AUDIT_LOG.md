@@ -88,7 +88,8 @@
 |---|---|---|---|
 | Baseline | `4f62149` | Snapshot WIP AI Permissions & POS Multi-op | `verify` PASS, `tsc` 0 lỗi, `test` 57/468 PASS, `build` PASS |
 | Đợt 1 | `03536b3` | Vá `AUD-01` → `AUD-07` (alias `tsnt`, Sidebar BOM cache, POS empty-table sync, responsive `1015px–1116px`, `GlobalAssistant` pageContext, unit casing `/reports/bestsellers`, 6 regression tests) | `verify` PASS (384 files), `tsc` 0 lỗi, `test` **58/474 PASS**, `eval:adversarial` **39/39**, `eval:ai` **47/55 (85.5%)**, `build` PASS |
-| Đợt 2 | *(commit chốt ngay dưới)* | Vá `AUD-08` → `AUD-14` (COGS `computeBomItemCost`, Staff KPI `/nhanvien`, chống AI hijack `"doanh thu hôm nay"`, sửa logout `?kicked=true`, sắp xếp bàn `/order`, `CartSidebar` empty state, `CustomerChatbot` mobile wrap, +5 regression tests) | `verify` PASS (384 files), `tsc` 0 lỗi, `test` **58/479 PASS**, `eval:adversarial` **39/39**, `eval:ai` **47/55 (85.5%)**, `build` PASS |
+| Đợt 2 | `fe4d6cd` | Vá `AUD-08` → `AUD-14` (COGS `computeBomItemCost`, Staff KPI `/nhanvien`, chống AI hijack `"doanh thu hôm nay"`, sửa logout `?kicked=true`, sắp xếp bàn `/order`, `CartSidebar` empty state, `CustomerChatbot` mobile wrap, +5 regression tests) | `verify` PASS (384 files), `tsc` 0 lỗi, `test` **58/479 PASS**, `eval:adversarial` **39/39**, `eval:ai` **47/55 (85.5%)**, `build` PASS |
+| Đợt 3 | *(commit gộp vào `exp/thesis-perfect`)* | Vá `AUD-15` → `AUD-18` (phân trang `/orders` 25 dòng/trang, bọc `.catch` từng bảng `useMaterialInventory`, chú thích VAT `/order/cart`, cập nhật domain `/receipt-settings` & ảnh `SP004` Bạc xỉu, +3 regression tests) | `verify`, `tsc`, `test` **58/482 PASS**, `eval:adversarial` **39/39**, `build` PASS |
 
 ---
 

@@ -25,11 +25,11 @@ export const useMaterialInventory = () => {
       setLoading(true);
 
       const [materialsRes, transactionsRes, orderDetailsRes, productMaterialsRes, invoicesRes] = await Promise.all([
-        authUtils.apiRequest('NGUYENLIEU', 'getall', {}),
-        authUtils.apiRequest('NHAPXUATKHO', 'getall', {}),
-        authUtils.apiRequest('HOADONDETAIL', 'getall', {}),
-        authUtils.apiRequest('CAUHINH', 'getall', {}),
-        authUtils.apiRequest('HOADON', 'getall', {}),
+        authUtils.apiRequest('NGUYENLIEU', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('NHAPXUATKHO', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('HOADONDETAIL', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('CAUHINH', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('HOADON', 'getall', {}).catch(() => []),
       ]);
 
       const materialsData: Material[] = Array.isArray(materialsRes) ? materialsRes : [];

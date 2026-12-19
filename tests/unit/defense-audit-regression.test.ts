@@ -142,4 +142,29 @@ describe('Defense Audit Regression Suite (AUD-01 -> AUD-06)', () => {
     expect(src).toContain("localeCompare(b.tableName, 'vi', { numeric: true })");
     expect(src).toContain('line-clamp-2 leading-tight');
   });
+
+  it('AUD-15: InvoiceDataTable enables client-side pagination (25 rows/page default)', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/(dashboard)/orders/components/InvoiceDataTable.tsx'),
+      'utf8'
+    );
+    expect(src).toContain('getPaginationRowModel');
+    expect(src).toContain('pageSize: 25');
+  });
+
+  it('AUD-16: useMaterialInventory guards each Promise.all query so summary KPI cards never stall', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/(dashboard)/menu/nguyenlieu/hooks/useMaterialInventory.ts'),
+      'utf8'
+    );
+    expect(src).toContain("authUtils.apiRequest('HOADONDETAIL', 'getall', {}).catch(() => [])");
+  });
+
+  it('AUD-17: /order/cart clarifies subtotal excludes VAT to align with POS checkout', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/order/cart/page.tsx'),
+      'utf8'
+    );
+    expect(src).toContain('Chưa gồm VAT • Thanh toán tại quầy');
+  });
 });

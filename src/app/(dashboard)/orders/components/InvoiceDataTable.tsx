@@ -28,6 +28,7 @@ import {
   getCoreRowModel,
   getSortedRowModel,
   getFilteredRowModel,
+  getPaginationRowModel,
   useReactTable,
   SortingState,
   ColumnFiltersState,
@@ -265,6 +266,12 @@ export const InvoiceDataTable: React.FC<InvoiceDataTableProps> = ({
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: {
+      pagination: {
+        pageSize: 25,
+      },
+    },
     onRowSelectionChange: setRowSelection,
     state: {
       sorting,
@@ -341,9 +348,42 @@ export const InvoiceDataTable: React.FC<InvoiceDataTableProps> = ({
         </Table>
       </div>
 
-      <div className="flex items-center justify-end space-x-2 py-4">
-        <div className="text-xs text-muted-foreground">
-          Trang {(table.getState().pagination?.pageIndex ?? 0) + 1}
+      <div className="flex flex-wrap items-center justify-between gap-2 py-4">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>Hiển thị</span>
+          <select
+            aria-label="Số hóa đơn mỗi trang"
+            value={table.getState().pagination.pageSize}
+            onChange={(e) => table.setPageSize(Number(e.target.value))}
+            className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
+          >
+            {[25, 50, 100].map((size) => (
+              <option key={size} value={size}>
+                {size} dòng
+              </option>
+            ))}
+          </select>
+          <span>
+            • Trang {table.getState().pagination.pageIndex + 1} / {Math.max(1, table.getPageCount())}
+          </span>
+        </div>
+        <div className="flex items-center space-x-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.previousPage()}
+            disabled={!table.getCanPreviousPage()}
+          >
+            Trước
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.nextPage()}
+            disabled={!table.getCanNextPage()}
+          >
+            Sau
+          </Button>
         </div>
       </div>
     </div>

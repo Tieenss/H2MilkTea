@@ -399,13 +399,13 @@ function CartPageContent() {
           {/* Price Summary */}
           <div className="flex items-center justify-between mb-3">
             <div>
-              <span className="text-xs text-gray-500">Tổng cộng ({totalItems} món)</span>
+              <span className="text-xs text-gray-500">Tạm tính ({totalItems} món)</span>
               <div className="text-xl font-black text-orange-600">
                 {totalAmount.toLocaleString('vi-VN')}đ
               </div>
             </div>
-            <span className="text-[10px] text-gray-400 bg-gray-50 px-2 py-1 rounded-lg">
-              Thanh toán tại quầy
+            <span className="text-[10px] text-gray-500 bg-gray-50 px-2 py-1 rounded-lg border border-gray-100">
+              Chưa gồm VAT • Thanh toán tại quầy
             </span>
           </div>
 
