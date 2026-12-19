@@ -1166,8 +1166,11 @@ export function GlobalAssistant() {
       ];
 
       const hasExplicitNavVerb = explicitNavPrefix.test(text);
+      const looksLikeDataOrGuideQuestion =
+        /\b(hôm\s*nay|hôm\s*qua|tuần|tháng|bao\s*nhiêu|nào|sắp\s*hết|hướng\s*dẫn|cách|làm\s*sao|thế\s*nào|tổng\s*cộng|thống\s*kê\s*gì)\b/i.test(text) ||
+        text.includes('?');
       for (const item of navPatterns) {
-        if (item.regex.test(text) && (hasExplicitNavVerb || text.length < 22)) {
+        if (item.regex.test(text) && hasExplicitNavVerb && !looksLikeDataOrGuideQuestion) {
           if (pathname !== item.route) {
             router.push(item.route);
             setMessages((prev) => [

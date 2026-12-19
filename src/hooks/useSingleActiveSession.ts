@@ -12,6 +12,16 @@ export function useSingleActiveSession() {
   const handleKickOut = useCallback(
     async (reason = 'Tài khoản của bạn đã được đăng nhập từ một thiết bị khác.') => {
       if (kickoutHandledRef.current) return;
+      if (typeof window !== 'undefined') {
+        try {
+          const intentionalTs = Number(sessionStorage.getItem('h2_intentional_logout') || 0);
+          if (intentionalTs > 0 && Date.now() - intentionalTs < 15000) {
+            return;
+          }
+        } catch {
+          // ignore
+        }
+      }
       kickoutHandledRef.current = true;
       setIsKickedOut(true);
 

@@ -10,9 +10,14 @@ interface EmployeeStatsProps {
 
 export const EmployeeStats: React.FC<EmployeeStatsProps> = ({ employees }) => {
   const totalEmployees = employees.length;
-  const adminCount = employees.filter(emp => emp['Phân quyền'] === 'Admin').length;
-  const managerCount = employees.filter(emp => emp['Phân quyền'] === 'Giám đốc').length;
-  const staffCount = employees.filter(emp => emp['Phân quyền'] === 'Nhân viên').length;
+  const isManagementRole = (emp: Employee) => {
+    const role = String(emp['Phân quyền'] || '').toLowerCase().trim();
+    return role === 'admin' || role === 'giám đốc' || role === 'quản lý' || role === 'quản trị viên';
+  };
+  const adminCount = employees.filter(isManagementRole).length;
+  const pureAdminCount = employees.filter((emp) => String(emp['Phân quyền'] || '').toLowerCase().trim() === 'admin').length;
+  const managerCount = Math.max(0, adminCount - pureAdminCount);
+  const staffCount = Math.max(0, totalEmployees - adminCount);
 
   const departments = Array.from(new Set(employees.map(emp => emp['Phòng']).filter(Boolean)));
   const departmentCount = departments.length;
@@ -34,26 +39,26 @@ export const EmployeeStats: React.FC<EmployeeStatsProps> = ({ employees }) => {
       
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Quản trị viên</CardTitle>
+          <CardTitle className="text-sm font-medium">Quản trị &amp; Quản lý</CardTitle>
           <Shield className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold text-red-600">{adminCount}</div>
           <p className="text-xs text-muted-foreground">
-            Admin và Giám đốc: {adminCount + managerCount}
+            Admin: {pureAdminCount} • Quản lý/GĐ: {managerCount}
           </p>
         </CardContent>
       </Card>
       
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Nhân viên</CardTitle>
+          <CardTitle className="text-sm font-medium">Nhân viên vận hành</CardTitle>
           <User className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold text-blue-600">{staffCount}</div>
           <p className="text-xs text-muted-foreground">
-            Nhân viên thông thường
+            Thu ngân, Pha chế &amp; Nhân viên
           </p>
         </CardContent>
       </Card>

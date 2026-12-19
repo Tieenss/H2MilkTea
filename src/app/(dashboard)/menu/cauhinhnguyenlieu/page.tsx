@@ -32,7 +32,7 @@ import { INITIAL_PRODUCT_MATERIAL_FORM_DATA } from './utils/constants';
 import authUtils from '@/utils/authUtils';
 import toast from 'react-hot-toast';
 import { formatNumber } from './utils/formatters';
-import { getUnconfiguredBomProducts } from '@/lib/inventory/bomHelpers';
+import { computeBomItemCost, getUnconfiguredBomProducts } from '@/lib/inventory/bomHelpers';
 
 export default function ProductMaterialConfigPage() {
     const router = useRouter();
@@ -197,24 +197,14 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
                     ) || 0;
                     if (unitCost <= 0) return;
 
-                    const convertedQty = Number(cfg['Số lượng quy đổi']) || 0;
-                    const rawNeeded = Number(cfg['Số lượng cần']) || 0;
-                    const useUnit = String(cfg['Đơn vị sử dụng'] || '').toLowerCase().trim();
-                    const stockUnit = String(mat?.['Đơn vị tính'] || '').toLowerCase().trim();
-
-                    let factor = convertedQty > 0 ? convertedQty : rawNeeded;
-                    // Nếu chưa có Số lượng quy đổi mà đơn vị dùng là g/ml trong khi kho là kg/lít -> chia 1000
-                    if (convertedQty <= 0 && rawNeeded > 0) {
-                        const isSmallUnit = ['g', 'gram', 'gam', 'ml'].includes(useUnit);
-                        const isLargeUnit = ['kg', 'kilogram', 'l', 'lít', 'lit', 'hộp', 'chai', 'gói', 'bao'].some((u) =>
-                            stockUnit.includes(u)
-                        );
-                        if (isSmallUnit && isLargeUnit && rawNeeded >= 1) {
-                            factor = rawNeeded / 1000;
-                        }
-                    }
-
-                    cogs += factor * unitCost;
+                    cogs += computeBomItemCost({
+                        unitCost,
+                        rawNeeded: Number(cfg['Số lượng cần']) || 0,
+                        convertedQty: Number(cfg['Số lượng quy đổi']) || 0,
+                        conversionRate: Number(cfg['Hệ số quy đổi']) || 0,
+                        useUnit: String(cfg['Đơn vị sử dụng'] || ''),
+                        stockUnit: String(mat?.['Đơn vị tính'] || cfg['Đơn vị gốc'] || ''),
+                    });
                 });
 
                 // Đợt 3 (3.2): Nếu NVL chưa có đơn giá nhập -> đối chiếu Giá vốn chuẩn của DMHH (tránh hiển thị 0đ / 100% lãi gộp mâu thuẫn)

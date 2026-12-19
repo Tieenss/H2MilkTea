@@ -6,6 +6,7 @@ import tableData from '@/data/DSBAN.json';
 import { toActiveCatalog } from '@/lib/ai/catalog';
 import { expandAliasesWithDict } from '@/lib/ai/aliases';
 import { matchRuleBased } from '@/lib/ai/ruleEngine';
+import { computeBomItemCost } from '@/lib/inventory/bomHelpers';
 
 const activeCatalog = toActiveCatalog(menuData as Array<Record<string, unknown>>);
 const activeTables = (tableData as Array<Record<string, unknown>>)
@@ -73,5 +74,72 @@ describe('Defense Audit Regression Suite (AUD-01 -> AUD-06)', () => {
       'utf8'
     );
     expect(src).toContain(".trim().toLowerCase()");
+  });
+
+  it('AUD-08: computeBomItemCost prevents inverted g->Kg conversion from producing billion-VND COGS', () => {
+    // Normal: 25g on Kg (83,000đ/Kg) with correct convertedQty 0.025 -> 2,075đ
+    expect(
+      computeBomItemCost({
+        unitCost: 83000,
+        rawNeeded: 25,
+        convertedQty: 0.025,
+        conversionRate: 0.001,
+        useUnit: 'g',
+        stockUnit: 'Kg',
+      })
+    ).toBeCloseTo(2075, 1);
+
+    // Inverted factor bug in DB: convertedQty saved as 25000 (25 * 1000) -> must auto-correct to 2,075đ (NOT 2,075,000,000đ)
+    expect(
+      computeBomItemCost({
+        unitCost: 83000,
+        rawNeeded: 25,
+        convertedQty: 25000,
+        conversionRate: 1000,
+        useUnit: 'g',
+        stockUnit: 'Kg',
+      })
+    ).toBeCloseTo(2075, 1);
+
+    // Missing conversion: convertedQty = 25 (same as rawNeeded in g) on Kg -> must divide by 1000 -> 2,075đ
+    expect(
+      computeBomItemCost({
+        unitCost: 83000,
+        rawNeeded: 25,
+        convertedQty: 25,
+        useUnit: 'g',
+        stockUnit: 'Kg',
+      })
+    ).toBeCloseTo(2075, 1);
+  });
+
+  it('AUD-09: EmployeeStats accounts for all non-management roles so adminCount + staffCount = totalEmployees', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/(dashboard)/nhanvien/components/EmployeeStats.tsx'),
+      'utf8'
+    );
+    expect(src).toContain('const staffCount = Math.max(0, totalEmployees - adminCount)');
+  });
+
+  it('AUD-10: GlobalAssistant does not hijack data queries like "doanh thu hôm nay" with client navigation', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/assistant/GlobalAssistant.tsx'),
+      'utf8'
+    );
+    expect(src).toContain('looksLikeDataOrGuideQuestion');
+    expect(src).not.toContain('(hasExplicitNavVerb || text.length < 22)');
+  });
+
+  it('AUD-11: Intentional logout sets h2_intentional_logout and prevents false ?kicked=true alert', () => {
+    const authSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/authUtils.ts'), 'utf8');
+    const hookSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/hooks/useSingleActiveSession.ts'), 'utf8');
+    expect(authSrc).toContain("sessionStorage.setItem('h2_intentional_logout'");
+    expect(hookSrc).toContain("sessionStorage.getItem('h2_intentional_logout')");
+  });
+
+  it('AUD-12: /order sorts tables naturally and allows 2-line wrap for bar stool names', () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/app/order/page.tsx'), 'utf8');
+    expect(src).toContain("localeCompare(b.tableName, 'vi', { numeric: true })");
+    expect(src).toContain('line-clamp-2 leading-tight');
   });
 });

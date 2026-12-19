@@ -204,23 +204,25 @@ function OrderWelcomeContent() {
               </div>
               {tableViewMode === 'grid' ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
-                  {availableTables
+                  {[...availableTables]
                     .filter(t => t.tableId !== 'Khách mua về')
+                    .sort((a, b) => a.tableName.localeCompare(b.tableName, 'vi', { numeric: true }))
                     .map(t => (
                       <button
                         key={t.tableId}
                         onClick={() => handleSelectTable(t.tableId, t.tableName)}
-                        className="p-3 rounded-xl border border-slate-200 hover:border-orange-500 hover:bg-orange-50/50 text-slate-800 hover:text-orange-700 font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer shadow-2xs"
+                        className="p-2.5 rounded-xl border border-slate-200 hover:border-orange-500 hover:bg-orange-50/50 text-slate-800 hover:text-orange-700 font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer shadow-2xs min-h-[60px]"
                       >
-                        <MapPin className="w-3.5 h-3.5 text-orange-600" />
-                        <span className="truncate w-full text-center">{t.tableName}</span>
+                        <MapPin className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                        <span className="line-clamp-2 leading-tight w-full text-center">{t.tableName}</span>
                       </button>
                     ))}
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto pr-1">
-                  {availableTables
+                  {[...availableTables]
                     .filter(t => t.tableId !== 'Khách mua về')
+                    .sort((a, b) => a.tableName.localeCompare(b.tableName, 'vi', { numeric: true }))
                     .map(t => (
                       <button
                         key={t.tableId}

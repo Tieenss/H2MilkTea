@@ -498,7 +498,7 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({
       {/* Cart Items */}
       <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 hide-scrollbar">
         {cart.length === 0 ? (
-          <EmptyCart onShowTableModal={onShowTableModal} />
+          <EmptyCart selectedTableName={selectedTableName} onShowTableModal={onShowTableModal} />
         ) : (
           cart.map((item) => (
             <CartItemCard
@@ -553,21 +553,29 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({
   );
 };
 
-const EmptyCart: React.FC<{ onShowTableModal: () => void }> = ({ onShowTableModal }) => (
-  <div className="text-center py-8 lg:py-10">
+const EmptyCart: React.FC<{ selectedTableName?: string; onShowTableModal: () => void }> = ({
+  selectedTableName,
+  onShowTableModal,
+}) => (
+  <div className="text-center py-8 lg:py-10 px-3">
     <div className="text-gray-400 mb-4">
       <svg className="w-12 h-12 lg:w-16 lg:h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"
           d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
       </svg>
     </div>
-    <p className="text-gray-500 mb-4 text-sm lg:text-base">Giỏ hàng đang trống</p>
+    <p className="text-gray-500 mb-1.5 text-sm lg:text-base font-medium">Giỏ hàng đang trống</p>
+    {selectedTableName && (
+      <p className="text-xs text-slate-400 mb-4">
+        Đang chọn <strong className="text-slate-600">{selectedTableName}</strong> — chọn món ở thực đơn để thêm
+      </p>
+    )}
     <Button
       onClick={onShowTableModal}
       variant="outline"
       className="text-sm touch-target"
     >
-      Chọn bàn để bắt đầu
+      {selectedTableName ? 'Đổi bàn phục vụ' : 'Chọn bàn để bắt đầu'}
     </Button>
   </div>
 );

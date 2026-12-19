@@ -1768,6 +1768,11 @@ class AuthUtils {
   async logout(skipRemoteSessionRevoke = false): Promise<string> {
     if (!skipRemoteSessionRevoke && this.isBrowser()) {
       try {
+        sessionStorage.setItem('h2_intentional_logout', String(Date.now()));
+      } catch {
+        // ignore storage error
+      }
+      try {
         const currentUser = this.getUserData();
         const mySessionId = this.isClient() ? localStorage.getItem('h2_session_id') : null;
         const userId = currentUser?.id || currentUser?.IDNV;

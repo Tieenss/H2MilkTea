@@ -533,7 +533,7 @@ function CustomerChatbotInner({
             </div>
 
             {/* Quick Suggestion Chips */}
-            <div className="px-3 py-2 bg-orange-50/70 border-b border-orange-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 text-xs">
+            <div className="px-3 py-2 bg-orange-50/70 border-b border-orange-100 flex flex-wrap items-center gap-1.5 shrink-0 text-xs">
               <button
                 onClick={() => handleQuickChip('Gợi ý cho mình các món bán chạy nhất quán')}
                 className="px-2.5 py-1 rounded-full bg-white text-orange-700 font-medium border border-orange-200 whitespace-nowrap active:scale-95 transition-transform"
@@ -773,7 +773,7 @@ function CustomerChatbotInner({
                                           size: currentSize === 'L' ? 'M' : 'L',
                                         })
                                       }
-                                      className={`px-1.5 py-0.5 rounded-md border font-semibold transition-colors ${
+                                      className={`px-1.5 py-0.5 rounded-md border font-semibold transition-colors whitespace-nowrap shrink-0 ${
                                         currentSize === 'L'
                                           ? 'bg-amber-100 border-amber-300 text-amber-900'
                                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-orange-300'
