@@ -26,7 +26,7 @@ const config = {
     
     UPLOAD: {
         MAX_SIZE: parseInt(process.env.NEXT_PUBLIC_MAX_UPLOAD_SIZE || '5242880'),
-        ALLOWED_TYPES: ['image/jpeg', 'image/png', 'image/gif'],
+        ALLOWED_TYPES: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/avif'],
         IMGBB_URL: process.env.NEXT_PUBLIC_IMGBB_URL
     }
 };
