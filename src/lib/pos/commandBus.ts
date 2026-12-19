@@ -6,6 +6,7 @@ export type PosCommandAction =
   | 'remove'
   | 'select_table'
   | 'multi_op'
+  | 'transfer_table'
   | 'send_kitchen'
   | 'checkout'
   | 'clear_cart'
@@ -43,6 +44,8 @@ export interface PosAiOperation {
 export interface PosAiCommand {
   action: PosCommandAction;
   targetTable?: { id: string; name: string } | null;
+  sourceTable?: { id: string; name: string } | null;
+  transferIntent?: 'transfer' | 'merge';
   items?: PosAiOrderItemInput[];
   operations?: PosAiOperation[];
   requestId?: string;

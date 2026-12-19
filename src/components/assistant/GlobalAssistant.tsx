@@ -23,6 +23,9 @@ import {
   Plus,
   Minus,
   Trash2,
+  ArrowRightLeft,
+  CreditCard,
+  Shield,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -43,6 +46,12 @@ import {
 } from '@/lib/pos/commandBus';
 import { installRuntimeErrorListeners } from '@/lib/ai/runtimeErrorBuffer';
 import { isInactiveTableStatus } from '@/lib/ai/table';
+import {
+  AI_SETTINGS_UPDATED_EVENT,
+  DEFAULT_AI_AGENT_PERMISSIONS,
+  normalizeAiAgentPermissions,
+  type AIAgentPermissions,
+} from '@/lib/ai/permissions';
 import {
   shouldInvokeSupportClassifier,
   collectClientDiagnostics,
@@ -236,6 +245,9 @@ export function GlobalAssistant() {
   const [isLoading, setIsLoading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const [agentPermissions, setAgentPermissions] = useState<AIAgentPermissions>(
+    () => ({ ...DEFAULT_AI_AGENT_PERMISSIONS })
+  );
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatWindowRef = useRef<HTMLDivElement>(null);
@@ -246,6 +258,32 @@ export function GlobalAssistant() {
   // Lắng nghe lỗi runtime phía trình duyệt (Ring Buffer 10 lỗi, tự ẩn thông tin nhạy cảm)
   useEffect(() => {
     installRuntimeErrorListeners();
+  }, []);
+
+  // Tải & đồng bộ thời gian thực các cần gạt quyền AI Agent từ /api/ai/settings
+  useEffect(() => {
+    let active = true;
+    fetch('/api/ai/settings')
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.settings?.agentPermissions) {
+          setAgentPermissions(normalizeAiAgentPermissions(data.settings.agentPermissions));
+        }
+      })
+      .catch(() => {});
+
+    const handleAiSettingsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ agentPermissions?: unknown }>;
+      if (customEvent.detail && 'agentPermissions' in customEvent.detail) {
+        setAgentPermissions(normalizeAiAgentPermissions(customEvent.detail.agentPermissions));
+      }
+    };
+    window.addEventListener(AI_SETTINGS_UPDATED_EVENT, handleAiSettingsUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(AI_SETTINGS_UPDATED_EVENT, handleAiSettingsUpdated);
+    };
   }, []);
 
   // Đồng bộ cỡ chữ và font chữ Chatbot từ Appearance Settings
@@ -683,12 +721,28 @@ export function GlobalAssistant() {
     );
   };
 
+  const replyPermissionDisabled = (featureLabel: string) => {
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: 'assistant',
+        content: `🔒 Quyền **${featureLabel}** của Trợ lý AI hiện đang tắt mặc định để đảm bảo an toàn.\nAdmin có thể bật cần gạt này trong mục **Cài đặt Trợ lý AI** để trải nghiệm.`,
+        source: 'rule',
+        quickNav: { label: 'Mở Cài đặt quyền AI (/settings/ai)', route: '/settings/ai' },
+      },
+    ]);
+  };
+
   // 4.5 BỘ NHẬN DIỆN LỆNH TỨC THỜI (0.01 GIÂY - 100% FREE - KHÔNG TỐN TOKEN AI)
   const parseAndExecuteInstantCommand = async (rawText: string): Promise<boolean> => {
     const text = rawText.trim().toLowerCase();
 
     // Lệnh 1: In tem nhãn dán ly (có ACK kết quả thật từ POS)
     if (/^(in\s*(tem|nhãn|tem\s*ly|label|tem\s*dán)|print\s*label)/i.test(text) || text === 'in tem dán ly') {
+      if (!agentPermissions.allowPrintDocuments) {
+        replyPermissionDisabled('In tem dán ly & In hóa đơn tạm tính');
+        return true;
+      }
       if (pathname === '/pos') {
         const res = await dispatchPosCommand({ action: 'print_labels' });
         setMessages((prev) => [
@@ -717,6 +771,10 @@ export function GlobalAssistant() {
 
     // Lệnh 2: In hóa đơn / bill (có ACK kết quả thật từ POS)
     if (/^(in\s*(hóa\s*đơn|bill|phiếu\s*tính\s*tiền|receipt)|print\s*receipt)/i.test(text) || text === 'in hóa đơn thanh toán') {
+      if (!agentPermissions.allowPrintDocuments) {
+        replyPermissionDisabled('In tem dán ly & In hóa đơn tạm tính');
+        return true;
+      }
       if (pathname === '/pos') {
         const res = await dispatchPosCommand({ action: 'print_receipt' });
         setMessages((prev) => [
@@ -745,6 +803,10 @@ export function GlobalAssistant() {
 
     // Lệnh 3: Gửi đơn sang Bếp / Pha chế (có ACK kết quả thật từ POS & API /api/orders)
     if (/^(gửi\s*(đơn\s*)?(đến|sang|về|lên)?\s*(bếp|pha\s*chế)|chuyển\s*(đơn\s*)?(sang|lên)?\s*bếp|bếp\s*làm\s*món)/i.test(text) || text === 'gửi đơn sang bếp pha chế') {
+      if (!agentPermissions.allowSendKitchen) {
+        replyPermissionDisabled('Gửi đơn sang Màn hình Bếp KDS');
+        return true;
+      }
       if (pathname === '/pos') {
         const res = await dispatchPosCommand({ action: 'send_kitchen' }, 8000);
         setMessages((prev) => [
@@ -773,6 +835,10 @@ export function GlobalAssistant() {
 
     // Lệnh 4: Mở thanh toán tại quầy (chỉ xác nhận nếu POS thực sự mở modal thanh toán)
     if (/^(thanh\s*toán|tính\s*tiền|mở\s*thanh\s*toán|checkout)(?:\s+(?:tại\s*quầy|giúp|gium|em|nha|nhé|đi))?$/i.test(text) || text === 'thanh toán tại quầy') {
+      if (!agentPermissions.allowOpenCheckout) {
+        replyPermissionDisabled('Mở hộp thoại thanh toán / tính tiền');
+        return true;
+      }
       if (pathname === '/pos') {
         const res = await dispatchPosCommand({ action: 'checkout' });
         setMessages((prev) => [
@@ -804,6 +870,10 @@ export function GlobalAssistant() {
       /\b(?:xóa|xoa|hủy|huy|dọn|don)\s+(?:hết\s+|toàn\s+bộ\s+|sạch\s+)?giỏ(?:\s*hàng)?\b/i.test(text) ||
       /\bclear\s*cart\b/i.test(text);
     if (isClearCartCommand) {
+      if (!agentPermissions.allowClearCart) {
+        replyPermissionDisabled('Xóa sạch giỏ hàng POS');
+        return true;
+      }
       if (pathname === '/pos') {
         setMessages((prev) => [
           ...prev,
@@ -854,6 +924,10 @@ export function GlobalAssistant() {
       (text.includes('nhanh') || text.includes('hàng loạt') || text.includes('đến') || text.includes('tới') || /\d+/.test(text));
 
     if (isBulkTableCommand || text === 'tạo bàn nhanh' || text === 'thêm bàn nhanh') {
+      if (!agentPermissions.allowBulkCreateTables) {
+        replyPermissionDisabled('Tạo bàn nhanh hàng loạt');
+        return true;
+      }
       const userData = authUtils.getUserData();
       const isAdmin = userData?.['Phân quyền'] === 'Admin';
       const isManager = userData?.['Phân quyền'] === 'Quản lý' || userData?.['Chức vụ']?.toLowerCase().includes('quản lý');
@@ -1180,7 +1254,9 @@ export function GlobalAssistant() {
         const hasActionableItems = Boolean(
           hasOps ||
           (data.items && data.items.length > 0) ||
-          (data.action === 'select_table' && data.targetTable)
+          (data.action === 'select_table' && data.targetTable) ||
+          (data.action === 'transfer_table' && data.sourceTable && data.targetTable) ||
+          data.action === 'open_checkout'
         );
         const assistantMsg: ChatMessage = {
           role: 'assistant',
@@ -1188,6 +1264,8 @@ export function GlobalAssistant() {
           source: data.source,
           action: data.action,
           targetTable: data.targetTable,
+          sourceTable: data.sourceTable,
+          transferIntent: data.transferIntent,
           items: data.items,
           operations: data.operations,
           logId: data.logId,
@@ -1229,7 +1307,21 @@ export function GlobalAssistant() {
     if (!msg || !msg.action) return;
 
     const hasOps = Array.isArray(msg.operations) && msg.operations.length > 0;
-    const payload: PosAiCommand = hasOps
+    const isTransferOp = msg.action === 'transfer_table';
+    const isCheckoutOp = msg.action === 'open_checkout';
+    const payload: PosAiCommand = isTransferOp
+      ? {
+          action: 'transfer_table',
+          sourceTable: msg.sourceTable || null,
+          targetTable: msg.targetTable || null,
+          transferIntent: msg.transferIntent || 'transfer',
+        }
+      : isCheckoutOp
+      ? {
+          action: 'checkout',
+          targetTable: msg.targetTable || null,
+        }
+      : hasOps
       ? {
           action: 'multi_op',
           targetTable: msg.targetTable,
@@ -1241,8 +1333,18 @@ export function GlobalAssistant() {
           targetTable: msg.targetTable,
         };
 
+    const uniqueAffectedTableNames = hasOps
+      ? Array.from(
+          new Set(
+            (msg.operations || [])
+              .map((op) => op.targetTable?.name || msg.targetTable?.name)
+              .filter((name): name is string => Boolean(name && name.trim()))
+          )
+        )
+      : [];
+
     if (pathname === '/pos') {
-      const execResult = await dispatchPosCommand(payload);
+      const execResult = await dispatchPosCommand(payload, isTransferOp ? 8000 : 2500);
       if (!execResult.ok) {
         toast.error(execResult.message || 'Không thể áp dụng đơn vào POS.');
         setMessages((prev) => [
@@ -1276,7 +1378,17 @@ export function GlobalAssistant() {
             : m
         )
       );
-      toast.success(`Đã duyệt và áp dụng vào ${execResult.targetTableName || msg.targetTable?.name || 'bàn'}!`);
+      const appliedTargetLabel =
+        uniqueAffectedTableNames.length > 0
+          ? uniqueAffectedTableNames.join(', ')
+          : (execResult.targetTableName || msg.targetTable?.name || 'bàn');
+      toast.success(
+        isTransferOp
+          ? execResult.message
+          : isCheckoutOp
+          ? execResult.message
+          : `Đã duyệt và áp dụng vào ${appliedTargetLabel}!`
+      );
     } else {
       if (msg.logId) {
         void fetch('/api/ai/audit', {
@@ -1645,12 +1757,15 @@ export function GlobalAssistant() {
                         const signedDelta = op.action === 'remove' ? -qty : qty;
                         const beforeQty = op.action === 'remove' ? qty : 0;
                         const afterQty = Math.max(0, beforeQty + signedDelta);
+                        const opTable = op.targetTable || msg.targetTable;
                         return {
                           productId: it.productId,
                           productName: it.productName,
                           beforeQty,
                           afterQty,
                           delta: signedDelta,
+                          ...(opTable?.id ? { tableId: opTable.id } : {}),
+                          ...(opTable?.name ? { tableName: opTable.name } : {}),
                         };
                       })
                     )
@@ -1666,8 +1781,41 @@ export function GlobalAssistant() {
                         afterQty,
                         delta: signedDelta,
                         unitPrice: it.price,
+                        ...(msg.targetTable?.id ? { tableId: msg.targetTable.id } : {}),
+                        ...(msg.targetTable?.name ? { tableName: msg.targetTable.name } : {}),
                       };
                     });
+
+              // Tập hợp toàn bộ bàn bị tác động trong tin nhắn (hỗ trợ multi-op nhiều bàn)
+              const affectedTablesMap = new Map<string, { id: string; name: string }>();
+              if (msg.operations && msg.operations.length > 0) {
+                for (const op of msg.operations) {
+                  const tbl = op.targetTable || msg.targetTable;
+                  if (tbl?.name) {
+                    const key = tbl.id || tbl.name;
+                    if (!affectedTablesMap.has(key)) {
+                      affectedTablesMap.set(key, tbl);
+                    }
+                  }
+                }
+              } else if (msg.targetTable?.name) {
+                affectedTablesMap.set(msg.targetTable.id || msg.targetTable.name, msg.targetTable);
+              }
+              const affectedTables = Array.from(affectedTablesMap.values());
+              const affectedTablesLabel = affectedTables.map((t) => t.name).join(', ');
+
+              // Gom nhóm Diff theo bàn khi chuỗi thao tác chạm từ 2 bàn trở lên
+              const diffGroups: Array<{ key: string; tableName?: string; rows: CartDiffEntry[] }> = [];
+              for (const d of computedCartDiff) {
+                const groupKey = d.tableId || d.tableName || '__default__';
+                let existingGroup = diffGroups.find((g) => g.key === groupKey);
+                if (!existingGroup) {
+                  existingGroup = { key: groupKey, tableName: d.tableName, rows: [] };
+                  diffGroups.push(existingGroup);
+                }
+                existingGroup.rows.push(d);
+              }
+              const showGroupedDiff = diffGroups.length > 1;
 
               return (
                 <div
@@ -1802,48 +1950,241 @@ export function GlobalAssistant() {
                     </div>
                   )}
 
+                  {/* Thẻ xác nhận Chuyển bàn / Gộp bàn */}
+                  {!isUser && msg.action === 'transfer_table' && msg.sourceTable && msg.targetTable && (
+                    <div className="mt-2.5 w-full max-w-[96%] rounded-xl border-2 border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 shadow-md p-3 text-xs space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-100 dark:border-slate-800">
+                        <div className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-200">
+                          <ArrowRightLeft className="h-4 w-4 text-amber-600" />
+                          <span>
+                            {msg.transferIntent === 'merge' ? 'Xác nhận gộp bàn POS' : 'Xác nhận chuyển bàn POS'}
+                          </span>
+                        </div>
+                        <Badge className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                          <Shield className="h-3 w-3 mr-1" /> Quyền nâng cao
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-center gap-2.5 py-2 px-3 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900">
+                        <Badge className="bg-slate-700 text-white text-xs font-bold px-2.5 py-1">
+                          📍 {msg.sourceTable.name}
+                        </Badge>
+                        <ArrowRight className="h-4 w-4 text-amber-600 shrink-0" />
+                        <Badge className="bg-indigo-600 text-white text-xs font-bold px-2.5 py-1">
+                          📍 {msg.targetTable.name}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 pt-0.5">
+                        {msg.approvalStatus === 'confirmed' ? (
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-300">
+                            <Check className="h-4 w-4" />
+                            <span>
+                              Đã {msg.transferIntent === 'merge' ? 'gộp' : 'chuyển'} {msg.sourceTable.name} ➔ {msg.targetTable.name}
+                              {msg.approvalTimestamp ? ` (${msg.approvalTimestamp})` : ''}
+                            </span>
+                          </div>
+                        ) : msg.approvalStatus === 'rejected' ? (
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded-lg">
+                            <X className="h-4 w-4" />
+                            <span>Đã hủy thao tác chuyển bàn</span>
+                          </div>
+                        ) : (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRejectOrder(index)}
+                              className="h-8 px-2.5 text-xs text-gray-600 hover:text-red-600 hover:bg-red-50 border-gray-300 font-medium"
+                            >
+                              <X className="h-3.5 w-3.5 mr-1" />
+                              Hủy bỏ
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => handleApproveOrder(index)}
+                              className="h-8 px-3 text-xs bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm flex items-center gap-1"
+                            >
+                              <ArrowRightLeft className="h-3.5 w-3.5 mr-1" />
+                              {msg.transferIntent === 'merge' ? 'Xác nhận gộp bàn' : 'Xác nhận chuyển bàn'}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Thẻ xác nhận Mở hộp thoại Thanh toán POS */}
+                  {!isUser && msg.action === 'open_checkout' && (
+                    <div className="mt-2.5 w-full max-w-[96%] rounded-xl border-2 border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 shadow-md p-3 text-xs space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-100 dark:border-slate-800">
+                        <div className="flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-200">
+                          <CreditCard className="h-4 w-4 text-emerald-600" />
+                          <span>Mở hộp thoại thanh toán</span>
+                        </div>
+                        {msg.targetTable && (
+                          <Badge className="bg-emerald-600 text-white text-[11px] font-bold px-2 py-0.5">
+                            📍 {msg.targetTable.name}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-[10.5px] text-emerald-900 dark:text-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 p-2 rounded border border-emerald-200/70">
+                        AI chỉ mở hộp thoại thu tiền trên POS — thu ngân vẫn là người kiểm tra và bấm xác nhận thanh toán.
+                      </div>
+                      <div className="flex items-center justify-end gap-2 pt-0.5">
+                        {msg.approvalStatus === 'confirmed' ? (
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-300">
+                            <Check className="h-4 w-4" />
+                            <span>
+                              Đã mở thanh toán {msg.targetTable?.name || 'POS'}
+                              {msg.approvalTimestamp ? ` (${msg.approvalTimestamp})` : ''}
+                            </span>
+                          </div>
+                        ) : msg.approvalStatus === 'rejected' ? (
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded-lg">
+                            <X className="h-4 w-4" />
+                            <span>Đã hủy mở thanh toán</span>
+                          </div>
+                        ) : (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRejectOrder(index)}
+                              className="h-8 px-2.5 text-xs text-gray-600 hover:text-red-600 hover:bg-red-50 border-gray-300 font-medium"
+                            >
+                              <X className="h-3.5 w-3.5 mr-1" />
+                              Hủy bỏ
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => handleApproveOrder(index)}
+                              className="h-8 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm flex items-center gap-1"
+                            >
+                              <CreditCard className="h-3.5 w-3.5 mr-1" />
+                              Mở hộp thoại thanh toán
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Thẻ Duyệt Đơn Bằng Tay (Manual Approval Card) */}
                   {!isUser &&
                     ((msg.operations && msg.operations.length > 0) ||
                       (msg.items && msg.items.length > 0) ||
                       (msg.action === 'select_table' && msg.targetTable)) && (
                       <div className="mt-2.5 w-full max-w-[96%] rounded-xl border-2 border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 shadow-md p-3 text-xs space-y-2.5">
-                        {/* Tiêu đề thẻ & Bàn mục tiêu */}
-                        <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-slate-800">
+                        {/* Tiêu đề thẻ & Danh sách tất cả các bàn bị tác động */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-100 dark:border-slate-800">
                           <div className="flex items-center gap-1.5 font-bold text-indigo-900 dark:text-indigo-200">
                             <Sparkles className="h-4 w-4 text-amber-500 animate-pulse" />
                             <span>Phiếu xem trước lệnh gọi món</span>
                           </div>
-                          {msg.targetTable && (
-                            <Badge className="bg-indigo-600 text-white text-[11px] font-bold px-2 py-0.5">
-                              📍 {msg.targetTable.name}
-                            </Badge>
+                          {affectedTables.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {affectedTables.length > 1 && (
+                                <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 px-1.5 py-0.5 rounded">
+                                  {affectedTables.length} bàn
+                                </span>
+                              )}
+                              {affectedTables.map((tbl, tIdx) => (
+                                <Badge
+                                  key={`${tbl.id || tbl.name}-${tIdx}`}
+                                  className="bg-indigo-600 text-white text-[11px] font-bold px-2 py-0.5"
+                                >
+                                  📍 {tbl.name}
+                                </Badge>
+                              ))}
+                            </div>
                           )}
                         </div>
 
                         {/* Thông tin chi tiết món & Bộ chỉnh sửa trực tiếp (Interactive Options Editor) */}
                         {msg.operations && msg.operations.length > 0 ? (
-                          <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                              Chuỗi thao tác kết hợp ({msg.operations.length} bước):
+                          <div className="space-y-2">
+                            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between px-0.5">
+                              <span>Chuỗi thao tác kết hợp ({msg.operations.length} bước):</span>
+                              {affectedTables.length > 1 && (
+                                <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                  Mỗi bước hiển thị rõ bàn áp dụng
+                                </span>
+                              )}
                             </div>
-                            {msg.operations.map((op, opIdx) => (
-                              <div key={opIdx} className="space-y-1 border-b border-slate-200/60 dark:border-slate-700/60 pb-1.5 last:border-b-0 last:pb-0">
-                                <div className={`text-[11px] font-bold ${op.action === 'remove' ? 'text-rose-600' : 'text-emerald-700'}`}>
-                                  {op.action === 'remove' ? '➖ Bớt món:' : op.action === 'add' ? '➕ Thêm món:' : '📍 Chọn bàn:'}
-                                </div>
-                                {(op.items || []).map((it, iIdx) => (
-                                  <div key={iIdx} className="flex items-center justify-between text-xs text-slate-900 dark:text-white pl-2">
-                                    <span>{it.quantity}x {it.productName}</span>
-                                    <span className="text-[10px] text-slate-500">
-                                      Size {(it.size || 'M').toUpperCase()}
-                                      {it.ice && it.ice !== '100% đá' ? ` · ${it.ice}` : ''}
-                                      {it.sugar && it.sugar !== '100%' ? ` · ${it.sugar}` : ''}
-                                    </span>
+                            {msg.operations.map((op, opIdx) => {
+                              const stepTableName =
+                                op.targetTable?.name || msg.targetTable?.name || 'Bàn hiện tại';
+                              const isRemoveStep = op.action === 'remove';
+                              const isAddStep = op.action === 'add';
+                              const stepContainerClass = isRemoveStep
+                                ? 'border-l-4 border-l-rose-500 border border-rose-200/80 dark:border-rose-900/70 bg-rose-50/50 dark:bg-rose-950/25'
+                                : isAddStep
+                                ? 'border-l-4 border-l-emerald-500 border border-emerald-200/80 dark:border-emerald-900/70 bg-emerald-50/50 dark:bg-emerald-950/25'
+                                : 'border-l-4 border-l-indigo-500 border border-indigo-200/80 dark:border-indigo-900/70 bg-indigo-50/50 dark:bg-indigo-950/25';
+                              const stepLabelClass = isRemoveStep
+                                ? 'text-rose-700 dark:text-rose-300'
+                                : isAddStep
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-indigo-700 dark:text-indigo-300';
+                              const stepTableBadgeClass = isRemoveStep
+                                ? 'bg-rose-600 text-white'
+                                : isAddStep
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-indigo-600 text-white';
+
+                              return (
+                                <div
+                                  key={opIdx}
+                                  className={`rounded-lg p-2.5 space-y-1.5 ${stepContainerClass}`}
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="px-1.5 py-0.5 rounded bg-white/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                                        Bước {opIdx + 1}
+                                      </span>
+                                      <span className={`text-[11px] font-bold ${stepLabelClass}`}>
+                                        {isRemoveStep
+                                          ? '➖ Bớt món'
+                                          : isAddStep
+                                          ? '➕ Thêm món'
+                                          : '📍 Mở bàn'}
+                                      </span>
+                                    </div>
+                                    <Badge className={`text-[10.5px] font-bold px-2 py-0.5 ${stepTableBadgeClass}`}>
+                                      📍 {stepTableName}
+                                    </Badge>
                                   </div>
-                                ))}
-                              </div>
-                            ))}
+                                  {(op.items || []).map((it, iIdx) => (
+                                    <div
+                                      key={iIdx}
+                                      className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-900 dark:text-white pl-1 pt-0.5"
+                                    >
+                                      <div className="flex flex-col">
+                                        <span className="font-semibold">
+                                          {it.quantity}x {it.productName}
+                                        </span>
+                                        {((it.toppings && it.toppings.length > 0) || it.note) && (
+                                          <span className="text-[10px] text-slate-600 dark:text-slate-300">
+                                            {it.toppings && it.toppings.length > 0
+                                              ? `+${it.toppings.join(', ')}`
+                                              : ''}
+                                            {it.note ? `${it.toppings?.length ? ' · ' : ''}${it.note}` : ''}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className="text-[10px] text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-900/60 px-1.5 py-0.5 rounded border border-slate-200/70 dark:border-slate-700/70 font-medium">
+                                        Size {(it.size || 'M').toUpperCase()}
+                                        {it.sugar && it.sugar !== '100%' ? ` · ${it.sugar} đường` : ''}
+                                        {it.ice && it.ice !== '100% đá' ? ` · ${it.ice}` : ''}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })}
                           </div>
                         ) : msg.items && msg.items.length > 0 ? (
                           <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
@@ -2028,34 +2369,55 @@ export function GlobalAssistant() {
                           </div>
                         )}
 
-                        {/* Bảng So sánh thay đổi giỏ hàng (Visual Cart Diff) */}
+                        {/* Bảng So sánh thay đổi giỏ hàng (Visual Cart Diff — gom nhóm theo bàn khi đa bàn) */}
                         {computedCartDiff.length > 0 && (
-                          <div className="rounded-lg border border-indigo-100 dark:border-slate-700 bg-indigo-50/50 dark:bg-slate-800/90 p-2 space-y-1">
-                            <div className="text-[10.5px] font-bold text-indigo-900 dark:text-indigo-200">
-                              📊 So sánh thay đổi giỏ hàng (Diff):
-                            </div>
-                            {computedCartDiff.map((d, dIdx) => (
-                              <div
-                                key={`${d.productId}-${dIdx}`}
-                                className="flex items-center justify-between text-[11px] py-0.5 border-b border-indigo-100/60 dark:border-slate-700 last:border-b-0"
-                              >
-                                <span className="font-medium text-slate-800 dark:text-slate-200 truncate pr-2">
-                                  {d.productName}
+                          <div className="rounded-lg border border-indigo-100 dark:border-slate-700 bg-indigo-50/50 dark:bg-slate-800/90 p-2 space-y-1.5">
+                            <div className="text-[10.5px] font-bold text-indigo-900 dark:text-indigo-200 flex items-center justify-between">
+                              <span>📊 So sánh thay đổi giỏ hàng (Diff):</span>
+                              {showGroupedDiff && (
+                                <span className="text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
+                                  Theo từng bàn
                                 </span>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <span className="text-slate-500 dark:text-slate-400 text-[10px]">
-                                    Trước: <b>{d.beforeQty}</b> ➔ Sau: <b>{d.afterQty}</b>
-                                  </span>
-                                  <span
-                                    className={`px-1.5 py-0.2 rounded font-bold text-[10px] ${
-                                      d.delta >= 0
-                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                        : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                                    }`}
+                              )}
+                            </div>
+                            {diffGroups.map((group) => (
+                              <div
+                                key={group.key}
+                                className={
+                                  showGroupedDiff
+                                    ? 'rounded-md bg-white/75 dark:bg-slate-900/50 border border-indigo-100/80 dark:border-slate-700/80 p-1.5 space-y-0.5'
+                                    : 'space-y-0.5'
+                                }
+                              >
+                                {(showGroupedDiff || (group.tableName && affectedTables.length > 1)) && group.tableName && (
+                                  <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 pb-0.5 border-b border-indigo-100/60 dark:border-slate-700/60">
+                                    📍 {group.tableName}
+                                  </div>
+                                )}
+                                {group.rows.map((d, dIdx) => (
+                                  <div
+                                    key={`${d.productId}-${dIdx}`}
+                                    className="flex items-center justify-between text-[11px] py-0.5 border-b border-indigo-100/60 dark:border-slate-700 last:border-b-0"
                                   >
-                                    {d.delta >= 0 ? `+${d.delta}` : d.delta} ly
-                                  </span>
-                                </div>
+                                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate pr-2">
+                                      {d.productName}
+                                    </span>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <span className="text-slate-500 dark:text-slate-400 text-[10px]">
+                                        Trước: <b>{d.beforeQty}</b> ➔ Sau: <b>{d.afterQty}</b>
+                                      </span>
+                                      <span
+                                        className={`px-1.5 py-0.2 rounded font-bold text-[10px] ${
+                                          d.delta >= 0
+                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                        }`}
+                                      >
+                                        {d.delta >= 0 ? `+${d.delta}` : d.delta} ly
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
                             ))}
                           </div>
@@ -2075,7 +2437,7 @@ export function GlobalAssistant() {
                             <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-300">
                               <Check className="h-4 w-4" />
                               <span>
-                                Đã duyệt & áp dụng vào {msg.targetTable?.name || 'bàn'}
+                                Đã duyệt & áp dụng vào {affectedTablesLabel || msg.targetTable?.name || 'bàn'}
                                 {msg.approvalTimestamp ? ` (${msg.approvalTimestamp})` : ''}
                               </span>
                             </div>
@@ -2103,7 +2465,13 @@ export function GlobalAssistant() {
                                 className="h-8 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm flex items-center gap-1"
                               >
                                 <Check className="h-3.5 w-3.5 mr-1" />
-                                Xác nhận duyệt thêm vào bàn
+                                {msg.operations && msg.operations.length > 0
+                                  ? `Xác nhận áp dụng (${msg.operations.length} bước${
+                                      affectedTables.length > 1 ? ` · ${affectedTables.length} bàn` : ''
+                                    })`
+                                  : msg.action === 'select_table' && msg.targetTable
+                                  ? `Xác nhận mở ${msg.targetTable.name}`
+                                  : 'Xác nhận duyệt áp dụng'}
                               </Button>
                             </>
                           )}

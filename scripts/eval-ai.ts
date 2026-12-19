@@ -75,7 +75,10 @@ for (const line of lines) {
     // 2. Kiểm tra Rule Engine
     const ruleRes = matchRuleBased(input, activeCatalog, activeTables);
     if (ruleRes.matched && ruleRes.output) {
-      predictedAction = ruleRes.output.action;
+      predictedAction =
+        ruleRes.output.action === 'transfer_table' || ruleRes.output.action === 'open_checkout'
+          ? 'none'
+          : ruleRes.output.action;
       predictedItems = ruleRes.output.items || [];
     } else {
       // 3. Phân loại theo từ khóa nghiệp vụ / QA nếu là câu hỏi

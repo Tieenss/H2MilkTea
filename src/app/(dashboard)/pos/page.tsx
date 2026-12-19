@@ -151,7 +151,10 @@ export default function POSPage() {
     tables,
     products,
     canUseKitchenPrint,
+    canUseTransferTable,
     applyAiOrderOperations,
+    selectTable,
+    transferTable,
     sendToKitchen,
     clearCart,
     setShowCheckoutModal,
@@ -165,7 +168,10 @@ export default function POSPage() {
     tables,
     products,
     canUseKitchenPrint,
+    canUseTransferTable,
     applyAiOrderOperations,
+    selectTable,
+    transferTable,
     sendToKitchen,
     clearCart,
     setShowCheckoutModal,
@@ -173,7 +179,7 @@ export default function POSPage() {
 
   const executePosAiCommand = React.useCallback(async (detail: PosAiCommand): Promise<void> => {
     const state = posAiStateRef.current;
-    const { action, targetTable, items, operations, requestId } = detail;
+    const { action, targetTable, sourceTable, transferIntent, items, operations, requestId } = detail;
 
     const finish = (result: Omit<PosCommandResult, 'requestId'>) => {
       respondPosCommand(requestId, result);
@@ -182,10 +188,56 @@ export default function POSPage() {
     try {
       if (action === 'multi_op' && Array.isArray(operations) && operations.length > 0) {
         const res = state.applyAiOrderOperations(operations);
+        const uniqueTables = Array.from(
+          new Set(
+            operations
+              .map((op) => op.targetTable?.name)
+              .filter((name): name is string => Boolean(name && name.trim()))
+          )
+        );
+        const tableLabel =
+          uniqueTables.length > 0
+            ? uniqueTables.join(', ')
+            : (res.targetTableName || targetTable?.name || 'bàn');
         if (res.ok) {
-          toast.success(`Đã áp dụng ${res.appliedCount || operations.length} thao tác cho ${res.targetTableName || 'bàn'}!`);
+          toast.success(`Đã áp dụng ${res.appliedCount || operations.length} thao tác cho ${tableLabel}!`);
         }
-        finish(res);
+        finish({
+          ...res,
+          ...(uniqueTables.length > 0 ? { targetTableName: tableLabel } : {}),
+        });
+        return;
+      }
+
+      if (action === 'transfer_table') {
+        if (!state.canUseTransferTable) {
+          const msg = 'Tính năng Chuyển bàn hiện đang được Admin tạm tắt trên POS.';
+          toast.error(msg);
+          finish({ ok: false, code: 'EXECUTION_FAILED', message: msg });
+          return;
+        }
+        if (!sourceTable?.id || !targetTable?.id) {
+          const msg = 'Thiếu thông tin bàn nguồn hoặc bàn đích để chuyển đơn.';
+          toast.error(msg);
+          finish({ ok: false, code: 'TABLE_NOT_FOUND', message: msg });
+          return;
+        }
+        const ok = await state.transferTable(targetTable.id, sourceTable.id);
+        const verb = transferIntent === 'merge' ? 'gộp' : 'chuyển';
+        if (ok) {
+          finish({
+            ok: true,
+            code: 'OK',
+            message: `Đã ${verb} đơn từ ${sourceTable.name} sang ${targetTable.name}.`,
+            targetTableName: `${sourceTable.name} ➔ ${targetTable.name}`,
+          });
+        } else {
+          finish({
+            ok: false,
+            code: 'EXECUTION_FAILED',
+            message: `Không thể ${verb} đơn từ ${sourceTable.name} sang ${targetTable.name}. Vui lòng kiểm tra lại giỏ hàng hai bàn.`,
+          });
+        }
         return;
       }
 
@@ -247,25 +299,34 @@ export default function POSPage() {
       }
 
       if (action === 'checkout') {
-        if (!state.selectedTableId) {
+        const effectiveTableId = targetTable?.id || state.selectedTableId;
+        const effectiveTableName = targetTable?.name || state.selectedTableName || 'bàn hiện tại';
+        if (!effectiveTableId) {
           const msg = 'Vui lòng chọn bàn trước khi mở thanh toán!';
           toast.error(msg);
           finish({ ok: false, code: 'NO_TABLE', message: msg });
           return;
         }
-        if (state.cart.length === 0) {
-          const msg = 'Giỏ hàng đang trống, không thể thanh toán!';
+        const effectiveCart =
+          targetTable?.id && targetTable.id !== state.selectedTableId
+            ? (state.activeOrders.get(targetTable.id) || [])
+            : state.cart;
+        if (effectiveCart.length === 0) {
+          const msg = `Giỏ hàng của ${effectiveTableName} đang trống, không thể thanh toán!`;
           toast.error(msg);
           finish({ ok: false, code: 'EMPTY_CART', message: msg });
           return;
+        }
+        if (targetTable?.id && targetTable.id !== state.selectedTableId) {
+          state.selectTable(targetTable.id);
         }
         state.setShowCheckoutModal(true);
         finish({
           ok: true,
           code: 'OK',
-          message: `Đã mở hộp thoại thanh toán cho ${state.selectedTableName || 'bàn hiện tại'}.`,
-          targetTableName: state.selectedTableName,
-          currentItemCount: state.cart.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+          message: `Đã mở hộp thoại thanh toán cho ${effectiveTableName}.`,
+          targetTableName: effectiveTableName,
+          currentItemCount: effectiveCart.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
         });
         return;
       }

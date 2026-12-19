@@ -5,12 +5,18 @@ import {
   getStaffRole,
   getSafeStaffUuid,
 } from '@/lib/supabase/server';
+import {
+  DEFAULT_AI_AGENT_PERMISSIONS,
+  normalizeAiAgentPermissions,
+  type AIAgentPermissions,
+} from '@/lib/ai/permissions';
 
 export interface AISettingsConfig {
   enabled: boolean;
   autoSubmitVoice: boolean;
   voiceSilenceTimeoutMs: number;
   maxItemQuantity: number;
+  agentPermissions: AIAgentPermissions;
 }
 
 const DEFAULT_SETTINGS: AISettingsConfig = {
@@ -18,6 +24,7 @@ const DEFAULT_SETTINGS: AISettingsConfig = {
   autoSubmitVoice: true,
   voiceSilenceTimeoutMs: 1500,
   maxItemQuantity: 10,
+  agentPermissions: { ...DEFAULT_AI_AGENT_PERMISSIONS },
 };
 
 async function getContext(request: NextRequest) {
@@ -52,6 +59,7 @@ export async function GET(request: NextRequest) {
         autoSubmitVoice: typeof val.autoSubmitVoice === 'boolean' ? val.autoSubmitVoice : true,
         voiceSilenceTimeoutMs: typeof val.voiceSilenceTimeoutMs === 'number' ? val.voiceSilenceTimeoutMs : 1500,
         maxItemQuantity: typeof val.maxItemQuantity === 'number' ? val.maxItemQuantity : 10,
+        agentPermissions: normalizeAiAgentPermissions(val.agentPermissions),
       },
     });
   }
@@ -68,6 +76,7 @@ export async function GET(request: NextRequest) {
     isAdmin,
     settings: {
       ...DEFAULT_SETTINGS,
+      agentPermissions: { ...DEFAULT_AI_AGENT_PERMISSIONS },
       enabled: legacyData?.value !== false,
     },
   });
@@ -86,6 +95,7 @@ export async function PUT(request: NextRequest) {
     autoSubmitVoice: typeof body.autoSubmitVoice === 'boolean' ? body.autoSubmitVoice : true,
     voiceSilenceTimeoutMs: typeof body.voiceSilenceTimeoutMs === 'number' ? body.voiceSilenceTimeoutMs : 1500,
     maxItemQuantity: typeof body.maxItemQuantity === 'number' && body.maxItemQuantity > 0 ? body.maxItemQuantity : 10,
+    agentPermissions: normalizeAiAgentPermissions(body.agentPermissions),
   };
 
   const now = new Date().toISOString();

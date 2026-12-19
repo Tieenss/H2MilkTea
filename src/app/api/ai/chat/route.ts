@@ -6,6 +6,11 @@ import { normalizeSearchText, toActiveCatalog } from '@/lib/ai/catalog';
 import { processAiPipeline } from '@/lib/ai/pipeline';
 import { mergeServerAndClientTables } from '@/lib/ai/table';
 import { setLiveRagSnapshot, type ProjectKnowledgeChunk } from '@/lib/ai/ragEngine';
+import {
+  DEFAULT_AI_AGENT_PERMISSIONS,
+  normalizeAiAgentPermissions,
+  type AIAgentPermissions,
+} from '@/lib/ai/permissions';
 import { isServerModuleEnabled } from '@/lib/settings/serverFeatureFlags';
 
 export async function POST(request: NextRequest) {
@@ -45,6 +50,7 @@ export async function POST(request: NextRequest) {
     let customAliases: Record<string, string> | undefined = undefined;
     let customRagChunks: ProjectKnowledgeChunk[] | null = null;
     let maxItemQuantity = 10;
+    let agentPermissions: AIAgentPermissions = { ...DEFAULT_AI_AGENT_PERMISSIONS };
 
     if (supabase) {
       const [settingRes, aiConfigRes, faqRes, aliasRes, ragRes] = await Promise.all([
@@ -57,7 +63,11 @@ export async function POST(request: NextRequest) {
 
       const aiConfigVal =
         aiConfigRes.data && typeof aiConfigRes.data.value === 'object' && aiConfigRes.data.value !== null
-          ? (aiConfigRes.data.value as { enabled?: unknown; maxItemQuantity?: unknown })
+          ? (aiConfigRes.data.value as {
+              enabled?: unknown;
+              maxItemQuantity?: unknown;
+              agentPermissions?: unknown;
+            })
           : null;
 
       if (aiConfigVal?.enabled === false || (settingRes.data && settingRes.data.value === false)) {
@@ -67,6 +77,8 @@ export async function POST(request: NextRequest) {
       if (typeof aiConfigVal?.maxItemQuantity === 'number' && Number.isFinite(aiConfigVal.maxItemQuantity)) {
         maxItemQuantity = Math.max(1, Math.min(Math.round(aiConfigVal.maxItemQuantity), 100));
       }
+
+      agentPermissions = normalizeAiAgentPermissions(aiConfigVal?.agentPermissions);
 
       if (faqRes.data && Array.isArray(faqRes.data.value)) {
         customFaqs = faqRes.data.value;
@@ -184,6 +196,7 @@ export async function POST(request: NextRequest) {
       customRagChunks,
       liveBomRows,
       maxItemQuantity,
+      agentPermissions,
       supabaseAdmin: supabase,
       apiKey,
     });
@@ -199,6 +212,8 @@ export async function POST(request: NextRequest) {
       success: true,
       action: result.action,
       targetTable: result.targetTable,
+      sourceTable: result.sourceTable,
+      transferIntent: result.transferIntent,
       items: result.items,
       operations: result.operations,
       message: result.message,

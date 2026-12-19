@@ -1,6 +1,14 @@
 import { z } from 'zod';
 
-export const AiActionEnum = z.enum(['add', 'remove', 'select_table', 'qa', 'none']);
+export const AiActionEnum = z.enum([
+  'add',
+  'remove',
+  'select_table',
+  'transfer_table',
+  'open_checkout',
+  'qa',
+  'none',
+]);
 export type AiAction = z.infer<typeof AiActionEnum>;
 
 export function createParsedItemSchema(maxQuantity = 10) {
@@ -66,6 +74,8 @@ export const CartDiffItemSchema = z.object({
   afterQty: z.number(),
   delta: z.number(),
   unitPrice: z.number().optional(),
+  tableId: z.string().optional(),
+  tableName: z.string().optional(),
 });
 export type CartDiffItem = z.infer<typeof CartDiffItemSchema>;
 
@@ -92,7 +102,7 @@ export function createAiOutputSchema(maxQuantity = 10) {
     action: z.preprocess((val) => {
       if (typeof val === 'string') {
         const lower = val.toLowerCase().trim();
-        if (['add', 'remove', 'select_table', 'qa', 'none'].includes(lower)) return lower;
+        if (['add', 'remove', 'select_table', 'transfer_table', 'open_checkout', 'qa', 'none'].includes(lower)) return lower;
       }
       return val;
     }, AiActionEnum),

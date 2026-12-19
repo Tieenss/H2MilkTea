@@ -617,7 +617,7 @@ export function computeOperationsCartDiff(
     const tblId = op.targetTable?.id;
     const effectiveCart =
       tblId && tableCarts && Array.isArray(tableCarts[tblId]) ? tableCarts[tblId] : currentCart;
-    diffs.push(...computeCartDiff(op.action, op.items, effectiveCart, catalog));
+    diffs.push(...computeCartDiff(op.action, op.items, effectiveCart, catalog, op.targetTable));
   }
   return diffs;
 }
@@ -626,7 +626,8 @@ export function computeCartDiff(
   action: 'add' | 'remove' | 'select_table' | 'qa' | 'none',
   items: ParsedItem[],
   currentCart: unknown[] | undefined,
-  catalog: CatalogProduct[]
+  catalog: CatalogProduct[],
+  targetTable?: TableInfo | null
 ): CartDiffItem[] {
   if ((action !== 'add' && action !== 'remove') || !items || items.length === 0) {
     return [];
@@ -651,6 +652,8 @@ export function computeCartDiff(
       afterQty,
       delta,
       unitPrice: matchedProd?.price ?? 0,
+      ...(targetTable?.id ? { tableId: targetTable.id } : {}),
+      ...(targetTable?.name ? { tableName: targetTable.name } : {}),
     };
   });
 }

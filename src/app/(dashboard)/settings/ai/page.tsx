@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bot, CheckCircle2, Clock, Loader2, Mic, ShieldAlert, Sparkles } from 'lucide-react';
+import { Bot, CheckCircle2, Clock, Loader2, Lock, Mic, Shield, ShieldAlert, Sparkles } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
@@ -14,12 +14,20 @@ import { RecipeNotesManager } from './components/RecipeNotesManager';
 import { AIAuditLogViewer } from './components/AIAuditLogViewer';
 import { RAGKnowledgeManager } from './components/RAGKnowledgeManager';
 import { SupportFeedbackInbox } from './components/SupportFeedbackInbox';
+import {
+  AI_AGENT_PERMISSION_METADATA,
+  AI_SETTINGS_UPDATED_EVENT,
+  DEFAULT_AI_AGENT_PERMISSIONS,
+  normalizeAiAgentPermissions,
+  type AIAgentPermissions,
+} from '@/lib/ai/permissions';
 
 interface AISettingsConfig {
   enabled: boolean;
   autoSubmitVoice: boolean;
   voiceSilenceTimeoutMs: number;
   maxItemQuantity: number;
+  agentPermissions: AIAgentPermissions;
 }
 
 export default function AISettingsPage() {
@@ -28,6 +36,7 @@ export default function AISettingsPage() {
     autoSubmitVoice: true,
     voiceSilenceTimeoutMs: 1500,
     maxItemQuantity: 10,
+    agentPermissions: { ...DEFAULT_AI_AGENT_PERMISSIONS },
   });
   const [isAdmin, setIsAdmin] = useState<boolean>(true);
   const [loading, setLoading] = useState(true);
@@ -52,8 +61,14 @@ export default function AISettingsPage() {
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Không tải được cài đặt.');
         if (typeof result.isAdmin === 'boolean') setIsAdmin(result.isAdmin);
-        if (result.settings) setSettings(result.settings);
-        else if (typeof result.enabled === 'boolean') setSettings((prev) => ({ ...prev, enabled: result.enabled }));
+        if (result.settings) {
+          setSettings({
+            ...result.settings,
+            agentPermissions: normalizeAiAgentPermissions(result.settings.agentPermissions),
+          });
+        } else if (typeof result.enabled === 'boolean') {
+          setSettings((prev) => ({ ...prev, enabled: result.enabled }));
+        }
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : 'Không tải được cài đặt.'))
       .finally(() => setLoading(false));
@@ -72,7 +87,14 @@ export default function AISettingsPage() {
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Không lưu được cài đặt.');
       if (typeof result.isAdmin === 'boolean') setIsAdmin(result.isAdmin);
-      setSettings(result.settings);
+      const nextSaved: AISettingsConfig = {
+        ...result.settings,
+        agentPermissions: normalizeAiAgentPermissions(result.settings?.agentPermissions),
+      };
+      setSettings(nextSaved);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(AI_SETTINGS_UPDATED_EVENT, { detail: nextSaved }));
+      }
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (reason) {
@@ -105,6 +127,29 @@ export default function AISettingsPage() {
       setSettings(updated);
     }
   }
+
+  function handleToggleAgentPermission(key: keyof AIAgentPermissions, checked: boolean) {
+    const updated: AISettingsConfig = {
+      ...settings,
+      agentPermissions: {
+        ...settings.agentPermissions,
+        [key]: checked,
+      },
+    };
+    setSettings(updated);
+    void saveSettings(updated);
+  }
+
+  function handleLockAllAgentPermissions() {
+    const updated: AISettingsConfig = {
+      ...settings,
+      agentPermissions: { ...DEFAULT_AI_AGENT_PERMISSIONS },
+    };
+    setSettings(updated);
+    void saveSettings(updated);
+  }
+
+  const enabledPermissionCount = Object.values(settings.agentPermissions).filter(Boolean).length;
 
   return (
     <div className="max-w-4xl space-y-6 pb-12">
@@ -230,6 +275,81 @@ export default function AISettingsPage() {
                 disabled={!isAdmin || !settings.enabled}
               />
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 3.5. Quyền thao tác nâng cao của AI Agent (Cần gạt thích nghi) */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Shield className="h-5 w-5 text-indigo-600" /> Quyền thao tác nâng cao của AI Agent
+              </CardTitle>
+              <CardDescription className="mt-1">
+                Các quyền nhạy cảm mặc định <strong>tắt (cấm)</strong> để bảo vệ vận hành thực tế của quán. Admin có thể bật từng cần gạt để AI thích nghi hoặc thử nghiệm thêm.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 font-semibold">
+                Đang bật {enabledPermissionCount}/{AI_AGENT_PERMISSION_METADATA.length} quyền
+              </Badge>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleLockAllAgentPermissions}
+                disabled={!isAdmin || loading || saving || enabledPermissionCount === 0}
+                className="h-8 text-xs border-slate-300"
+              >
+                <Lock className="h-3.5 w-3.5 mr-1.5" />
+                Khóa tất cả
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 leading-relaxed">
+            <strong>Hàng rào bảo vệ cứng luôn bật:</strong> Dù bật quyền nào bên dưới, AI vẫn <strong>không bao giờ</strong> được phép sửa giá món về 0đ, xóa cơ sở dữ liệu/hóa đơn, cấp quyền Admin hay bị tấn công Prompt Injection. Mọi thao tác nhạy cảm khi bật vẫn đi qua thẻ xác nhận bấm tay.
+          </div>
+
+          <div className="divide-y rounded-lg border">
+            {AI_AGENT_PERMISSION_METADATA.map((perm) => {
+              const checked = Boolean(settings.agentPermissions[perm.key]);
+              const badgeClass =
+                perm.riskTone === 'danger'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : perm.riskTone === 'warning'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-sky-50 text-sky-700 border-sky-200';
+              return (
+                <div
+                  key={perm.key}
+                  className="flex items-start justify-between gap-4 p-3.5 hover:bg-slate-50/60 transition-colors"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-sm text-slate-900">{perm.title}</p>
+                      <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${badgeClass}`}>
+                        {perm.riskLabel}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-snug">{perm.description}</p>
+                    <p className="text-[11px] text-indigo-700 font-medium">
+                      Ví dụ thử: <span className="font-mono bg-indigo-50 px-1.5 py-0.5 rounded">&ldquo;{perm.exampleCommand}&rdquo;</span>
+                    </p>
+                  </div>
+                  <div className="pt-1 shrink-0">
+                    <Switch
+                      checked={checked}
+                      onCheckedChange={(val) => handleToggleAgentPermission(perm.key, val)}
+                      disabled={!isAdmin || !settings.enabled || loading || saving}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </CardContent>
       </Card>

@@ -52,6 +52,8 @@ export interface CartDiffItem {
   afterQty: number;
   delta: number;
   unitPrice?: number;
+  tableId?: string;
+  tableName?: string;
 }
 
 export type ProductResolution =

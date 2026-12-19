@@ -128,6 +128,47 @@ describe('AI Settings & Admin Role Resolution', () => {
       const data = await res.json();
       expect(data.success).toBe(true);
       expect(data.isAdmin).toBe(true);
+      expect(data.settings.agentPermissions).toEqual({
+        allowTransferTable: false,
+        allowOpenCheckout: false,
+        allowSendKitchen: false,
+        allowClearCart: false,
+        allowPrintDocuments: false,
+        allowBulkCreateTables: false,
+      });
+    });
+
+    it('persists selective agentPermissions toggles and keeps unspecified flags false', async () => {
+      getAuthenticatedStaff.mockResolvedValue({ id: 'admin-1', email: 'admin@h2.com' });
+      const client = makeSupabaseMock();
+      createAdminSupabaseClient.mockReturnValue(client);
+
+      const putRes = await PUT(makeRequest('PUT', {
+        enabled: true,
+        autoSubmitVoice: true,
+        voiceSilenceTimeoutMs: 1500,
+        maxItemQuantity: 10,
+        agentPermissions: {
+          allowTransferTable: true,
+          allowOpenCheckout: true,
+        },
+      }));
+      expect(putRes.status).toBe(200);
+      const putData = await putRes.json();
+      expect(putData.settings.agentPermissions).toEqual({
+        allowTransferTable: true,
+        allowOpenCheckout: true,
+        allowSendKitchen: false,
+        allowClearCart: false,
+        allowPrintDocuments: false,
+        allowBulkCreateTables: false,
+      });
+
+      const getRes = await GET(makeRequest('GET'));
+      const getData = await getRes.json();
+      expect(getData.settings.agentPermissions.allowTransferTable).toBe(true);
+      expect(getData.settings.agentPermissions.allowOpenCheckout).toBe(true);
+      expect(getData.settings.agentPermissions.allowClearCart).toBe(false);
     });
   });
 });

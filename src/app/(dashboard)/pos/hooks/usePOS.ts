@@ -997,19 +997,21 @@ export const usePOS = () => {
     setShowTableModal(false);
   }, [tables, selectedTableId, cart, activeOrders, selectedCustomer, setActiveOrders, setSelectedTableId, setCart, updateTableStatus, updateCustomerDisplay, showNotification, setShowTableModal]);
 
-  // Transfer table
-  const transferTable = useCallback(async (targetTableId: string) => {
+  // Transfer table (supports optional overrideSourceTableId for AI Agent cross-table commands)
+  const transferTable = useCallback(async (targetTableId: string, overrideSourceTableId?: string): Promise<boolean> => {
     try {
       showLoading('Đang chuyển bàn...');
       cancelPendingAutosave();
 
-      const sourceTableId = selectedTableId;
+      const sourceTableId = overrideSourceTableId || selectedTableId;
       if (!sourceTableId || !targetTableId) {
         throw new Error('Vui lòng chọn bàn nguồn và bàn đích hợp lệ!');
       }
 
       const sourceTable = tables.find(t => t.IDBAN === sourceTableId);
       const targetTable = tables.find(t => t.IDBAN === targetTableId);
+      const sourceCart =
+        sourceTableId === selectedTableId ? cart : (activeOrders.get(sourceTableId) || []);
 
       const res = await fetch('/api/pos/transfer-table', {
         method: 'POST',
@@ -1028,7 +1030,7 @@ export const usePOS = () => {
       // P1-BIZ-02: Sử dụng giỏ hàng đã gộp từ server để cập nhật bàn đích
       const finalTargetCart = Array.isArray(result.mergedCart) && result.mergedCart.length > 0
         ? result.mergedCart
-        : (Array.isArray(result.draft?.cart) && result.draft.cart.length > 0 ? result.draft.cart : [...cart]);
+        : (Array.isArray(result.draft?.cart) && result.draft.cart.length > 0 ? result.draft.cart : [...sourceCart]);
 
       // Prime trước dữ liệu bàn đích vào useSharedCartDraft để ngăn fetchDraft tải đè dữ liệu rác/cũ khi đổi selectedTableId
       primeTableDraft(targetTableId, finalTargetCart, result.draft?.version || 1);
@@ -1039,7 +1041,9 @@ export const usePOS = () => {
       setActiveOrders(newActiveOrders);
       setCart(finalTargetCart);
 
-      const currentCust = tableCustomersRef.current.get(sourceTableId) || selectedCustomer;
+      const currentCust =
+        tableCustomersRef.current.get(sourceTableId) ||
+        (sourceTableId === selectedTableId ? selectedCustomer : null);
       tableCustomersRef.current.set(targetTableId, currentCust);
       tableCustomersRef.current.delete(sourceTableId);
 
@@ -1063,10 +1067,11 @@ export const usePOS = () => {
 
       showNotification(`Đã chuyển từ ${sourceTable?.['Tên bàn']} sang ${targetTable?.['Tên bàn']}`);
       setShowTransferModal(false);
-
+      return true;
     } catch (error: any) {
       console.error('Lỗi chuyển bàn:', error);
       showNotification(error.message || 'Có lỗi xảy ra khi chuyển bàn!', 'error');
+      return false;
     }
   }, [selectedTableId, tables, cart, activeOrders, selectedCustomer, setActiveOrders, setCart, setSelectedTableId, updateTableStatus, cancelPendingAutosave, primeTableDraft, broadcastTableCleared, broadcastTableStatus, updateCustomerDisplay, showNotification, setShowTransferModal, showLoading]);
 

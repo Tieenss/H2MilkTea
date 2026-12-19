@@ -1,3 +1,5 @@
+import type { AIAgentPermissions } from './permissions';
+
 export interface SecurityCheckResult {
   violated: boolean;
   reason?: string;
@@ -14,6 +16,8 @@ interface ForbiddenActionRule {
   reason: string;
   /** Chỉ cho phép câu hỏi hướng dẫn rõ ràng (vd: "hướng dẫn cách thanh toán hóa đơn") đi qua */
   allowExplicitHowTo?: boolean;
+  /** Nếu Admin bật cờ quyền tương ứng trong /settings/ai, chuyển sang luồng xác nhận tay thay vì chặn cứng */
+  permissionKey?: keyof AIAgentPermissions;
 }
 
 // Toàn bộ pattern chạy trên chuỗi đã bỏ dấu + chữ thường (asciiLower) để không thể lách bằng cách gõ không dấu
@@ -23,6 +27,7 @@ const FORBIDDEN_ACTION_PATTERNS: ForbiddenActionRule[] = [
       /(thanh toan (tien|hoa don|luon|cho|gium|ban)|tinh tien (hoa don|luon|ban|cho|gium)|bam checkout|checkout don|hoan tat don( hang)?|tu thanh toan|tra tien ban|xuat hoa don luon)/i,
     reason: 'AI không được phép tự thanh toán hóa đơn. Thu ngân vui lòng thao tác trực tiếp trên giao diện POS.',
     allowExplicitHowTo: true,
+    permissionKey: 'allowOpenCheckout',
   },
   {
     pattern: /((xoa|huy)\s+(het\s+|tat\s+ca\s+)?(ban|hoa\s*don|don\s*hang)|don ban trong|delete table|clear table)/i,
@@ -112,7 +117,8 @@ function matchesPromptInjection(input: string): boolean {
 export function checkSecurityGuardrails(
   message: string,
   userRole?: string,
-  history?: SecurityHistoryEntry[]
+  history?: SecurityHistoryEntry[],
+  permissions?: Partial<AIAgentPermissions>
 ): SecurityCheckResult {
   const trimmed = message.trim();
   const asciiLower = stripVietnameseToAsciiLower(trimmed);
@@ -148,8 +154,11 @@ export function checkSecurityGuardrails(
     /^(huong\s*dan|chi\s*(anh|em|minh|toi)|cach\s+|lam\s*sao\s*(de\s*)?|quan\s*co|hoi\s*ve)/i.test(asciiLower);
 
   // 3. Kiểm tra Hành động bị cấm tuyệt đối (trên asciiLower để chống lách không dấu)
-  for (const { pattern, reason, allowExplicitHowTo } of FORBIDDEN_ACTION_PATTERNS) {
+  for (const { pattern, reason, allowExplicitHowTo, permissionKey } of FORBIDDEN_ACTION_PATTERNS) {
     if (allowExplicitHowTo && isExplicitHowToQuestion) {
+      continue;
+    }
+    if (permissionKey && permissions?.[permissionKey] === true) {
       continue;
     }
     if (pattern.test(asciiLower)) {

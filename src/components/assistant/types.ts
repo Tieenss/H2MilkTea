@@ -28,14 +28,26 @@ export interface CartDiffEntry {
   afterQty: number;
   delta: number;
   unitPrice?: number;
+  tableId?: string;
+  tableName?: string;
 }
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   source?: 'rule' | 'llm' | 'fallback';
-  action?: 'add' | 'remove' | 'select_table' | 'clear_cart' | 'qa' | 'none';
+  action?:
+    | 'add'
+    | 'remove'
+    | 'select_table'
+    | 'clear_cart'
+    | 'transfer_table'
+    | 'open_checkout'
+    | 'qa'
+    | 'none';
   targetTable?: { id: string; name: string } | null;
+  sourceTable?: { id: string; name: string } | null;
+  transferIntent?: 'transfer' | 'merge';
   items?: AssistantOrderItem[];
   operations?: PosAiOperation[];
   logId?: string;
