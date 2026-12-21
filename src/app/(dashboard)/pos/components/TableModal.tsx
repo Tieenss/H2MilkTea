@@ -391,43 +391,51 @@ export const TableModal: React.FC<TableModalProps> = ({
     );
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-2 backdrop-blur-xs h2-modal-backdrop">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Sơ đồ bàn phục vụ"
+      className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-2 backdrop-blur-xs h2-modal-backdrop"
+    >
       <div className="h2-modal-panel bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800">
-        {/* Header */}
-        <div className="flex justify-between items-center p-4 border-b border-gray-200 dark:border-slate-800">
-          <div>
-            <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100 flex items-center gap-2">
+        {/* Header — gọn cho cả máy thon dài, không bao giờ bóp dọc tiêu đề */}
+        <div className="p-3 sm:p-4 border-b border-gray-200 dark:border-slate-800 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-slate-100 truncate min-w-0">
               Sơ đồ bàn phục vụ
-              {selectedTable && (
-                <Badge variant="outline" className="text-xs border-indigo-300 text-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
-                  Đang chọn: {selectedTable['Tên bàn']}
-                </Badge>
-              )}
             </h2>
-            <p className="hidden sm:block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {canTransfer && canTransferFromTable && (
+                <Button
+                  onClick={onShowTransfer}
+                  className="px-2.5 py-1.5 h-8 sm:h-9 bg-orange-500 text-white rounded-lg hover:bg-orange-600 flex items-center gap-1 text-xs sm:text-sm shadow-sm shrink-0"
+                >
+                  <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"
+                      d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                  </svg>
+                  <span className="whitespace-nowrap">Chuyển bàn</span>
+                </Button>
+              )}
+              <Button
+                onClick={onClose}
+                variant="outline"
+                className="px-2.5 sm:px-3 py-1.5 h-8 sm:h-9 text-xs sm:text-sm shrink-0"
+              >
+                Đóng
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar">
+            {selectedTable && (
+              <Badge variant="outline" className="text-[11px] sm:text-xs whitespace-nowrap shrink-0 border-indigo-300 text-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
+                Đang chọn: {selectedTable['Tên bàn']}
+              </Badge>
+            )}
+            <p className="hidden sm:block text-xs text-gray-500 dark:text-slate-400 truncate">
               Chọn bàn để gọi món, xem giỏ hàng và theo dõi khách quét QR theo thời gian thực
             </p>
-          </div>
-          <div className="flex space-x-2">
-            {canTransfer && canTransferFromTable && (
-              <Button
-                onClick={onShowTransfer}
-                className="px-3 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 flex items-center space-x-1 text-sm shadow-sm"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"
-                    d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                </svg>
-                <span>Chuyển bàn</span>
-              </Button>
-            )}
-            <Button
-              onClick={onClose}
-              variant="outline"
-              className="px-3 py-2 text-sm"
-            >
-              Đóng
-            </Button>
           </div>
         </div>
 
@@ -461,71 +469,151 @@ export const TableModal: React.FC<TableModalProps> = ({
           })}
         </div>
 
-        {/* Thanh lọc Trạng thái + Sắp xếp A-Z + Tìm kiếm */}
-        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/60 border-b border-gray-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setFilterMode('all')}
-              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                filterMode === 'all'
-                  ? 'bg-slate-800 text-white shadow-sm dark:bg-indigo-600'
-                  : 'bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-gray-100'
-              }`}
-            >
-              Tất cả ({areaScopedTables.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('occupied')}
-              className={`px-2.5 py-1 text-xs rounded-lg font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                filterMode === 'occupied'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-50'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-              <span>Đang có đơn ({occupiedTables.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('empty')}
-              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                filterMode === 'empty'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50'
-              }`}
-            >
-              Bàn trống ({emptyTablesCount})
-            </button>
+        {/* Thanh lọc Trạng thái + Sắp xếp A-Z + Tìm kiếm — 1 hàng vuốt ngang mượt trên điện thoại */}
+        <div className="px-3 sm:px-4 py-2 bg-slate-50 dark:bg-slate-900/60 border-b border-gray-200 dark:border-slate-800 space-y-2">
+          <div className="flex items-center justify-between gap-2 overflow-x-auto hide-scrollbar">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setFilterMode('all')}
+                className={`px-2.5 py-1 text-xs rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  filterMode === 'all'
+                    ? 'bg-slate-800 text-white shadow-sm dark:bg-indigo-600'
+                    : 'bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-gray-100'
+                }`}
+              >
+                Tất cả ({areaScopedTables.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('occupied')}
+                className={`px-2.5 py-1 text-xs rounded-lg font-medium whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  filterMode === 'occupied'
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-50'
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                <span>Có đơn ({occupiedTables.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('empty')}
+                className={`px-2.5 py-1 text-xs rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  filterMode === 'empty'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50'
+                }`}
+              >
+                Trống ({emptyTablesCount})
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {canViewRevenue && occupiedTables.length > 0 && (
+                <span className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2 py-1 rounded-md font-medium hidden lg:inline whitespace-nowrap">
+                  Tạm tính chưa trả: <strong>{formatCurrency(totalUnpaidAmount)}</strong>
+                </span>
+              )}
+
+              {/* Nút bật/tắt Tìm kiếm & Sắp xếp trên màn hình điện thoại nhỏ */}
+              <button
+                type="button"
+                onClick={() => setShowMobileSearchSort((prev) => !prev)}
+                aria-expanded={showMobileSearchSort}
+                className="sm:hidden px-2 py-1 text-xs font-medium whitespace-nowrap shrink-0 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+              >
+                {showMobileSearchSort ? 'Ẩn lọc' : 'Tìm / Xếp'}
+              </button>
+
+              {/* Desktop inline sort & search */}
+              <div className="hidden sm:flex items-center gap-1 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-2 py-1">
+                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Xếp:</span>
+                <select
+                  aria-label="Chế độ sắp xếp bàn"
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as TableSortMode)}
+                  className="text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent focus:outline-none cursor-pointer"
+                >
+                  {TABLE_SORT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value} className="bg-white dark:bg-slate-900">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm tên bàn…"
+                aria-label="Tìm tên bàn"
+                className="hidden sm:block text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 w-40 text-slate-800 dark:text-slate-100"
+              />
+
+              {/* Nút chuyển đổi dạng Sơ đồ ⇄ Lưới (Grid) ⇄ Danh sách (List) */}
+              <div className="inline-flex items-center gap-0.5 shrink-0 bg-white dark:bg-slate-800 p-0.5 rounded-lg border border-gray-300 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => handleToggleViewMode('map')}
+                  className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    viewMode === 'map'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  }`}
+                  title="Xem bản đồ sơ đồ mặt bằng tương tác"
+                >
+                  <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline text-[11px]">Sơ đồ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleViewMode('grid')}
+                  className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    viewMode === 'grid'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  }`}
+                  title="Xem bàn dạng Lưới"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline text-[11px]">Lưới</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleViewMode('list')}
+                  className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    viewMode === 'list'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  }`}
+                  title="Xem bàn dạng Danh sách dễ bấm trên điện thoại"
+                >
+                  <List className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline text-[11px]">Danh sách</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end flex-wrap">
-            {canViewRevenue && occupiedTables.length > 0 && (
-              <span className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2 py-1 rounded-md font-medium hidden lg:inline">
-                Tạm tính chưa trả: <strong>{formatCurrency(totalUnpaidAmount)}</strong>
-              </span>
-            )}
-
-            {/* Nút bật/tắt Tìm kiếm & Sắp xếp trên màn hình điện thoại nhỏ */}
-            <button
-              type="button"
-              onClick={() => setShowMobileSearchSort((prev) => !prev)}
-              aria-expanded={showMobileSearchSort}
-              className="sm:hidden px-2 py-1 text-xs font-medium rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-            >
-              {showMobileSearchSort ? 'Ẩn lọc' : 'Tìm / Xếp'}
-            </button>
-
-            {/* Bộ chọn Sắp xếp A -> Z / Z -> A / Ưu tiên bàn có khách */}
-            <div className={`${showMobileSearchSort ? 'flex' : 'hidden sm:flex'} items-center gap-1 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-2 py-1`}>
-              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Xếp:</span>
+          {/* Thanh Tìm kiếm & Sắp xếp bung riêng trên mobile khi bấm "Tìm / Xếp" */}
+          {showMobileSearchSort && (
+            <div className="sm:hidden flex items-center gap-2 pt-1">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm tên bàn…"
+                aria-label="Tìm tên bàn trên điện thoại"
+                className="flex-1 min-w-0 text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-800 dark:text-slate-100"
+              />
               <select
-                aria-label="Chế độ sắp xếp bàn"
+                aria-label="Sắp xếp bàn trên điện thoại"
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as TableSortMode)}
-                className="text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent focus:outline-none cursor-pointer"
+                className="text-xs font-semibold px-2 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 shrink-0"
               >
                 {TABLE_SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value} className="bg-white dark:bg-slate-900">
@@ -534,59 +622,7 @@ export const TableModal: React.FC<TableModalProps> = ({
                 ))}
               </select>
             </div>
-
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm tên bàn…"
-              aria-label="Tìm tên bàn"
-              className={`${showMobileSearchSort ? 'block w-full' : 'hidden sm:block'} text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:flex-none sm:w-40 text-slate-800 dark:text-slate-100`}
-            />
-
-            {/* Nút chuyển đổi dạng Sơ đồ ⇄ Lưới (Grid) ⇄ Danh sách (List) cho Chọn Bàn */}
-            <div className="inline-flex items-center gap-0.5 bg-white dark:bg-slate-800 p-0.5 rounded-lg border border-gray-300 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => handleToggleViewMode('map')}
-                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                  viewMode === 'map'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                }`}
-                title="Xem bản đồ sơ đồ mặt bằng tương tác"
-              >
-                <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline text-[11px]">Sơ đồ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleViewMode('grid')}
-                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                  viewMode === 'grid'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                }`}
-                title="Xem bàn dạng Lưới"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline text-[11px]">Lưới</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleViewMode('list')}
-                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                }`}
-                title="Xem bàn dạng Danh sách dễ bấm trên điện thoại"
-              >
-                <List className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline text-[11px]">Danh sách</span>
-              </button>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Tables Content: Chia nhóm theo Khu vực khi chọn "Tất cả", hoặc hiển thị 1 Khu vực cụ thể */}
@@ -829,8 +865,8 @@ const TableCard: React.FC<TableCardProps> = memo(({
 
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-1 text-[11px] text-gray-500 dark:text-slate-400">
-            <span>Sức chứa: {table['Sức chứa tối đa'] || '4'} khách</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-300 font-medium">
+            <span className="whitespace-nowrap">{table['Sức chứa tối đa'] || '4'} khách</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap shrink-0">
               {areaName}
             </span>
           </div>

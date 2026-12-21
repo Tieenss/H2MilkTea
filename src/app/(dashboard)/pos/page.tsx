@@ -1060,8 +1060,8 @@ export default function POSPage() {
         </div>
       </div>
 
-      {/* FLOATING BOTTOM CART BAR trên Điện thoại & Máy tính bảng dọc (< 1024px) */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_20px_-4px_rgba(0,0,0,0.12)] px-2.5 pt-2 safe-bottom-bar">
+      {/* FLOATING BOTTOM CART BAR trên Điện thoại (ngồi ngay trên Bottom Nav) & Máy tính bảng dọc (< 1024px) */}
+      <div className="lg:hidden fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_20px_-4px_rgba(0,0,0,0.12)] px-2.5 py-2 md:safe-bottom-bar">
         <div className="flex items-center justify-between gap-2 max-w-3xl mx-auto">
           {/* Thông tin Số lượng món, Bàn đang chọn & Tổng tiền (Bấm để mở Drawer Giỏ hàng) */}
           <button
