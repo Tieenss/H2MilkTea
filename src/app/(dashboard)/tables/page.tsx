@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { MapPin, Plus, Search, X, Layers, Compass, ArrowUpDown, LayoutGrid, List, Edit2, Trash2 } from 'lucide-react';
+import { MapPin, Plus, Search, X, Layers, Compass, ArrowUpDown, LayoutGrid, List, Edit2, Trash2, Map as MapIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -27,6 +27,7 @@ import { TableCard } from './components/TableCard';
 import { TableForm } from './components/TableForm';
 import { BulkQRCodeGenerator } from './components/BulkQRCodeGenerator';
 import { BulkAddTablesDialog } from './components/BulkAddTablesDialog';
+import { TableFloorPlanEditor } from './components/TableFloorPlanEditor';
 import type { Table, TableFormData } from './types/table';
 import {
   INITIAL_TABLE_FORM_DATA,
@@ -51,11 +52,13 @@ export default function TablePage() {
   const isQrOrderEnabled = isFeatureEnabled('module_qr_order');
   const {
     tables,
+    floorPlanLayouts,
     addTable,
     bulkAddTables,
     updateTable,
     deleteTable,
     generateTableId,
+    applySavedFloorPlan,
     loading
   } = useTables();
 
@@ -71,7 +74,7 @@ export default function TablePage() {
   const [capacityFilter, setCapacityFilter] = useState<string>('all');
   const [areaFilter, setAreaFilter] = useState<string>('Tất cả');
   const [sortMode, setSortMode] = useState<TableSortMode>('name-asc');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'map' | 'grid' | 'list'>('grid');
 
   // Bulk add states & initial config
   const [isBulkDialogOpen, setIsBulkDialogOpen] = useState(false);
@@ -241,6 +244,48 @@ export default function TablePage() {
     return AREA_DISPLAY_ORDER.filter((a) => !populated.has(a));
   }, [areaFilter, areaGroups]);
 
+  const availableAreaTabs = useMemo(() => {
+    const areaCounts = new Map<string, number>();
+    for (const t of tables) {
+      const area = detectTableArea(t['Tên bàn'], t['Khu vực']);
+      areaCounts.set(area, (areaCounts.get(area) || 0) + 1);
+    }
+    const ordered: string[] = [];
+    for (const known of AREA_DISPLAY_ORDER) {
+      if ((areaCounts.get(known) || 0) > 0) ordered.push(known);
+    }
+    for (const extra of areaCounts.keys()) {
+      if (!ordered.includes(extra)) ordered.push(extra);
+    }
+    if (ordered.length === 0) {
+      return DEFAULT_AREAS;
+    }
+    return ['Tất cả', ...ordered];
+  }, [tables]);
+
+  const activeMapArea = useMemo(() => {
+    if (areaFilter !== 'Tất cả') return areaFilter;
+    return availableAreaTabs.find((a) => a !== 'Tất cả') || 'Tầng 1';
+  }, [areaFilter, availableAreaTabs]);
+
+  const activeMapAreaTables = useMemo(
+    () =>
+      tables.filter(
+        (t) => detectTableArea(t['Tên bàn'], t['Khu vực']) === activeMapArea
+      ),
+    [tables, activeMapArea]
+  );
+
+  const handleSelectViewMode = (mode: 'map' | 'grid' | 'list') => {
+    setViewMode(mode);
+    if (mode === 'map' && areaFilter === 'Tất cả') {
+      const firstArea = availableAreaTabs.find((a) => a !== 'Tất cả');
+      if (firstArea) {
+        setAreaFilter(firstArea);
+      }
+    }
+  };
+
   // Group tables by status for summary bar
   const tablesByStatus = useMemo(() => {
     const grouped = {
@@ -362,32 +407,30 @@ export default function TablePage() {
           <Compass className="h-3.5 w-3.5 text-indigo-500" />
           Khu vực:
         </span>
-        {DEFAULT_AREAS.map((area) => {
+        {availableAreaTabs.map((area) => {
           const isSelected = areaFilter === area;
           const count = area === 'Tất cả'
             ? tables.length
             : tables.filter(t => detectTableArea(t['Tên bàn'], t['Khu vực']) === area).length;
+          const meta = area !== 'Tất cả' ? getAreaMeta(area) : null;
           return (
             <button
               key={area}
               type="button"
               onClick={() => setAreaFilter(area)}
               className={cn(
-                "px-3 py-1.5 text-xs rounded-lg font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer",
+                "px-3 py-1.5 text-xs rounded-lg font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer",
                 isSelected
                   ? "bg-indigo-600 text-white shadow-sm"
                   : "bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               )}
             >
               <span>
-                {area === 'Phòng hát' && '🎤 '}
-                {area === 'Quầy' && '☕ '}
-                {area === 'Vườn' && '🌿 '}
-                {area === 'Mang về' && '🛍️ '}
+                {meta ? `${meta.emoji} ` : ''}
                 {area}
               </span>
               <span className={cn(
-                "text-[10px] px-1.5 py-0.2 rounded-full",
+                "text-[10px] px-1.5 py-0.2 rounded-full tabular-nums",
                 isSelected ? "bg-white/25 text-white" : "bg-black/5 dark:bg-white/10 text-gray-500 dark:text-slate-400"
               )}>
                 {count}
@@ -409,28 +452,41 @@ export default function TablePage() {
           <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
             <button
               type="button"
-              onClick={() => setViewMode('grid')}
-              className={`px-2 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+              onClick={() => handleSelectViewMode('map')}
+              className={`px-2 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                viewMode === 'map'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+              title="Thiết kế Sơ đồ mặt bằng kéo thả"
+            >
+              <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Sơ đồ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectViewMode('grid')}
+              className={`px-2 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                 viewMode === 'grid'
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
               title="Xem dạng Lưới"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
+              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Lưới</span>
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('list')}
-              className={`px-2 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+              onClick={() => handleSelectViewMode('list')}
+              className={`px-2 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                 viewMode === 'list'
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
               title="Xem dạng Danh sách gọn"
             >
-              <List className="w-3.5 h-3.5" />
+              <List className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Danh sách</span>
             </button>
           </div>
@@ -519,7 +575,16 @@ export default function TablePage() {
         </CardContent>
       </Card>
 
-      {/* Tables Grid: Chia nhóm theo Khu vực khi chọn "Tất cả" */}
+      {/* Chế độ Sơ đồ mặt bằng kéo thả hoặc Lưới/Danh sách */}
+      {viewMode === 'map' ? (
+        <TableFloorPlanEditor
+          areaName={activeMapArea}
+          areaTables={activeMapAreaTables}
+          layout={floorPlanLayouts[activeMapArea] || null}
+          canEdit={isAdmin || isManager}
+          onSaved={applySavedFloorPlan}
+        />
+      ) : (
       <div className="space-y-6">
         {filteredTables.length === 0 ? (
           <Card>
@@ -743,6 +808,7 @@ export default function TablePage() {
           </section>
         )}
       </div>
+      )}
 
       {/* Summary */}
       <Card>

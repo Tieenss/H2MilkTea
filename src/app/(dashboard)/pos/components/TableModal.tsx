@@ -1,13 +1,35 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, memo } from 'react';
-import { ArrowUpDown, LayoutGrid, List } from 'lucide-react';
+import { ArrowUpDown, LayoutGrid, List, Map as MapIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { formatCurrency } from '../utils/formatters';
 import type { Table, CartItem } from '../types/pos';
 import type { TablePresenceSummary } from '@/hooks/useTablePresence';
+import authUtils from '@/utils/authUtils';
+import {
+  FloorPlanCanvas,
+  FloorPlanFixtureNode,
+  FloorPlanLegend,
+  FloorPlanTableNode,
+  DEFAULT_CANVAS_HEIGHT,
+  DEFAULT_CANVAS_WIDTH,
+  DEFAULT_GRID_SIZE,
+  getDefaultTableShape,
+  getDefaultTableSize,
+  normalizeRotation,
+  type FloorPlanAreaLayout,
+  type FloorPlanTableItem,
+  type FloorPlanTableStatus,
+  type TableShape,
+} from '@/components/floor-plan';
+import {
+  autoLayoutTables,
+  readFloorPlanCache,
+  writeFloorPlanCache,
+} from '@/lib/pos/floorPlanSnap';
 import {
   detectTableArea,
   AREA_DISPLAY_ORDER,
@@ -41,21 +63,66 @@ export const TableModal: React.FC<TableModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedArea, setSelectedArea] = useState<string>('Tất cả');
   const [sortMode, setSortMode] = useState<TableSortMode>('name-asc');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'map' | 'grid' | 'list'>('grid');
+  const [floorPlanLayouts, setFloorPlanLayouts] = useState<Record<string, FloorPlanAreaLayout>>({});
+  const [canViewRevenue, setCanViewRevenue] = useState(false);
 
   useEffect(() => {
+    const user = authUtils.getUserData();
+    const role = String(user?.['Phân quyền'] || '');
+    setCanViewRevenue(role === 'Admin' || role === 'Quản lý');
+
     try {
       const saved = localStorage.getItem('h2_pos_table_view_mode');
-      if (saved === 'grid' || saved === 'list') {
+      if (saved === 'map' || saved === 'grid' || saved === 'list') {
         setViewMode(saved);
       }
     } catch {
       // ignore
     }
+
+    // Stale-While-Revalidate: nạp cache layout tức thì rồi đồng bộ ngầm
+    const cached = readFloorPlanCache();
+    if (Object.keys(cached).length > 0) {
+      setFloorPlanLayouts(cached);
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/tables/floor-plan', {
+          method: 'GET',
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const payload = await res.json();
+        const list: FloorPlanAreaLayout[] = Array.isArray(payload?.layouts) ? payload.layouts : [];
+        const map: Record<string, FloorPlanAreaLayout> = {};
+        list.forEach((layout) => {
+          if (layout?.area_name) map[layout.area_name] = layout;
+        });
+        if (!cancelled) {
+          setFloorPlanLayouts(map);
+          writeFloorPlanCache(map);
+        }
+      } catch {
+        // Giữ cache hiện tại nếu mất mạng
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleToggleViewMode = (mode: 'grid' | 'list') => {
+  const handleToggleViewMode = (mode: 'map' | 'grid' | 'list') => {
     setViewMode(mode);
+    if (mode === 'map' && selectedArea === 'Tất cả') {
+      const firstRealArea = availableAreaTabs.find((a) => a !== 'Tất cả');
+      if (firstRealArea) {
+        setSelectedArea(firstRealArea);
+      }
+    }
     try {
       localStorage.setItem('h2_pos_table_view_mode', mode);
     } catch {
@@ -156,6 +223,121 @@ export const TableModal: React.FC<TableModalProps> = ({
 
   const selectedTable = tables.find(t => t.IDBAN === selectedTableId);
   const canTransferFromTable = selectedTable && selectedTable['Tên bàn'] !== 'Khách mua về';
+
+  const activeMapArea = useMemo(() => {
+    if (selectedArea !== 'Tất cả') return selectedArea;
+    return availableAreaTabs.find((a) => a !== 'Tất cả') || 'Tầng 1';
+  }, [selectedArea, availableAreaTabs]);
+
+  // Đồng bộ tab khu vực khi đang ở chế độ Sơ đồ (tránh highlight 'Tất cả' trong khi bản đồ hiển thị 1 khu vực)
+  useEffect(() => {
+    if (viewMode === 'map' && selectedArea === 'Tất cả') {
+      const firstRealArea = availableAreaTabs.find((a) => a !== 'Tất cả');
+      if (firstRealArea) {
+        setSelectedArea(firstRealArea);
+      }
+    }
+  }, [viewMode, selectedArea, availableAreaTabs]);
+
+  const activeAreaLayout = floorPlanLayouts[activeMapArea] || null;
+
+  const mapTableItems = useMemo<FloorPlanTableItem[]>(() => {
+    const areaTables = filteredTables.filter(
+      (t) => detectTableArea(t['Tên bàn'], t['Khu vực']) === activeMapArea
+    );
+    const canvasWidth = activeAreaLayout?.canvas_width || DEFAULT_CANVAS_WIDTH;
+    const canvasHeight = activeAreaLayout?.canvas_height || DEFAULT_CANVAS_HEIGHT;
+    const gridSize = activeAreaLayout?.grid_size || DEFAULT_GRID_SIZE;
+
+    const prepared = areaTables.map((t) => {
+      const capacity = Math.max(1, Number(t['Sức chứa tối đa']) || 4);
+      const rawShape = t.shape;
+      const shape: TableShape =
+        rawShape === 'square' || rawShape === 'circle' || rawShape === 'rect' || rawShape === 'bar'
+          ? rawShape
+          : getDefaultTableShape(capacity, t['Khu vực'] || activeMapArea);
+      const defaultSize = getDefaultTableSize(capacity, shape);
+      const width = t.width && Number.isFinite(Number(t.width)) ? Number(t.width) : defaultSize.width;
+      const height = t.height && Number.isFinite(Number(t.height)) ? Number(t.height) : defaultSize.height;
+      const posX = t.pos_x !== undefined && t.pos_x !== null && Number.isFinite(Number(t.pos_x)) ? Number(t.pos_x) : null;
+      const posY = t.pos_y !== undefined && t.pos_y !== null && Number.isFinite(Number(t.pos_y)) ? Number(t.pos_y) : null;
+
+      return { table: t, capacity, shape, width, height, posX, posY };
+    });
+
+    const placed = prepared.filter((p) => p.posX !== null && p.posY !== null);
+    const unplaced = prepared.filter((p) => p.posX === null || p.posY === null);
+
+    const maxPlacedBottom = placed.reduce(
+      (max, p) => Math.max(max, (p.posY as number) + p.height),
+      0
+    );
+    const fallbackStartY = placed.length > 0 ? Math.min(canvasHeight - 120, maxPlacedBottom + 32) : 40;
+    const fallbackPositions =
+      unplaced.length > 0
+        ? autoLayoutTables(
+            unplaced.map((u) => ({ id: u.table.IDBAN, width: u.width, height: u.height })),
+            { canvasWidth, canvasHeight, gridSize, startY: Math.max(40, fallbackStartY) }
+          )
+        : {};
+
+    return prepared.map((p) => {
+      const items = getTableCart(p.table);
+      const hasOrder = items.length > 0 || p.table['Trạng thái sử dụng'] === 'Đang sử dụng';
+      const isCurrent = selectedTableId === p.table.IDBAN || selectedTableId === p.table['Tên bàn'];
+      const rawStatus = String(p.table['Trạng thái'] || '').trim();
+      const isMaintenance = rawStatus === 'Bảo trì' || rawStatus === 'Ngưng sử dụng' || rawStatus === 'Ngừng hoạt động';
+
+      let status: FloorPlanTableStatus = 'empty';
+      if (isMaintenance) status = 'maintenance';
+      else if (hasOrder) status = 'occupied';
+      else if (isCurrent) status = 'selected';
+
+      const presence = presenceByTable?.get(p.table.IDBAN);
+      const activeStaffName =
+        presence?.cashiers && presence.cashiers.length > 0
+          ? presence.cashiers[0]
+          : presence?.customerCount && presence.customerCount > 0
+          ? `${presence.customerCount} khách QR`
+          : undefined;
+
+      const coords =
+        p.posX !== null && p.posY !== null
+          ? { x: p.posX, y: p.posY }
+          : fallbackPositions[p.table.IDBAN] || { x: 40, y: 40 };
+
+      return {
+        id: p.table.IDBAN,
+        name: p.table['Tên bàn'] || p.table.IDBAN,
+        area: p.table['Khu vực'] || activeMapArea,
+        capacity: p.capacity,
+        status,
+        x: coords.x,
+        y: coords.y,
+        width: p.width,
+        height: p.height,
+        shape: p.shape,
+        rotation: normalizeRotation(p.table.rotation),
+        itemCount: items.reduce((sum, it) => sum + it.quantity, 0),
+        estimatedTotal: hasOrder ? calculateTotal(items) : 0,
+        activeStaffName,
+        isSelected: isCurrent,
+        isOtherStaffActive: Boolean(activeStaffName),
+      };
+    });
+  }, [filteredTables, activeMapArea, activeAreaLayout, getTableCart, selectedTableId, presenceByTable]);
+
+  const mapLegendCounts = useMemo(() => {
+    let empty = 0;
+    let occupied = 0;
+    let maintenance = 0;
+    mapTableItems.forEach((item) => {
+      if (item.status === 'maintenance') maintenance++;
+      else if (item.status === 'occupied') occupied++;
+      else empty++;
+    });
+    return { empty, occupied, maintenance };
+  }, [mapTableItems]);
 
   const renderTableGrid = (tableList: Table[]) =>
     viewMode === 'grid' ? (
@@ -315,7 +497,7 @@ export const TableModal: React.FC<TableModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end flex-wrap">
-            {occupiedTables.length > 0 && (
+            {canViewRevenue && occupiedTables.length > 0 && (
               <span className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2 py-1 rounded-md font-medium hidden lg:inline">
                 Tạm tính chưa trả: <strong>{formatCurrency(totalUnpaidAmount)}</strong>
               </span>
@@ -344,35 +526,48 @@ export const TableModal: React.FC<TableModalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm tên bàn..."
-              className="text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 w-28 sm:w-40 text-slate-800 dark:text-slate-100"
+              className="text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 flex-1 min-w-[136px] sm:flex-none sm:w-40 text-slate-800 dark:text-slate-100"
             />
 
-            {/* Nút chuyển đổi dạng Lưới (Grid) ⇄ Danh sách (List) cho Chọn Bàn */}
+            {/* Nút chuyển đổi dạng Sơ đồ ⇄ Lưới (Grid) ⇄ Danh sách (List) cho Chọn Bàn */}
             <div className="inline-flex items-center gap-0.5 bg-white dark:bg-slate-800 p-0.5 rounded-lg border border-gray-300 dark:border-slate-700">
               <button
                 type="button"
+                onClick={() => handleToggleViewMode('map')}
+                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  viewMode === 'map'
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
+                title="Xem bản đồ sơ đồ mặt bằng tương tác"
+              >
+                <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline text-[11px]">Sơ đồ</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => handleToggleViewMode('grid')}
-                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   viewMode === 'grid'
                     ? 'bg-indigo-600 text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
                 title="Xem bàn dạng Lưới"
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
+                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline text-[11px]">Lưới</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleToggleViewMode('list')}
-                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                className={`p-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   viewMode === 'list'
                     ? 'bg-indigo-600 text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
                 title="Xem bàn dạng Danh sách dễ bấm trên điện thoại"
               >
-                <List className="w-3.5 h-3.5" />
+                <List className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline text-[11px]">Danh sách</span>
               </button>
             </div>
@@ -408,6 +603,36 @@ export const TableModal: React.FC<TableModalProps> = ({
                   </button>
                 )}
               </div>
+            </div>
+          ) : viewMode === 'map' ? (
+            <div className="space-y-3">
+              <FloorPlanCanvas
+                width={activeAreaLayout?.canvas_width || DEFAULT_CANVAS_WIDTH}
+                height={activeAreaLayout?.canvas_height || DEFAULT_CANVAS_HEIGHT}
+                gridSize={activeAreaLayout?.grid_size || DEFAULT_GRID_SIZE}
+                showGrid={false}
+                mode="view"
+                areaLabel={`Khu vực ${activeMapArea} • ${mapTableItems.length} bàn`}
+                topLeftSlot={<FloorPlanLegend counts={mapLegendCounts} />}
+              >
+                {(activeAreaLayout?.fixtures || []).map((fixture) => (
+                  <FloorPlanFixtureNode
+                    key={fixture.id}
+                    fixture={fixture}
+                    mode="view"
+                  />
+                ))}
+
+                {mapTableItems.map((tableItem) => (
+                  <FloorPlanTableNode
+                    key={tableItem.id}
+                    table={tableItem}
+                    mode="view"
+                    canViewRevenue={canViewRevenue}
+                    onSelect={(selected) => onSelectTable(selected.id)}
+                  />
+                ))}
+              </FloorPlanCanvas>
             </div>
           ) : selectedArea === 'Tất cả' ? (
             <>

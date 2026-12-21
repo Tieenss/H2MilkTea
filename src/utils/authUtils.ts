@@ -1535,6 +1535,7 @@ class AuthUtils {
       localStorage.removeItem('h2_session_id');
       localStorage.removeItem('h2_dashboard_active_tables_v1');
       localStorage.removeItem('h2_dashboard_tables_map_v1');
+      localStorage.removeItem('h2_floor_plan_layouts_v1');
 
       try {
         const keysToRemove: string[] = [];

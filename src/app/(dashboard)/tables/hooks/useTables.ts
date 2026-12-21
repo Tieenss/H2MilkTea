@@ -5,14 +5,71 @@ import toast from 'react-hot-toast';
 import type { Table, TableFormData } from '../types/table';
 import authUtils from '@/utils/authUtils';
 import { sortTables } from '../utils/constants';
+import type { FloorPlanAreaLayout, TablePositionPatch } from '@/components/floor-plan';
+import { readFloorPlanCache, writeFloorPlanCache } from '@/lib/pos/floorPlanSnap';
 
 export const useTables = () => {
   const [tables, setTables] = useState<Table[]>([]);
   const [loading, setLoading] = useState(true);
+  const [floorPlanLayouts, setFloorPlanLayouts] = useState<Record<string, FloorPlanAreaLayout>>({});
+
+  const fetchFloorPlanLayouts = useCallback(async () => {
+    const cached = readFloorPlanCache();
+    if (Object.keys(cached).length > 0) {
+      setFloorPlanLayouts(cached);
+    }
+    try {
+      const response = await fetch('/api/tables/floor-plan', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const list: FloorPlanAreaLayout[] = Array.isArray(payload?.layouts) ? payload.layouts : [];
+      const map: Record<string, FloorPlanAreaLayout> = {};
+      list.forEach((layout) => {
+        if (layout?.area_name) {
+          map[layout.area_name] = layout;
+        }
+      });
+      setFloorPlanLayouts(map);
+      writeFloorPlanCache(map);
+    } catch {
+      // Giữ cache hiện tại nếu chưa tải được
+    }
+  }, []);
+
+  const applySavedFloorPlan = useCallback(
+    (savedLayout: FloorPlanAreaLayout, patches: TablePositionPatch[]) => {
+      setFloorPlanLayouts((prev) => {
+        const next = { ...prev, [savedLayout.area_name]: savedLayout };
+        writeFloorPlanCache(next);
+        return next;
+      });
+      const patchMap = new Map(patches.map((p) => [p.IDBAN, p]));
+      setTables((prev) =>
+        prev.map((table) => {
+          const patch = patchMap.get(table.IDBAN);
+          if (!patch) return table;
+          return {
+            ...table,
+            pos_x: patch.pos_x,
+            pos_y: patch.pos_y,
+            width: patch.width ?? table.width,
+            height: patch.height ?? table.height,
+            shape: patch.shape ?? table.shape,
+            rotation: patch.rotation ?? table.rotation,
+          };
+        })
+      );
+    },
+    []
+  );
 
   useEffect(() => {
     fetchTables();
-  }, []);
+    fetchFloorPlanLayouts();
+  }, [fetchFloorPlanLayouts]);
 
   const fetchTables = useCallback(async () => {
     try {
@@ -167,11 +224,14 @@ export const useTables = () => {
   return {
     tables,
     loading,
+    floorPlanLayouts,
     addTable,
     bulkAddTables,
     updateTable,
     deleteTable,
     generateTableId,
-    fetchTables
+    fetchTables,
+    fetchFloorPlanLayouts,
+    applySavedFloorPlan
   };
 };

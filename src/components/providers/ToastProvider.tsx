@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Toaster, ToastBar, toast, Toast } from 'react-hot-toast';
+import { Toaster as SonnerToaster } from 'sonner';
 
 function SwipeableToastContent({
   t,
@@ -100,7 +101,9 @@ function SwipeableToastContent({
 
 export function ToastProvider() {
   return (
-    <Toaster
+    <>
+      <SonnerToaster position="top-right" richColors closeButton />
+      <Toaster
       position="top-right"
       toastOptions={{
         duration: 3500,
@@ -134,5 +137,6 @@ export function ToastProvider() {
         </ToastBar>
       )}
     </Toaster>
+    </>
   );
 }
