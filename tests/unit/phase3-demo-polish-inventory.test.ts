@@ -11,8 +11,8 @@ describe('Phase 3 (P0): Clean Demo Web, Unified Stock Valuation, Real BOM Foreca
     expect(src).not.toContain('15 Bàn &amp; QR');
     expect(src).not.toContain('53 Món • 129 BOM');
     expect(src).not.toContain('ERP ACID &amp; BOM 100%');
-    expect(src).toContain('liveMetrics.tablesCount');
-    expect(src).toContain('liveMetrics.bomCount');
+    expect(src).toContain('useTodayOrdersContext');
+    expect(src).toContain('/api/pos/cart-draft');
   });
 
   it('3.3: computeUnifiedMaterialStock thống nhất tồn kho, bỏ đơn đã hủy và phân biệt Sắp hết (ton > 0 && ton <= canhBao) vs Hết hàng (ton <= 0)', () => {

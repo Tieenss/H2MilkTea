@@ -1,165 +1,338 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import authUtils from '@/utils/authUtils';
 import { navigation, filterNavigationByFeatures, NavigationItem } from '@/lib/navigation';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
-import { 
-  Clock, 
-  Search, 
-  Star, 
-  Grid3X3, 
-  List,
-  Zap,
-  Users,
-  Settings,
+import { useTodayOrdersContext } from '@/context/TodayOrdersContext';
+import {
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Coffee,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Star,
   TrendingUp,
-  Activity ,
-  
+  UtensilsCrossed,
+  ArrowUpRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TodayOrdersCard } from '@/components/reports/TodayOrdersCard';
 import { ThemeIcon, useActiveTheme } from '@/components/common/ThemeIcon';
-import { isBomRequiredProduct } from '@/lib/inventory/bomHelpers';
+
+const ACTIVE_TABLES_CACHE_KEY = 'h2_dashboard_active_tables_v1';
+const TABLES_MAP_CACHE_KEY = 'h2_dashboard_tables_map_v1';
+const TABLES_MAP_TTL_MS = 10 * 60 * 1000; // 10 phút cache tên bàn để tránh gọi getAllBan() mỗi lần mở trang
+const POS_ACTIVE_TABLE_STORAGE_KEY = 'h2_pos_active_table_id';
+
+const PRIMARY_HREFS = [
+  '/pos',
+  '/kitchen',
+  '/orders',
+  '/tables',
+  '/khachhang',
+  '/reports',
+  '/reports/sales',
+];
+
+const currencyFormatter = new Intl.NumberFormat('vi-VN');
+
+interface RawCartItem {
+  quantity?: number;
+  price?: number;
+  unitPrice?: number;
+  toppingPrice?: number;
+  sizeAdjust?: number;
+  totalPrice?: number;
+}
+
+interface RawCartDraft {
+  table_id?: string;
+  cart?: RawCartItem[];
+  updated_at?: string;
+}
+
+interface ServingTableSummary {
+  tableId: string;
+  tableName: string;
+  itemCount: number;
+  estimatedTotal: number;
+  updatedAt?: string;
+}
+
+interface TablesMapCache {
+  updatedAt: number;
+  map: Record<string, string>;
+}
+
+function getAllNavigationItems(items: NavigationItem[]): NavigationItem[] {
+  const allItems: NavigationItem[] = [];
+  items.forEach((item) => {
+    if (!item.isGroup) {
+      allItems.push(item);
+    }
+    if (item.children) {
+      allItems.push(...item.children);
+    }
+  });
+  return allItems;
+}
+
+function estimateCartTotal(cart: RawCartItem[]): number {
+  return cart.reduce((sum, item) => {
+    const qty = Math.max(1, Number(item?.quantity) || 1);
+    const totalPrice = Number(item?.totalPrice);
+    if (Number.isFinite(totalPrice) && totalPrice > 0) {
+      return sum + totalPrice;
+    }
+    const unit =
+      Number(item?.price) ||
+      Number(item?.unitPrice) ||
+      0;
+    const extras = (Number(item?.toppingPrice) || 0) + (Number(item?.sizeAdjust) || 0);
+    return sum + (unit + extras) * qty;
+  }, 0);
+}
+
+function formatRelativeMinutes(iso?: string): string {
+  if (!iso) return 'Đang mở';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return 'Đang mở';
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 1) return 'Vừa cập nhật';
+  if (diffMin < 60) return `${diffMin} phút trước`;
+  const hours = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  return mins > 0 ? `${hours}g ${mins}p trước` : `${hours} giờ trước`;
+}
+
+function readCachedTablesMap(): TablesMapCache | null {
+  try {
+    const raw = localStorage.getItem(TABLES_MAP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as TablesMapCache;
+    if (parsed && typeof parsed.updatedAt === 'number' && parsed.map && typeof parsed.map === 'object') {
+      return parsed;
+    }
+  } catch {
+    // Bỏ qua lỗi đọc cache
+  }
+  return null;
+}
+
+function readCachedActiveTables(): ServingTableSummary[] {
+  try {
+    const raw = localStorage.getItem(ACTIVE_TABLES_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function resolveTableDisplayName(tableId: string, nameMap: Record<string, string>): string {
+  if (tableId === 'Khách mua về') return 'Mua về';
+  return nameMap[tableId] || tableId;
+}
 
 const DashboardPage = () => {
   const router = useRouter();
   const activeTheme = useActiveTheme();
   const { isFeatureEnabled } = useFeatureFlags();
-  const isBomEnabled = isFeatureEnabled('module_bom_recipe');
-  const isQrEnabled = isFeatureEnabled('module_qr_order');
-  const [loading, setLoading] = useState(true);
+  const { todayOrdersCount, todayRevenue, loading: ordersLoading, refetch: refetchOrders } = useTodayOrdersContext();
+
+  const [authReady, setAuthReady] = useState(false);
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [userData, setUserData] = useState<any>(null);
+  const [canViewRevenue, setCanViewRevenue] = useState(false);
+  const [userData, setUserData] = useState<Record<string, unknown> | null>(null);
+
+  const [servingTables, setServingTables] = useState<ServingTableSummary[]>([]);
+  const [tablesLoading, setTablesLoading] = useState(true);
+  const [tablesRefreshing, setTablesRefreshing] = useState(false);
+
+  const [showAllApps, setShowAllApps] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [favoriteApps, setFavoriteApps] = useState<string[]>([]);
-  const [liveMetrics, setLiveMetrics] = useState<{
-    tablesCount: number;
-    productsCount: number;
-    bomCount: number;
-    bomProductsCount: number;
-    loaded: boolean;
-  }>({
-    tablesCount: 0,
-    productsCount: 0,
-    bomCount: 0,
-    bomProductsCount: 0,
-    loaded: false,
-  });
+  const [todayLabel, setTodayLabel] = useState('');
 
+  // Kiểm tra đăng nhập & nạp cache tức thì (không delay setTimeout)
   useEffect(() => {
-    if (!isAdmin) return;
-    let cancelled = false;
-    (async () => {
+    setTodayLabel(
+      new Intl.DateTimeFormat('vi-VN', {
+        weekday: 'long',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }).format(new Date())
+    );
+
+    if (!authUtils.isAuthenticated()) {
+      router.push('/login?returnUrl=/dashboard');
+      return;
+    }
+
+    const user = authUtils.getUserData();
+    if (user) {
+      setUserData(user);
+      const permissions = String(user['Quyền View'] || '');
+      const userRole = String(user['Phân quyền'] || '');
+      const adminFlag = userRole === 'Admin';
+      setIsAdmin(adminFlag);
+      setCanViewRevenue(adminFlag || userRole === 'Quản lý');
+
+      if (adminFlag) {
+        const allItems = getAllNavigationItems(navigation);
+        setUserPermissions(allItems.map((nav) => nav.name));
+      } else {
+        const permissionList = permissions
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+        setUserPermissions(permissionList);
+      }
+
       try {
-        const [tablesRes, productsRes, bomRes] = await Promise.all([
-          authUtils.getAllBan(),
-          authUtils.getAllSanPham(),
-          isBomEnabled ? authUtils.getAllCauHinh() : Promise.resolve([]),
-        ]);
-        if (cancelled) return;
-        const tables = Array.isArray(tablesRes) ? tablesRes : [];
-        const products = Array.isArray(productsRes) ? productsRes : [];
-        const boms = Array.isArray(bomRes) ? bomRes : [];
-        const bomRequiredProducts = products.filter((p: any) => isBomRequiredProduct(p));
-        const activeBoms = boms.filter((b: any) => b?.['Trạng thái'] !== 'Ngừng hoạt động');
-        const bomProductIds = new Set(activeBoms.map((b: any) => String(b?.IDSP || '').trim()).filter(Boolean));
-        const coveredBomCount = bomRequiredProducts.filter((p: any) => bomProductIds.has(String(p?.IDSP || '').trim())).length;
-        setLiveMetrics({
-          tablesCount: tables.length,
-          productsCount: bomRequiredProducts.length > 0 ? bomRequiredProducts.length : products.length,
-          bomCount: activeBoms.length,
-          bomProductsCount: coveredBomCount,
-          loaded: true,
-        });
-      } catch {
-        // Giữ trạng thái fallback an toàn nếu chưa tải được
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdmin, isBomEnabled]);
-
-  useEffect(() => {
-    const checkAuth = () => {
-      if (!authUtils.isAuthenticated()) {
-        router.push('/login?returnUrl=/dashboard');
-        return;
-      }
-
-      const user = authUtils.getUserData();
-      if (user) {
-        setUserData(user);
-        const permissions = user['Quyền View'] || '';
-        const userRole = user['Phân quyền'] || '';
-
-        setIsAdmin(userRole === 'Admin');
-
-        if (userRole === 'Admin') {
-          // Admin có quyền xem tất cả
-          const allItems = getAllNavigationItems(navigation);
-          setUserPermissions(allItems.map(nav => nav.name));
-        } else {
-          // Người dùng khác chỉ xem theo quyền được cấp
-          const permissionList = permissions.split(',')
-            .map((item: string) => item.trim())
-            .filter(Boolean);
-          setUserPermissions(permissionList);
-        }
-
-        // Load favorite apps from localStorage
         const savedFavorites = localStorage.getItem(`favorites_${user.id || user.email}`);
         if (savedFavorites) {
-          setFavoriteApps(JSON.parse(savedFavorites));
+          const parsed = JSON.parse(savedFavorites);
+          if (Array.isArray(parsed)) setFavoriteApps(parsed);
+        }
+      } catch {
+        // Bỏ qua lỗi đọc favorites
+      }
+    }
+
+    // Stale-While-Revalidate: hiển thị ngay danh sách bàn đã cache (0ms)
+    const cachedTables = readCachedActiveTables();
+    if (cachedTables.length > 0) {
+      setServingTables(cachedTables);
+      setTablesLoading(false);
+    }
+
+    setAuthReady(true);
+  }, [router]);
+
+  const loadServingTables = useCallback(async (forceRefresh = false) => {
+    if (forceRefresh) {
+      setTablesRefreshing(true);
+    }
+
+    try {
+      const response = await fetch('/api/pos/cart-draft', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const payload = await response.json();
+      const drafts: RawCartDraft[] = Array.isArray(payload?.drafts) ? payload.drafts : [];
+      const activeDrafts = drafts.filter(
+        (draft) =>
+          typeof draft?.table_id === 'string' &&
+          draft.table_id.trim().length > 0 &&
+          Array.isArray(draft?.cart) &&
+          draft.cart.length > 0
+      );
+
+      // Chỉ gọi getAllBan() nếu cache tên bàn chưa có, đã cũ (>10 phút), hoặc có bàn lạ
+      const mapCache = readCachedTablesMap();
+      let nameMap = mapCache?.map || {};
+      const isMapStale = !mapCache || Date.now() - mapCache.updatedAt > TABLES_MAP_TTL_MS;
+      const hasUnknownTable = activeDrafts.some(
+        (draft) => draft.table_id && draft.table_id !== 'Khách mua về' && !nameMap[draft.table_id]
+      );
+
+      if (activeDrafts.length > 0 && (isMapStale || hasUnknownTable)) {
+        try {
+          const tablesRes = await authUtils.getAllBan();
+          const tables = Array.isArray(tablesRes) ? tablesRes : [];
+          const nextMap: Record<string, string> = {};
+          tables.forEach((t: Record<string, unknown>) => {
+            const id = String(t?.IDBAN || '').trim();
+            const name = String(t?.['Tên bàn'] || t?.IDBAN || '').trim();
+            if (id) nextMap[id] = name || id;
+          });
+          nameMap = nextMap;
+          localStorage.setItem(
+            TABLES_MAP_CACHE_KEY,
+            JSON.stringify({ updatedAt: Date.now(), map: nextMap })
+          );
+        } catch {
+          // Fallback về ID bàn nếu chưa lấy được danh sách tên bàn
         }
       }
 
-      setLoading(false);
-    };
+      const summaries: ServingTableSummary[] = activeDrafts
+        .map((draft) => {
+          const tableId = String(draft.table_id).trim();
+          const cart = Array.isArray(draft.cart) ? draft.cart : [];
+          const itemCount = cart.reduce((sum, item) => sum + Math.max(1, Number(item?.quantity) || 1), 0);
+          return {
+            tableId,
+            tableName: resolveTableDisplayName(tableId, nameMap),
+            itemCount,
+            estimatedTotal: estimateCartTotal(cart),
+            updatedAt: draft.updated_at,
+          };
+        })
+        .sort((a, b) => {
+          const ta = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+          const tb = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+          return tb - ta;
+        });
 
-    const timer = setTimeout(checkAuth, 100);
-    return () => clearTimeout(timer);
-  }, [router]);
-
-  // Hàm lấy tất cả navigation items (bao gồm cả children trong groups)
-  const getAllNavigationItems = (items: NavigationItem[]): NavigationItem[] => {
-    const allItems: NavigationItem[] = [];
-
-    items.forEach(item => {
-      // Thêm item chính (trừ khi là group)
-      if (!item.isGroup) {
-        allItems.push(item);
+      setServingTables(summaries);
+      try {
+        localStorage.setItem(ACTIVE_TABLES_CACHE_KEY, JSON.stringify(summaries));
+      } catch {
+        // Bỏ qua lỗi ghi cache
       }
+    } catch {
+      // Giữ nguyên cache hiện tại nếu mất mạng tạm thời
+    } finally {
+      setTablesLoading(false);
+      setTablesRefreshing(false);
+    }
+  }, []);
 
-      // Thêm children nếu có
-      if (item.children) {
-        allItems.push(...item.children);
-      }
-    });
+  useEffect(() => {
+    if (!authReady) return;
+    loadServingTables(false);
+  }, [authReady, loadServingTables]);
 
-    return allItems;
-  };
+  const handleOpenServingTable = useCallback((tableId: string) => {
+    try {
+      localStorage.setItem(POS_ACTIVE_TABLE_STORAGE_KEY, tableId);
+    } catch {
+      // Bỏ qua lỗi storage
+    }
+  }, []);
 
-  // Hàm lấy tất cả items có dashboard: true, đang bật theo Feature Flags và user có quyền xem
-  const getAllDashboardItems = useMemo(() => {
+  const handleRefreshAll = useCallback(() => {
+    loadServingTables(true);
+    refetchOrders();
+  }, [loadServingTables, refetchOrders]);
+
+  // Lọc toàn bộ ứng dụng theo feature flags & quyền
+  const allDashboardItems = useMemo(() => {
     const dashboardItems: NavigationItem[] = [];
     const activeNavigation = filterNavigationByFeatures(navigation, isFeatureEnabled);
 
-    activeNavigation.forEach(item => {
-      // Kiểm tra item chính
-      if (item.dashboard && !item.isGroup && (isAdmin || userPermissions.includes(item.name))) {
+    activeNavigation.forEach((item) => {
+      if (item.dashboard && !item.isGroup && item.href !== '/dashboard' && (isAdmin || userPermissions.includes(item.name))) {
         dashboardItems.push(item);
       }
-
-      // Kiểm tra children
       if (item.children) {
-        item.children.forEach(child => {
-          if (child.dashboard && (isAdmin || userPermissions.includes(child.name))) {
+        item.children.forEach((child) => {
+          if (child.dashboard && child.href !== '/dashboard' && (isAdmin || userPermissions.includes(child.name))) {
             dashboardItems.push(child);
           }
         });
@@ -169,387 +342,428 @@ const DashboardPage = () => {
     return dashboardItems;
   }, [isAdmin, userPermissions, isFeatureEnabled]);
 
-  // Filter items based on search term
-  const filteredItems = useMemo(() => {
-    if (!searchTerm) return getAllDashboardItems;
-    
-    return getAllDashboardItems.filter(item =>
-      item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (item.description && item.description.toLowerCase().includes(searchTerm.toLowerCase()))
+  // Tối đa 6 chức năng chính luôn hiển thị ngay
+  const primaryApps = useMemo(() => {
+    const picked: NavigationItem[] = [];
+    const seen = new Set<string>();
+
+    for (const href of PRIMARY_HREFS) {
+      if (picked.length >= 6) break;
+      const found = allDashboardItems.find((item) => item.href === href);
+      if (found && !seen.has(found.name)) {
+        seen.add(found.name);
+        picked.push(found);
+      }
+    }
+
+    if (picked.length < 6) {
+      for (const item of allDashboardItems) {
+        if (picked.length >= 6) break;
+        if (!seen.has(item.name) && (item.section === 'core' || favoriteApps.includes(item.name))) {
+          seen.add(item.name);
+          picked.push(item);
+        }
+      }
+    }
+
+    return picked;
+  }, [allDashboardItems, favoriteApps]);
+
+  // Các chức năng phụ ẩn mặc định (chỉ mount khi bấm mở rộng hoặc tìm kiếm)
+  const secondaryApps = useMemo(() => {
+    const primaryNames = new Set(primaryApps.map((item) => item.name));
+    return allDashboardItems.filter((item) => !primaryNames.has(item.name));
+  }, [allDashboardItems, primaryApps]);
+
+  const trimmedSearch = searchTerm.trim().toLowerCase();
+  const visibleSecondaryApps = useMemo(() => {
+    if (!trimmedSearch) return secondaryApps;
+    return allDashboardItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(trimmedSearch) ||
+        (item.description && item.description.toLowerCase().includes(trimmedSearch))
     );
-  }, [getAllDashboardItems, searchTerm]);
+  }, [allDashboardItems, secondaryApps, trimmedSearch]);
 
-  // Separate favorite and regular items
-  const { favoriteItems, regularItems } = useMemo(() => {
-    const favorites = filteredItems.filter(item => favoriteApps.includes(item.name));
-    const regular = filteredItems.filter(item => !favoriteApps.includes(item.name));
-    return { favoriteItems: favorites, regularItems: regular };
-  }, [filteredItems, favoriteApps]);
+  const isExpanded = showAllApps || trimmedSearch.length > 0;
 
-  // Toggle favorite
-  const toggleFavorite = (itemName: string) => {
-    const newFavorites = favoriteApps.includes(itemName)
-      ? favoriteApps.filter(name => name !== itemName)
-      : [...favoriteApps, itemName];
-    
-    setFavoriteApps(newFavorites);
-    
-    // Save to localStorage
-    if (userData) {
-      localStorage.setItem(`favorites_${userData.id || userData.email}`, JSON.stringify(newFavorites));
-    }
-  };
+  const totalPendingRevenue = useMemo(
+    () => servingTables.reduce((sum, t) => sum + t.estimatedTotal, 0),
+    [servingTables]
+  );
 
-  const getModuleAccentColors = (item: NavigationItem) => {
-    const href = item.href || '';
-    if (href.startsWith('/pos') || href.startsWith('/orders') || href.startsWith('/tables')) {
-      return {
-        bg: 'bg-theme-soft',
-        border: 'border-theme-subtle',
-        iconText: 'text-theme-primary',
-      };
-    }
-    if (href.startsWith('/menu') || href.startsWith('/inventory') || href.startsWith('/manufacturing')) {
-      return {
-        bg: 'bg-theme-soft',
-        border: 'border-theme-subtle',
-        iconText: 'text-theme-accent',
-      };
-    }
-    return {
-      bg: 'bg-stone-100 dark:bg-slate-800',
-      border: 'border-theme-subtle',
-      iconText: 'text-stone-900 dark:text-slate-200',
-    };
-  };
+  const averageOrderValue = useMemo(() => {
+    if (!todayOrdersCount || todayOrdersCount <= 0) return 0;
+    return Math.round(todayRevenue / todayOrdersCount);
+  }, [todayOrdersCount, todayRevenue]);
 
-  const renderAppCard = (item: NavigationItem, isFavorite = false) => {
-    const accent = getModuleAccentColors(item);
-    
-    if (viewMode === 'list') {
-      return (
-        <div
-          key={`${item.name}-${item.href}`}
-          className="flex items-center p-4 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary shadow-theme-card transition-colors duration-200 group"
-        >
-          <div 
-            className={cn(
-              "w-10 h-10 border flex items-center justify-center mr-4 transition-colors",
-              activeTheme.iconContainerClass,
-              accent.bg,
-              accent.border,
-              accent.iconText
-            )}
-          >
-            <ThemeIcon href={item.href} itemName={item.name} className="w-5 h-5" />
-          </div>
-          
-          <div className="flex-1 min-w-0">
-            <Link href={item.href || '#'} className="block">
-              <h3 className="font-semibold text-stone-900 dark:text-white group-hover:text-theme-primary transition-colors">
-                {item.name}
-              </h3>
-              {item.description && (
-                <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5 truncate">{item.description}</p>
-              )}
-            </Link>
-          </div>
+  const toggleFavorite = useCallback(
+    (itemName: string) => {
+      setFavoriteApps((prev) => {
+        const next = prev.includes(itemName)
+          ? prev.filter((name) => name !== itemName)
+          : [...prev, itemName];
+        if (userData) {
+          try {
+            localStorage.setItem(`favorites_${userData.id || userData.email}`, JSON.stringify(next));
+          } catch {
+            // Bỏ qua lỗi ghi storage
+          }
+        }
+        return next;
+      });
+    },
+    [userData]
+  );
 
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              aria-label={isFavorite ? `Bỏ yêu thích ${item.name}` : `Thêm ${item.name} vào yêu thích`}
-              onClick={() => toggleFavorite(item.name)}
-              className={cn(
-                "p-2 rounded-lg transition-colors",
-                isFavorite 
-                  ? "text-amber-600 hover:text-amber-700" 
-                  : "text-stone-400 hover:text-amber-600"
-              )}
-            >
-              <Star className={cn("w-4 h-4", isFavorite && "fill-current")} />
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    // Grid view — Unified Theme Tactile Cards (Synced with activeTheme radius, shadow & ThemeIcon)
+  const renderAppTile = (item: NavigationItem, compact = false) => {
+    const isFav = favoriteApps.includes(item.name);
     return (
       <div key={`${item.name}-${item.href}`} className="relative group">
         <Link
           href={item.href || '#'}
-          className="flex flex-col items-center p-4 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary shadow-theme-card transition-colors duration-200 h-full"
+          className={cn(
+            'flex items-center gap-3 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors',
+            compact ? 'p-3' : 'p-3.5'
+          )}
         >
-          <div 
+          <div
             className={cn(
-              "w-12 h-12 border flex items-center justify-center mb-3 relative transition-colors",
-              activeTheme.iconContainerClass,
-              accent.bg,
-              accent.border,
-              accent.iconText
+              'w-10 h-10 shrink-0 border flex items-center justify-center bg-theme-soft border-theme-subtle text-theme-primary',
+              activeTheme.iconContainerClass
             )}
           >
-            <ThemeIcon href={item.href} itemName={item.name} className="w-6 h-6" />
+            <ThemeIcon href={item.href} itemName={item.name} className="w-5 h-5" aria-hidden="true" />
           </div>
-          <span className="text-sm font-semibold text-stone-800 dark:text-slate-100 text-center leading-tight group-hover:text-theme-primary transition-colors">
-            {item.name}
-          </span>
-          {item.description && (
-            <span className="text-xs text-stone-500 dark:text-slate-400 text-center mt-1 line-clamp-2">
-              {item.description}
-            </span>
-          )}
+          <div className="min-w-0 flex-1 pr-6">
+            <div className="text-sm font-semibold text-stone-900 dark:text-slate-100 truncate group-hover:text-theme-primary transition-colors">
+              {item.name}
+            </div>
+            {!compact && item.description && (
+              <p className="text-xs text-stone-500 dark:text-slate-400 truncate mt-0.5">
+                {item.description}
+              </p>
+            )}
+          </div>
         </Link>
-        
-        <button
-          type="button"
-          aria-label={isFavorite ? `Bỏ yêu thích ${item.name}` : `Thêm ${item.name} vào yêu thích`}
-          onClick={() => toggleFavorite(item.name)}
-          className={cn(
-            "absolute top-2 right-2 p-1.5 rounded-lg transition-opacity opacity-0 group-hover:opacity-100",
-            isFavorite 
-              ? "text-amber-600 opacity-100" 
-              : "text-stone-400 hover:text-amber-600"
-          )}
-        >
-          <Star className={cn("w-4 h-4", isFavorite && "fill-current")} />
-        </button>
+
+        {!compact && (
+          <button
+            type="button"
+            aria-label={isFav ? `Bỏ yêu thích ${item.name}` : `Thêm ${item.name} vào yêu thích`}
+            onClick={() => toggleFavorite(item.name)}
+            className={cn(
+              'absolute top-2.5 right-2.5 p-1.5 rounded-lg transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary',
+              isFav
+                ? 'text-amber-500 opacity-100'
+                : 'text-stone-400 hover:text-amber-500 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100'
+            )}
+          >
+            <Star className={cn('w-4 h-4', isFav && 'fill-current')} aria-hidden="true" />
+          </button>
+        )}
       </div>
     );
   };
 
-  if (loading) {
-    return (
-      <div className="h-[calc(100vh-2rem)] flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-6 space-y-6 mx-auto">
-      {/* Search and Controls */}
-      <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+    <div className="p-4 sm:p-6 space-y-6 mx-auto max-w-7xl">
+      {/* Header gọn & hành động chính */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-gray-800 mb-1">Tất cả ứng dụng</h2>
-          <p className="text-sm text-gray-500">
-            {filteredItems.length} ứng dụng
-            {!isAdmin && (
-              <span className="ml-2 text-xs text-blue-600">
-                (theo quyền của bạn)
+          <h1 className="text-xl sm:text-2xl font-bold text-stone-900 dark:text-white tracking-tight">
+            Tổng quan ca hôm nay
+          </h1>
+          <p className="text-sm text-stone-500 dark:text-slate-400 mt-0.5 capitalize">
+            {todayLabel || 'Đang tải…'}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleRefreshAll}
+            aria-label="Làm mới số liệu hôm nay"
+            disabled={tablesRefreshing}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-theme-subtle bg-white dark:bg-slate-900 text-stone-700 dark:text-slate-200 hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors disabled:opacity-60"
+          >
+            <RefreshCw className={cn('w-4 h-4', tablesRefreshing && 'animate-spin')} aria-hidden="true" />
+            <span className="hidden sm:inline">Làm mới</span>
+          </button>
+
+          <Link
+            href="/tables"
+            className="inline-flex items-center justify-center px-3.5 py-2 text-sm font-medium rounded-lg border border-theme-subtle bg-white dark:bg-slate-900 text-stone-800 dark:text-slate-100 hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors"
+          >
+            Sơ đồ bàn
+          </Link>
+
+          <Link
+            href="/pos"
+            className="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold rounded-lg bg-theme-primary text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-theme-primary transition-opacity"
+          >
+            Mở POS
+          </Link>
+        </div>
+      </header>
+
+      {/* 3 KPI cốt lõi (không jargon kỹ thuật) */}
+      <section aria-label="Tóm tắt doanh thu và phục vụ hôm nay" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Link
+          href={canViewRevenue ? '/reports' : '/orders'}
+          className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-medium text-stone-600 dark:text-slate-300">
+              {canViewRevenue ? 'Doanh thu hôm nay' : 'Tình trạng ca'}
+            </span>
+            <TrendingUp className="w-4 h-4 text-theme-primary" aria-hidden="true" />
+          </div>
+          {ordersLoading && todayRevenue === 0 ? (
+            <div className="h-8 w-32 rounded bg-stone-200 dark:bg-slate-800 animate-pulse" />
+          ) : canViewRevenue ? (
+            <>
+              <div className="text-2xl font-bold text-stone-900 dark:text-white tabular-nums">
+                {currencyFormatter.format(Math.round(todayRevenue))} ₫
+              </div>
+              <p className="text-xs text-stone-500 dark:text-slate-400 mt-1 tabular-nums">
+                {averageOrderValue > 0
+                  ? `Trung bình ${currencyFormatter.format(averageOrderValue)} ₫ / đơn`
+                  : 'Chưa phát sinh đơn thanh toán'}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="text-2xl font-bold text-stone-900 dark:text-white">Đang mở ca</div>
+              <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
+                Xem chi tiết đơn trong mục Đơn hàng
+              </p>
+            </>
+          )}
+        </Link>
+
+        <Link
+          href="/orders"
+          className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-medium text-stone-600 dark:text-slate-300">
+              Đơn hàng hôm nay
+            </span>
+            <ShoppingBag className="w-4 h-4 text-theme-primary" aria-hidden="true" />
+          </div>
+          {ordersLoading && todayOrdersCount === 0 ? (
+            <div className="h-8 w-20 rounded bg-stone-200 dark:bg-slate-800 animate-pulse" />
+          ) : (
+            <>
+              <div className="text-2xl font-bold text-stone-900 dark:text-white tabular-nums">
+                {currencyFormatter.format(todayOrdersCount)} đơn
+              </div>
+              <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
+                Bấm để tra cứu lịch sử hóa đơn
+              </p>
+            </>
+          )}
+        </Link>
+
+        <Link
+          href="/tables"
+          className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-medium text-stone-600 dark:text-slate-300">
+              Bàn đang phục vụ
+            </span>
+            <Coffee className="w-4 h-4 text-theme-primary" aria-hidden="true" />
+          </div>
+          {tablesLoading ? (
+            <div className="h-8 w-24 rounded bg-stone-200 dark:bg-slate-800 animate-pulse" />
+          ) : (
+            <>
+              <div className="text-2xl font-bold text-stone-900 dark:text-white tabular-nums">
+                {servingTables.length} bàn
+              </div>
+              <p className="text-xs text-stone-500 dark:text-slate-400 mt-1 tabular-nums">
+                {servingTables.length > 0 && canViewRevenue
+                  ? `Tạm tính ${currencyFormatter.format(Math.round(totalPendingRevenue))} ₫`
+                  : servingTables.length > 0
+                  ? 'Bấm vào bàn bên dưới để mở đơn'
+                  : 'Tất cả các bàn đang trống'}
+              </p>
+            </>
+          )}
+        </Link>
+      </section>
+
+      {/* Trọng tâm: Danh sách bàn đang phục vụ */}
+      <section
+        aria-label="Các bàn đang phục vụ"
+        className="bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle p-4 sm:p-5"
+      >
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-stone-900 dark:text-white">
+              Bàn đang phục vụ
+            </h2>
+            {!tablesLoading && (
+              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-theme-soft text-theme-primary tabular-nums">
+                {servingTables.length}
               </span>
             )}
-          </p>
+          </div>
+          <Link
+            href="/pos"
+            className="inline-flex items-center gap-1 text-xs font-medium text-theme-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary rounded"
+          >
+            Vào quầy POS
+            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-            <input
-              type="text"
-              placeholder="Tìm kiếm ứng dụng..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-            />
+        {tablesLoading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            {[1, 2, 3, 4].map((idx) => (
+              <div
+                key={idx}
+                className="h-24 rounded-xl bg-stone-100 dark:bg-slate-800 animate-pulse"
+              />
+            ))}
           </div>
+        ) : servingTables.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            {servingTables.map((table) => (
+              <Link
+                key={table.tableId}
+                href="/pos"
+                onClick={() => handleOpenServingTable(table.tableId)}
+                className="p-3.5 rounded-xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-bold text-stone-900 dark:text-white truncate">
+                    {table.tableName}
+                  </span>
+                  <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-white/90 dark:bg-slate-900 text-amber-700 dark:text-amber-300 tabular-nums shrink-0">
+                    {table.itemCount} món
+                  </span>
+                </div>
 
-          {/* View Mode Toggle */}
-          <div className="flex rounded-lg border border-stone-300 dark:border-slate-700 overflow-hidden">
-            <button
-              type="button"
-              aria-label="Chế độ xem dạng lưới"
-              onClick={() => setViewMode('grid')}
-              className={cn(
-                "p-2 transition-colors",
-                viewMode === 'grid' 
-                  ? "bg-theme-primary text-white" 
-                  : "text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800"
-              )}
-            >
-              <Grid3X3 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Chế độ xem dạng danh sách"
-              onClick={() => setViewMode('list')}
-              className={cn(
-                "p-2 transition-colors",
-                viewMode === 'list' 
-                  ? "bg-theme-primary text-white" 
-                  : "text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800"
-              )}
-            >
-              <List className="w-4 h-4" />
-            </button>
+                <div className="space-y-0.5">
+                  <div className="text-sm font-semibold text-stone-800 dark:text-slate-100 tabular-nums">
+                    {table.estimatedTotal > 0
+                      ? `${currencyFormatter.format(Math.round(table.estimatedTotal))} ₫`
+                      : 'Đang gọi món'}
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] text-stone-500 dark:text-slate-400">
+                    <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{formatRelativeMinutes(table.updatedAt)}</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
           </div>
-        </div>
-      </div>
-
-      {/* 4-Card Shift Command Center - Chỉ hiển thị cho Admin */}
-      {isAdmin && (
-        <div className="mb-8">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-theme-primary" />
-              <h3 className="font-bold text-stone-900 dark:text-white">Trung tâm Điều hành Ca (Shift Command Center)</h3>
+        ) : (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-6 px-4 rounded-xl bg-stone-50 dark:bg-slate-800/50 border border-dashed border-stone-200 dark:border-slate-700">
+            <div className="flex items-center gap-3 text-center sm:text-left">
+              <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-900 border border-theme-subtle flex items-center justify-center text-stone-500 shrink-0">
+                <UtensilsCrossed className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-stone-800 dark:text-slate-100">
+                  Hiện chưa có bàn nào đang phục vụ
+                </p>
+                <p className="text-xs text-stone-500 dark:text-slate-400">
+                  Khi có khách ngồi tại bàn hoặc đặt QR, bàn sẽ tự hiện ở đây.
+                </p>
+              </div>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-              {liveMetrics.loaded
-                ? isBomEnabled
-                  ? `● BOM phủ ${liveMetrics.productsCount > 0 ? Math.round((liveMetrics.bomProductsCount / liveMetrics.productsCount) * 100) : 0}% (${liveMetrics.bomProductsCount}/${liveMetrics.productsCount} món)`
-                  : `● Thực đơn sẵn sàng (${liveMetrics.productsCount} món)`
-                : '● Đang đồng bộ CSDL...'}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <TodayOrdersCard />
-
             <Link
               href="/pos"
-              className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-[#9A3412]/50 transition-colors flex flex-col justify-between"
+              className="px-4 py-2 text-sm font-medium rounded-lg bg-theme-primary text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-opacity shrink-0"
             >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  Quầy POS &amp; Phục vụ
-                </span>
-                <span className="p-2 rounded-lg bg-[#9A3412]/10 text-[#9A3412] dark:text-amber-400">
-                  <Zap className="w-4 h-4" />
-                </span>
-              </div>
-              <div>
-                <div className="text-xl font-extrabold text-stone-900 dark:text-white num-tabular">
-                  {liveMetrics.loaded
-                    ? isQrEnabled
-                      ? `${liveMetrics.tablesCount} Bàn & QR`
-                      : `${liveMetrics.tablesCount} Bàn phục vụ`
-                    : '...'}
-                </div>
-                <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
-                  {isQrEnabled
-                    ? 'Đồng bộ giỏ hàng OCC đa thiết bị & điều phối KDS tức thì'
-                    : 'Đồng bộ giỏ hàng bán tại quầy & quản lý trạng thái bàn'}
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href={isBomEnabled ? '/menu/cauhinhnguyenlieu' : '/menu/products'}
-              className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-[#15803D]/50 transition-colors flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  {isBomEnabled ? 'Định mức BOM & Giá vốn' : 'Thực đơn & Sản phẩm'}
-                </span>
-                <span className="p-2 rounded-lg bg-[#15803D]/10 text-[#15803D] dark:text-emerald-400">
-                  <TrendingUp className="w-4 h-4" />
-                </span>
-              </div>
-              <div>
-                <div className="text-xl font-extrabold text-[#15803D] dark:text-emerald-400 num-tabular">
-                  {liveMetrics.loaded
-                    ? isBomEnabled
-                      ? `${liveMetrics.productsCount} Món • ${liveMetrics.bomCount} BOM`
-                      : `${liveMetrics.productsCount} Món đang bán`
-                    : '...'}
-                </div>
-                <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
-                  {isBomEnabled
-                    ? 'Trừ kho BOM nguyên tử (ACID) & phân tích biên lợi nhuận gộp'
-                    : 'Quản lý danh mục đồ uống, đơn giá và trạng thái kinh doanh'}
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/settings/appearance"
-              className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-stone-200/90 dark:border-slate-800 hover:border-stone-400 transition-colors flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  Giao diện &amp; Hạ tầng
-                </span>
-                <span className="p-2 rounded-lg bg-stone-100 dark:bg-slate-800 text-stone-800 dark:text-slate-200">
-                  <Users className="w-4 h-4" />
-                </span>
-              </div>
-              <div>
-                <div className="text-xl font-extrabold text-stone-900 dark:text-white num-tabular">
-                  Concept A / B
-                </div>
-                <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
-                  Chuyển đổi 1-Click Specialty Tea &amp; Modern Slate ERP
-                </p>
-              </div>
+              Tạo đơn tại quầy
             </Link>
           </div>
-        </div>
-      )}
+        )}
+      </section>
 
-      {/* Applications */}
-      {filteredItems.length > 0 ? (
-        <div className="space-y-6">
-          {/* Favorite Apps */}
-          {favoriteItems.length > 0 && (
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <Star className="w-5 h-5 text-yellow-500 fill-current" />
-                <h3 className="font-medium text-gray-800">Ứng dụng yêu thích</h3>
-              </div>
-              <div className={cn(
-                viewMode === 'grid' 
-                  ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-4"
-                  : "space-y-3"
-              )}>
-                {favoriteItems.map(item => renderAppCard(item, true))}
-              </div>
-            </div>
-          )}
-
-          {/* Regular Apps */}
-          {regularItems.length > 0 && (
-            <div>
-              {favoriteItems.length > 0 && (
-                <div className="flex items-center gap-2 mb-4">
-                  <Settings className="w-5 h-5 text-gray-500" />
-                  <h3 className="font-medium text-gray-800">Tất cả ứng dụng</h3>
-                </div>
-              )}
-              <div className={cn(
-                viewMode === 'grid' 
-                  ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-4"
-                  : "space-y-3"
-              )}>
-                {regularItems.map(item => renderAppCard(item, false))}
-              </div>
-            </div>
+      {/* Lối tắt chức năng chính (tối đa 6 mục) */}
+      <section aria-label="Chức năng chính" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-stone-900 dark:text-white">
+            Truy cập nhanh
+          </h2>
+          {canViewRevenue && (
+            <Link
+              href="/reports/sales"
+              className="text-xs font-medium text-theme-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary rounded"
+            >
+              Xem biểu đồ doanh thu
+            </Link>
           )}
         </div>
-      ) : (
-        <div className="text-center py-12">
-          <div className="text-gray-400 mb-4">
-            {searchTerm ? <Search className="w-16 h-16 mx-auto" /> : <Clock className="w-16 h-16 mx-auto" />}
-          </div>
-          <h3 className="text-lg font-medium text-gray-900 mb-2">
-            {searchTerm ? 'Không tìm thấy ứng dụng' : 'Không có ứng dụng nào'}
-          </h3>
-          <p className="text-gray-500 text-sm">
-            {searchTerm 
-              ? `Không có ứng dụng nào khớp với "${searchTerm}"`
-              : 'Bạn chưa có quyền truy cập vào ứng dụng nào. Liên hệ quản trị viên để được cấp quyền.'
-            }
-          </p>
-          {searchTerm && (
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {primaryApps.map((item) => renderAppTile(item, true))}
+        </div>
+      </section>
+
+      {/* Các chức năng phụ ẩn mặc định để giảm nhiễu & giảm DOM */}
+      {secondaryApps.length > 0 && (
+        <section aria-label="Các chức năng khác" className="pt-2 border-t border-theme-subtle space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <button
-              onClick={() => setSearchTerm('')}
-              className="mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+              type="button"
+              aria-expanded={isExpanded}
+              onClick={() => setShowAllApps((prev) => !prev)}
+              className="inline-flex items-center gap-2 text-sm font-medium text-stone-700 dark:text-slate-200 hover:text-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary rounded-lg py-1"
             >
-              Xóa tìm kiếm
+              {isExpanded ? (
+                <ChevronUp className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>
+                {isExpanded
+                  ? 'Ẩn các chức năng khác'
+                  : `Xem tất cả chức năng khác (${secondaryApps.length})`}
+              </span>
             </button>
-          )}
-        </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 w-4 h-4"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Tìm kiếm chức năng"
+                placeholder="Tìm nhanh chức năng…"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                autoComplete="off"
+                className="w-full pl-9 pr-3 py-1.5 text-sm rounded-lg border border-theme-subtle bg-white dark:bg-slate-900 text-stone-900 dark:text-slate-100 placeholder:text-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary"
+              />
+            </div>
+          </div>
+
+          {isExpanded &&
+            (visibleSecondaryApps.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {visibleSecondaryApps.map((item) => renderAppTile(item, false))}
+              </div>
+            ) : (
+              <div className="text-center py-6 text-sm text-stone-500 dark:text-slate-400">
+                Không tìm thấy chức năng khớp với “{searchTerm}”.{' '}
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="text-theme-primary font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary rounded"
+                >
+                  Xóa tìm kiếm
+                </button>
+              </div>
+            ))}
+        </section>
       )}
     </div>
   );
