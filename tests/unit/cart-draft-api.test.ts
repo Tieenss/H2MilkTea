@@ -39,7 +39,11 @@ function makeSupabaseMock(result: { data?: unknown; error?: unknown }) {
 describe('cart draft API (Phase 2)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getAuthenticatedStaff.mockResolvedValue({ id: 'staff-1' });
+    getAuthenticatedStaff.mockResolvedValue({
+      id: 'staff-1',
+      email: 'cashier@h2.local',
+      user_metadata: { role: 'Thu ngân', viewPermissions: 'POS Bán hàng' },
+    });
   });
 
   it('rejects unauthenticated access', async () => {
@@ -114,5 +118,27 @@ describe('cart draft API (Phase 2)', () => {
     }));
     expect(response.status).toBe(409);
     expect((await response.json()).conflict).toBe(true);
+  });
+
+  it('blocks Kitchen/Barista and Pending roles from reading, updating, or deleting cart drafts (403)', async () => {
+    const client = makeSupabaseMock({ data: null, error: null });
+    createAdminSupabaseClient.mockReturnValue(client);
+
+    getAuthenticatedStaff.mockResolvedValue({
+      id: 'kitchen-1',
+      email: 'barista@h2.local',
+      user_metadata: { role: 'Pha chế', viewPermissions: 'Màn hình Bếp / Pha chế' },
+    });
+
+    expect((await GET(makeRequest('GET', '/api/pos/cart-draft?tableId=B3'))).status).toBe(403);
+    expect((await PUT(makeRequest('PUT', '/api/pos/cart-draft', { tableId: 'B3', cart: [] }))).status).toBe(403);
+    expect((await DELETE(makeRequest('DELETE', '/api/pos/cart-draft?tableId=B3'))).status).toBe(403);
+
+    getAuthenticatedStaff.mockResolvedValue({
+      id: 'pending-1',
+      email: 'pending@h2.local',
+      user_metadata: { role: 'Chờ duyệt' },
+    });
+    expect((await GET(makeRequest('GET', '/api/pos/cart-draft'))).status).toBe(403);
   });
 });

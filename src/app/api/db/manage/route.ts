@@ -479,14 +479,18 @@ export async function POST(request: NextRequest) {
       // 3.1. Giải phóng bàn bị kẹt "Đang sử dụng" nhưng không có giỏ hàng nháp hoặc đơn đang mở
       const [{ data: tables }, { data: drafts }, { data: activeOrders }] = await Promise.all([
         supabase.from('DSBAN').select('*'),
-        supabase.from('pos_cart_drafts').select('table_id, cart_items'),
-        supabase.from('pos_orders').select('table_id, status').in('status', ['PENDING', 'CONFIRMED', 'PREPARING']),
+        supabase.from('pos_cart_drafts').select('table_id, cart'),
+        supabase
+          .from('pos_orders')
+          .select('table_id, order_status')
+          .in('order_status', ['awaiting_confirmation', 'accepted']),
       ]);
 
       const busyTableIds = new Set<string>();
       if (Array.isArray(drafts)) {
         drafts.forEach((d: any) => {
-          if (d.table_id && Array.isArray(d.cart_items) && d.cart_items.length > 0) {
+          const items = Array.isArray(d.cart) ? d.cart : Array.isArray(d.cart_items) ? d.cart_items : [];
+          if (d.table_id && items.length > 0) {
             busyTableIds.add(String(d.table_id));
           }
         });

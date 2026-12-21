@@ -1533,6 +1533,8 @@ class AuthUtils {
       localStorage.removeItem(config.AUTH.TOKEN_EXPIRY_KEY);
       localStorage.removeItem('returnUrl');
       localStorage.removeItem('h2_session_id');
+      localStorage.removeItem('h2_dashboard_active_tables_v1');
+      localStorage.removeItem('h2_dashboard_tables_map_v1');
 
       try {
         const keysToRemove: string[] = [];

@@ -9,7 +9,8 @@ start
 |Hệ thống|
 :Kiểm tra phiên bản giỏ hàng\nvà tính tổng tiền cuối cùng;
 if (Chọn chuyển khoản VietQR?) then (Có)
-  :Sinh mã VietQR động theo đúng số tiền\nvà chờ thu ngân xác nhận đã nhận tiền;
+  :Sinh mã VietQR động theo đúng số tiền\nvà mã tham chiếu giao dịch;
+  :Tự động đối soát qua Webhook SePay\n(hoặc thu ngân xác nhận thủ công);
 else (Tiền mặt)
 endif
 :Thực hiện chốt hóa đơn trọn gói\n(tránh trùng lặp khi bấm đúp);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
 import { getSafeStaffUuid } from '@/lib/supabase/uuid';
+import { canOperatePos, resolveStaffAccess } from '@/lib/auth/rbac';
 
 const MAX_CART_ITEMS = 50;
 
@@ -56,6 +57,14 @@ export async function GET(request: NextRequest) {
   const supabase = createAdminSupabaseClient();
   if (!supabase) return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
 
+  const staffAccess = await resolveStaffAccess(supabase, staff as any);
+  if (!canOperatePos(staffAccess)) {
+    return NextResponse.json(
+      { success: false, error: 'Tài khoản không có quyền truy cập giỏ hàng quầy POS.' },
+      { status: 403 }
+    );
+  }
+
   const tableId = request.nextUrl.searchParams.get('tableId')?.trim();
 
   // Nếu không truyền tableId: Trả về danh sách tất cả các bản nháp của toàn bộ các bàn
@@ -93,6 +102,14 @@ export async function POST(request: NextRequest) {
 
   const supabase = createAdminSupabaseClient();
   if (!supabase) return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
+
+  const staffAccess = await resolveStaffAccess(supabase, staff as any);
+  if (!canOperatePos(staffAccess)) {
+    return NextResponse.json(
+      { success: false, error: 'Tài khoản không có quyền cập nhật giỏ hàng quầy POS.' },
+      { status: 403 }
+    );
+  }
 
   const now = new Date().toISOString();
   const safeStaffUuid = getSafeStaffUuid(staff.id);
@@ -220,6 +237,14 @@ export async function PUT(request: NextRequest) {
   const supabase = createAdminSupabaseClient();
   if (!supabase) return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
 
+  const staffAccess = await resolveStaffAccess(supabase, staff as any);
+  if (!canOperatePos(staffAccess)) {
+    return NextResponse.json(
+      { success: false, error: 'Tài khoản không có quyền cập nhật giỏ hàng quầy POS.' },
+      { status: 403 }
+    );
+  }
+
   const safeStaffUuid = getSafeStaffUuid(staff.id);
 
   // 1. Nếu client truyền expectedVersion > 0: Phải là UPDATE bản ghi hiện có
@@ -331,6 +356,14 @@ export async function DELETE(request: NextRequest) {
 
   const supabase = createAdminSupabaseClient();
   if (!supabase) return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
+
+  const staffAccess = await resolveStaffAccess(supabase, staff as any);
+  if (!canOperatePos(staffAccess)) {
+    return NextResponse.json(
+      { success: false, error: 'Tài khoản không có quyền xóa giỏ hàng quầy POS.' },
+      { status: 403 }
+    );
+  }
 
   const { error } = await supabase.from('pos_cart_drafts').delete().eq('table_id', tableId);
   if (error) {

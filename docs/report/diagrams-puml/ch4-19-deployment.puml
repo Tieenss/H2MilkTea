@@ -6,7 +6,10 @@ top to bottom direction
 
 node "Thiết bị tại quán H2MilkTea" as StoreDevices {
   node "Máy thu ngân POS\n(PC / Tablet)" {
-    artifact "Trình duyệt Web\n(/pos, /orders, /admin)" as POSBrowser
+    artifact "Trình duyệt Web\n(/pos, /orders, /reports)" as POSBrowser
+  }
+  node "Print Bridge\n(Máy in K80 & Tem ly)" {
+    artifact "Dịch vụ in cục bộ\n(Hóa đơn & Tem dán cốc)" as PrintNode
   }
   node "Màn hình Quầy pha chế\n(Tablet / KDS)" {
     artifact "Trình duyệt Web\n(/kitchen)" as KDSBrowser
@@ -17,24 +20,26 @@ node "Thiết bị tại quán H2MilkTea" as StoreDevices {
 }
 
 node "Nền tảng Vercel Cloud" {
-  component "Ứng dụng Web Next.js 15\n(SSR, CSR, Middleware, 26 API Routes)" as VercelApp
+  component "Ứng dụng Web Next.js 15\n(SSR, CSR, Middleware, 35 API Routes)" as VercelApp
 }
 
 database "Supabase Cloud\n(PostgreSQL 15 + Auth + RLS\n15 bảng & Realtime CDC)" as Supabase
 
 package "Dịch vụ đám mây bên thứ ba" {
-  component "VietQR động\n(NAPAS247 / MBBank)" as VietQRGateway
-  component "Cloudinary\n(Lưu trữ & CDN ảnh)" as Cloudinary
+  component "SePay\n(VietQR động & Webhook)" as SePayGateway
+  component "Cloudinary & Google Drive\n(Media & Sao lưu)" as Cloudinary
   component "Google Gemini API\n(gemini-2.5-flash)" as GeminiAPI
 }
 
-POSBrowser -[hidden]right- KDSBrowser
+POSBrowser -[hidden]right- PrintNode
+PrintNode -[hidden]right- KDSBrowser
 KDSBrowser -[hidden]right- GuestBrowser
 VercelApp -[hidden]right- Supabase
 
+POSBrowser --> PrintNode : In K80 / Tem ly
 StoreDevices --> VercelApp : HTTPS (REST API)
-VercelApp --> VietQRGateway : HTTPS (Mã QR)
-VercelApp --> Cloudinary : HTTPS (Media)
+VercelApp <--> SePayGateway : HTTPS (VietQR & Webhook đối soát)
+VercelApp --> Cloudinary : HTTPS (Media / Backup)
 VercelApp --> GeminiAPI : HTTPS (JSON)
 
 StoreDevices <..> Supabase : WSS (Realtime WebSocket)

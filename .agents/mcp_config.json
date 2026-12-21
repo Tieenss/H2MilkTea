@@ -1,12 +1,3 @@
 {
-  "mcpServers": {
-    "notebooklm": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@m4ykeldev/notebooklm-mcp",
-        "serve"
-      ]
-    }
-  }
+  "mcpServers": {}
 }

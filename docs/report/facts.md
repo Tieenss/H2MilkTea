@@ -11,8 +11,11 @@
 | Số bảng CSDL vật lý | **15 bảng** | 11 bảng nghiệp vụ + 4 bảng vận hành/AI (`pos_orders`, `pos_cart_drafts`, `app_settings`, `ai_audit_logs`) | `supabase/staging_schema_init.sql` + `202610180006_ai_audit_logs.sql` |
 | Số tệp migration SQL | **7 tệp** | Kèm 7 tệp rollback tương ứng | `supabase/migrations/*.sql` |
 | Số món thực đơn (seed & STAGING) | **53 món** | 11 nhóm (`Loại sản phẩm`) | `src/data/DMHH.json`, STAGING `DMHH` (2026-11-27) |
-| Số bàn (seed & STAGING) | **24 bàn** | Gồm bàn tại quán & mang về | `src/data/DSBAN.json`, STAGING `DSBAN` (2026-11-27) |
-| Dữ liệu seed các bảng khác | `DSNV`: 2, `KHACHHANG`: 10, `HOADON`: 9, `HOADONDETAIL`: 25, `NGUYENLIEU`: 52, `CAUHINH`: 4, `NHAPXUATKHO`: 3, `KIEMKEKHO`: 3, `NHACUNGCAP`: 3 | Dữ liệu khởi tạo mẫu | `src/data/*.json` |
+| Số bàn & Không gian quán | **4 khu vực linh hoạt** (`16` mã bàn Cloud DB vận hành / `24` mã bàn seed kiểm thử) | 4 khu vực (`Phòng hát`, `Quầy`, `Vườn`, `Mang về`) bố trí bàn ghế linh hoạt, không cố định số bàn từng khu | SSOT v1.0, Cloud DB, `src/data/DSBAN.json` |
+| Phân quyền RBAC | **5 vai trò** | `Admin/Giám đốc`, `Quản lý`, `Thu ngân/Nhân viên POS`, `Pha chế/Bếp`, `Khách QR` (tách riêng Quản lý và Thu ngân) | `src/lib/auth/rbac.ts`, SSOT v1.0 |
+| Định mức công thức BOM (`CAUHINH`) | **18 định mức chuẩn** | `CFG001`–`CFG018` trên Cloud DB sạch (`4` dòng là seed tĩnh ban đầu trong `src/data/CAUHINH.json`) | Cloud DB sạch, SSOT v1.0 |
+| Chính sách Giá, VAT, Thanh toán & CRM | Size L `+5.000đ`, Topping `+5.000đ`/`+10.000đ`; **VAT mặc định TẮT (0%)**; **chỉ tích hợp SePay** | Soft Delete hóa đơn (`Đã hủy` + lý do + vết thao tác); CRM hiện tại `VIP ≥ 20tr`, `Kim cương ≥ 50tr` (kiến nghị điều chỉnh `1tr/3tr`) | SSOT v1.0, `src/pages/api/payment/sepay-webhook.ts` |
+| Dữ liệu seed các bảng khác | `DSNV`: 2, `KHACHHANG`: 10, `HOADON`: 9, `HOADONDETAIL`: 25, `NGUYENLIEU`: 52, `CAUHINH`: 4 (seed tĩnh), `NHAPXUATKHO`: 3, `KIEMKEKHO`: 3, `NHACUNGCAP`: 3 | Dữ liệu khởi tạo mẫu | `src/data/*.json` |
 | Tổng số API routes | **35 routes** | 30 trong `src/app/api/**/route.ts` + 5 trong `src/pages/api/**/*.ts` | Danh sách file trong repo (2026-11-27) |
 | Trạng thái `pos_orders.order_status` | **7 trạng thái** | `awaiting_confirmation`, `accepted`, `rejected`, `completed`, `cancelled`, `expired`, `cancelled_by_customer` | `supabase/migrations/202610180005_qr_order_lifecycle.sql:6-15` |
 | Trạng thái `pos_orders.kitchen_status` | **4 trạng thái** | `queued`, `preparing`, `ready`, `served` | `supabase/migrations/202610140001_pos_orders.sql:14` |

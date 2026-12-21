@@ -294,6 +294,87 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2 + Security P0)', () => 
       expect(updateMock).not.toHaveBeenCalled();
     });
 
+    it('does not double-count VAT when HOADON already stores net total alongside Tạm tính (Phase 2.4)', async () => {
+      const broadcastMock = vi.fn(async () => ({}));
+      const txStore = new Map<string, any>();
+
+      const chain = {
+        select: vi.fn(() => chain),
+        or: vi.fn(() => chain),
+        limit: vi.fn(async () => ({
+          data: [
+            {
+              IDHOADON: 'HD_VAT_01',
+              IDBAN: 'BAN05',
+              'Tạm tính': 100000,
+              'VAT': 10000,
+              'Giảm giá': 0,
+              'Tổng tiền': 110000,
+              'Trạng thái': 'Chờ thanh toán',
+            },
+          ],
+          error: null,
+        })),
+        update: vi.fn(() => chain),
+        delete: vi.fn(() => chain),
+        eq: vi.fn(() => chain),
+      };
+
+      const txChain = {
+        select: vi.fn(() => txChain),
+        eq: vi.fn((_col: string, val: string) => ({
+          maybeSingle: async () => ({ data: txStore.get(val) || null, error: null }),
+        })),
+        insert: vi.fn(async (payload: any) => {
+          txStore.set(String(payload.tx_id), payload);
+          return { error: null };
+        }),
+      };
+
+      createAdminSupabaseClient.mockReturnValue({
+        from: vi.fn((table: string) => (table === 'sepay_processed_transactions' ? txChain : chain)),
+        channel: vi.fn(() => ({ send: broadcastMock })),
+      });
+
+      // Chuyển thiếu (109.000đ < 110.000đ) -> từ chối 400
+      let underStatus = 0;
+      const underRes: any = {
+        status: vi.fn((code: number) => {
+          underStatus = code;
+          return { json: vi.fn() };
+        }),
+      };
+      await sepayWebhookHandler(
+        {
+          method: 'POST',
+          headers: { authorization: `Apikey ${TEST_KEY}` },
+          body: { id: 66601, content: 'H2 HD_VAT_01', transferType: 'in', transferAmount: 109000 },
+        } as any,
+        underRes
+      );
+      expect(underStatus).toBe(400);
+
+      // Chuyển đúng thực thu (110.000đ) -> chấp nhận 200 (không bị cộng trùng VAT lên 120.000đ)
+      let exactStatus = 0;
+      let exactJson: any = null;
+      const exactRes: any = {
+        status: vi.fn((code: number) => {
+          exactStatus = code;
+          return { json: (d: any) => { exactJson = d; } };
+        }),
+      };
+      await sepayWebhookHandler(
+        {
+          method: 'POST',
+          headers: { authorization: `Apikey ${TEST_KEY}` },
+          body: { id: 66602, content: 'H2 HD_VAT_01', transferType: 'in', transferAmount: 110000 },
+        } as any,
+        exactRes
+      );
+      expect(exactStatus).toBe(200);
+      expect(exactJson.success).toBe(true);
+    });
+
     describe('HMAC-SHA256 Authentication (X-SePay-Signature)', () => {
       const HMAC_SECRET = 'whsec_test_hmac_secret_rotate_me';
 

@@ -43,3 +43,16 @@
   - `NFR-02`: Đo 30 lượt đồng bộ Supabase Realtime CDC trên `pos_orders` STAGING — đạt (`p50 = 653 ms`, `p95 = 659 ms`, `n = 29/30`, dưới ngưỡng `< 1–2 giây`).
 - **Mục `4.6.5` & Phụ lục E:** Đưa giao thức `docs/experiment/baseline-protocol.md` (Kịch bản A/B, các mốc `T0, T1, T2`, ẩn danh `S01..S03`) và bảng 10 câu hỏi SUS (Brooke, 1996) vào Phụ lục E; giữ nguyên tắc không bịa số liệu giả, trình bày trung thực phạm vi dữ liệu tổng hợp.
 - **Tài liệu tham khảo:** Rút gọn từ 15 xuống **9 tài liệu cốt lõi** có đầy đủ ISBN/DOI/URL chính thức (loại bỏ 6 tài liệu trùng/thừa và xóa hết nhãn `[CẦN KIỂM TRA]`).
+
+## Đồng bộ SSOT Nghiệp vụ v1.0 — Track A (2026-12-21)
+- **Nguồn sự thật & Markdown (`facts.md`, `ch4/4.1.md`–`4.4.md`, `appendix/A.md`):**
+  - **Không gian & Sơ đồ bàn:** Chuẩn hóa 4 khu vực bố trí linh hoạt (`Phòng hát`, `Quầy`, `Vườn`, `Mang về`, không cố định số bàn từng khu); tách rõ `16 mã bàn` trên Cloud DB vận hành và `24 mã bàn` trong bộ seed kiểm thử STAGING.
+  - **Phân quyền RBAC (5 vai trò):** Nâng cấp ma trận Bảng 4.1 và mục 2.3, 2.4.1, 4.1.1, 4.3.2, Phụ lục A từ 4 vai trò lên đúng **5 vai trò** khớp `src/lib/auth/rbac.ts` (`Admin/Giám đốc`, `Quản lý`, `Thu ngân/Nhân viên POS`, `Pha chế/Bếp`, `Khách QR`), tách riêng `Quản lý` (được vào `/reports`, `/nhanvien`, `/settings/*`) khỏi `Thu ngân`.
+  - **Danh mục & BOM:** Chuẩn hóa `53 món` (11 nhóm), `52 nguyên vật liệu`, **18 định mức BOM chuẩn** (`CFG001`–`CFG018` trên Cloud DB sạch; `4` dòng là seed tĩnh ban đầu); xác nhận không còn chỗ nào ghi `129 BOM`.
+  - **Giá, VAT, Thanh toán & Chống thất thoát:** Bổ sung Size L `+5.000đ`, Topping `+5.000đ`/`+10.000đ`, **VAT mặc định TẮT (0%)**, Soft Delete hóa đơn (`Đã hủy` + lý do + vết người thao tác); **xóa sạch mọi đề cập đã tích hợp `PayOS`**, thống nhất chỉ tích hợp **`SePay (VietQR & Webhook)`**.
+  - **Ngưỡng CRM:** Ghi đúng theo code hiện tại (`VIP ≥ 20 triệu`, `Kim cương ≥ 50 triệu`) kèm câu kiến nghị điều chỉnh về mức thực tế quán trà sữa (`1 triệu / 3 triệu`) ở giai đoạn sau.
+  - **Tính năng thực tế & Out-of-scope:** Bổ sung ngắn gọn `Print Bridge` (K80/K57 & tem ly), `Offline Sync Queue`, `Single Active Session`, `Sao lưu Google Drive` và `Rate-limit QR (5 đơn/phút/IP+bàn)`; rút gọn *Multi-Tenant SaaS RLS*, *Hybrid RAG chuyên sâu*, *Dự báo tồn kho AI 30 ngày* về 1–2 câu ở Hướng phát triển; ghi rõ *Giao ca & Chốt két tiền mặt* và *Sửa/Hủy món lẻ khi bếp đang pha* thuộc Out-of-scope / Hướng phát triển.
+- **Sơ đồ nguồn & PNG (`diagrams/*.mmd` & `diagrams-puml/*.puml`):**
+  - Sửa và render lại 3 sơ đồ Mermaid (`arch-4-layers`, `deploy-topology`, `seq-02-atomic-checkout`) xóa `PayOS` $\rightarrow$ `SePay (VietQR & Webhook)` và nhúng trực tiếp vào `BAO_CAO_THUC_TAP_V4.docx` (`image19`, `image26`, `image27`).
+  - Sửa và render lại 6 sơ đồ PlantUML vào `diagrams-clean/`: `ch4-18-component` & `ch4-19-deployment` (`26` $\rightarrow$ `35 API Routes`, đổi `/admin` $\rightarrow$ `/reports`, thêm `Print Bridge` & `SePay Webhook`), `ch4-06-act-pos-checkout` & `ch4-07-seq-pos-checkout` (thêm nhánh đối soát Webhook SePay), `ch4-01-uc-overview` & `ch4-02-uc-admin` (đổi nhãn `Admin / Quản lý (Chủ quán)`).
+- **Xuất bản lại (`BAO_CAO_THUC_TAP_V4.docx` & `.pdf`):** Cập nhật trực tiếp văn bản, Bảng 4.1 (5 vai trò), 3 ảnh sơ đồ; làm mới Mục lục/Danh mục tự động bằng MS Word COM và xuất lại `BAO_CAO_THUC_TAP_V4.pdf`.

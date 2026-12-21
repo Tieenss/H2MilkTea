@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { canOperatePos, resolveStaffAccess } from '@/lib/auth/rbac';
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,6 +24,14 @@ export async function POST(request: NextRequest) {
     const supabase = createAdminSupabaseClient();
     if (!supabase) {
       return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
+    }
+
+    const staffAccess = await resolveStaffAccess(supabase, staff as any);
+    if (!canOperatePos(staffAccess)) {
+      return NextResponse.json(
+        { success: false, error: 'Tài khoản không có quyền chuyển hoặc gộp bàn trên POS.' },
+        { status: 403 }
+      );
     }
 
     // 1. Thử gọi RPC pos_transfer_table_cart

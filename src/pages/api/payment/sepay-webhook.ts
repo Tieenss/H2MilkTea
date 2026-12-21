@@ -254,7 +254,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const safeInvoiceCode = matchedInvoiceCode.replace(/[,()]/g, '');
       const { data: invoices } = await supabase
         .from('HOADON')
-        .select('IDHOADON, IDBAN, "Tổng tiền", "VAT", "Giảm giá", "Trạng thái", "Ghi chú"')
+        .select('IDHOADON, IDBAN, "Tạm tính", "Tổng tiền", "VAT", "Giảm giá", "Trạng thái", "Ghi chú"')
         .or(`IDHOADON.eq.${safeInvoiceCode},IDHOADON.ilike.%${safeInvoiceCode}%`)
         .limit(1);
 
@@ -276,10 +276,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         // P0-SEC (1.13): Xác minh số tiền chuyển khoản phải >= số tiền thực thu cần trả
-        const expectedNetTotal = Math.max(
-          0,
-          Number(inv['Tổng tiền'] || 0) + Number(inv['VAT'] || 0) - Number(inv['Giảm giá'] || 0)
-        );
+        // Sau Phase 2 (2.4): khi đã có cột "Tạm tính" != null thì "Tổng tiền" đã là thực thu (Tạm tính + VAT - Giảm giá)
+        const hasSubtotalColumn = inv['Tạm tính'] !== null && inv['Tạm tính'] !== undefined;
+        const expectedNetTotal = hasSubtotalColumn
+          ? Math.max(0, Number(inv['Tổng tiền'] || 0))
+          : Math.max(
+              0,
+              Number(inv['Tổng tiền'] || 0) + Number(inv['VAT'] || 0) - Number(inv['Giảm giá'] || 0)
+            );
         if (transferAmount < expectedNetTotal) {
           return res.status(400).json({
             success: false,

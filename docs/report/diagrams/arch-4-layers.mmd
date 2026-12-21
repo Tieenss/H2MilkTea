@@ -14,12 +14,12 @@ flowchart TB
         S1["OCC & Sync (diffCartItems, version)"]
         S2["Bảo mật QR (HMAC-SHA256, Rate Limit)"]
         S3["AI 2 tầng (Guardrails, Rule Engine, RAG, Gemini Fallback)"]
-        S4["Kho BOM, Dự báo 30 ngày & Print Bridge"]
+        S4["Kho BOM, Offline Sync & Print Bridge"]
     end
 
     subgraph L4["Tầng 4: Dữ liệu & Tích hợp ngoài (Data & External)"]
         DB["Supabase PostgreSQL (15 bảng, RPC ACID, Realtime CDC, RLS)"]
-        EXT["Google Gemini API · PayOS/SePay Webhook · Máy in K80/Tem"]
+        EXT["Google Gemini API · SePay (VietQR & Webhook) · Máy in K80/Tem"]
     end
 
     L1 --> L2 --> L3 --> L4

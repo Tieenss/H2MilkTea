@@ -24,7 +24,11 @@ function makeRequest(body: unknown) {
 describe('POS Transfer Table API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getAuthenticatedStaff.mockResolvedValue({ id: 'staff-1' });
+    getAuthenticatedStaff.mockResolvedValue({
+      id: 'staff-1',
+      email: 'cashier@h2.local',
+      user_metadata: { role: 'Thu ngân', viewPermissions: 'POS Bán hàng' },
+    });
   });
 
   it('rejects unauthenticated requests', async () => {
@@ -88,5 +92,27 @@ describe('POS Transfer Table API', () => {
     expect(data.success).toBe(true);
     // Draft bàn nguồn được xóa sau khi merge vào bàn đích
     expect(chain.delete).toHaveBeenCalled();
+  });
+
+  it('rejects Kitchen/Barista and Pending roles from transferring tables (403)', async () => {
+    createAdminSupabaseClient.mockReturnValue({
+      rpc: vi.fn(),
+    });
+
+    getAuthenticatedStaff.mockResolvedValue({
+      id: 'kitchen-1',
+      email: 'barista@h2.local',
+      user_metadata: { role: 'Pha chế', viewPermissions: 'Màn hình Bếp / Pha chế' },
+    });
+    const kitchenRes = await POST(makeRequest({ sourceTableId: 'B1', targetTableId: 'B2' }));
+    expect(kitchenRes.status).toBe(403);
+
+    getAuthenticatedStaff.mockResolvedValue({
+      id: 'pending-1',
+      email: 'pending@h2.local',
+      user_metadata: { role: 'Chờ duyệt' },
+    });
+    const pendingRes = await POST(makeRequest({ sourceTableId: 'B1', targetTableId: 'B2' }));
+    expect(pendingRes.status).toBe(403);
   });
 });

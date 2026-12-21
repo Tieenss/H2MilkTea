@@ -4,7 +4,7 @@ left to right direction
 skinparam nodesep 14
 skinparam ranksep 55
 
-actor "Quản trị viên\n(Chủ quán)" as Admin
+actor "Admin / Quản lý\n(Chủ quán)" as Admin
 actor "Thu ngân /\nNhân viên bán hàng" as Cashier
 
 rectangle "Hệ thống Quản lý bán hàng và Đặt món QR H2MilkTea" {

@@ -12,18 +12,19 @@ package "Tầng Giao diện Web (Next.js App Router + React 19)" as UILayer {
   [Đặt món QR &\nTheo dõi đơn] as UI_QR
 }
 
-package "Tầng Bảo vệ Biên & API Nghiệp vụ (Middleware + 26 Route Handlers)" {
+package "Tầng Bảo vệ Biên & API Nghiệp vụ (Middleware + 35 API Routes)" {
   [Middleware Xác thực &\nĐiều hướng phân quyền] as MW
-  [Nhóm API Đồng bộ &\nSao lưu (7 endpoints)] as API_Admin
-  [Nhóm API Trợ lý AI &\nRAG (8 endpoints)] as API_AI
-  [Nhóm API Lõi POS\n(5 endpoints)] as API_POS
-  [Nhóm API QR & Bếp\n(6 endpoints)] as API_Order
+  [Nhóm API Quản trị, Kho &\nSao lưu Drive (12 endpoints)] as API_Admin
+  [Nhóm API Trợ lý AI &\nKiểm toán (8 endpoints)] as API_AI
+  [Nhóm API Lõi POS, SePay &\nPrint Bridge (8 endpoints)] as API_POS
+  [Nhóm API QR & Bếp KDS\n(7 endpoints)] as API_Order
 }
 
 package "Dữ liệu, Thời gian thực & Dịch vụ ngoài" {
-  [Cloudinary CDN\n(Lưu trữ ảnh món)] as CDN
+  [Cloudinary CDN &\nGoogle Drive Backup] as CDN
   [Google Gemini API\n(LLM Tầng 2)] as Gemini
-  [VietQR động\n(NAPAS247 / MBBank)] as Pay
+  [SePay\n(VietQR & Webhook)] as Pay
+  [Print Bridge\n(Máy in K80 & Tem ly)] as Print
   database "Supabase PostgreSQL\n(15 bảng, RPC, RLS)" as DB
   [Supabase Realtime\n(CDC Pub/Sub)] as RT
 }
@@ -44,6 +45,7 @@ API_Admin --> DB
 API_AI --> Gemini
 API_AI --> DB
 API_POS --> Pay
+API_POS --> Print
 API_POS --> DB
 API_Order --> DB
 

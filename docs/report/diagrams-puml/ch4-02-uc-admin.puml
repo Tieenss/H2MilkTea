@@ -4,9 +4,9 @@ left to right direction
 skinparam nodesep 16
 skinparam ranksep 55
 
-actor "Quản trị viên\n(Chủ quán)" as Admin
+actor "Admin / Quản lý\n(Chủ quán)" as Admin
 
-rectangle "Phân hệ Quản trị viên" {
+rectangle "Phân hệ Admin / Quản lý" {
   usecase "Đăng nhập" as UC_Login
 
   usecase "Quản lý thực đơn &\nnguyên liệu" as UC_Menu

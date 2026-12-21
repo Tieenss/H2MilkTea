@@ -17,7 +17,7 @@
 | 9 | `Mô tả` | `TEXT` | NULL | Mô tả hương vị hoặc thành phần hiển thị trên QR Menu |
 | 10 | `Trạng thái` | `TEXT` | NOT NULL | Trạng thái kinh doanh (Hoạt động, Đang bán, Tạm hết) |
 | 11 | `Lịch sử bán` | `jsonb` | NULL | Chuỗi ghi chú thống kê lượt bán phục vụ sắp xếp nhanh |
-## A.2. DSBAN (Danh sách bàn phục vụ — 24 bản ghi mẫu)
+## A.2. DSBAN (Danh sách bàn phục vụ — 4 khu vực linh hoạt: 16 mã bàn Cloud DB vận hành / 24 mã bàn seed kiểm thử)
 
 | STT | Tên trường | Kiểu dữ liệu (SQL) | Khóa / Ràng buộc | Mô tả nghiệp vụ |
 |---|---|---|---|---|
@@ -38,7 +38,7 @@
 | 4 | `Họ và Tên` | `TEXT` | NOT NULL | Họ tên đầy đủ in trên hóa đơn và nhật ký AI |
 | 5 | `Chức vụ` | `TEXT` | NULL | Chức danh công việc (Quản lý, Thu ngân, Pha chế) |
 | 6 | `Phòng` | `TEXT` | NULL | Bộ phận làm việc tại cửa hàng |
-| 7 | `Phân quyền` | `TEXT` | NOT NULL | Nhóm quyền RBAC (Admin, Quản trị viên, Nhân viên) |
+| 7 | `Phân quyền` | `TEXT` | NOT NULL | 5 vai trò RBAC (`Admin/Giám đốc`, `Quản lý`, `Thu ngân/Nhân viên POS`, `Pha chế/Bếp`, `Khách QR`) |
 | 8 | `Email` | `TEXT` | NULL | Địa chỉ thư điện tử liên kết phiên Supabase Auth |
 | 9 | `Image` | `TEXT` | NULL | Ảnh đại diện tài khoản |
 | 10 | `Quyền View` | `TEXT` | NULL | Chuỗi cấu hình các màn hình được phép hiển thị |
@@ -59,7 +59,7 @@
 | 6 | `Địa chỉ` | `TEXT` | NULL | Địa chỉ giao hàng / liên hệ |
 | 7 | `Ngày sinh` | `TEXT` | NULL | Ngày sinh phục vụ ưu đãi sinh nhật |
 | 8 | `Giới tính` | `TEXT` | NULL | Giới tính khách hàng |
-| 9 | `Loại khách hàng` | `TEXT` | NOT NULL | Hạng thẻ thành viên (Khách thường 0%, Khách VIP 10%, Khách kim cương 20%) |
+| 9 | `Loại khách hàng` | `TEXT` | NOT NULL | Hạng thẻ thành viên (Khách thường 0%, Khách VIP 10% từ 20tr, Khách kim cương 20% từ 50tr; kiến nghị điều chỉnh 1tr/3tr) |
 | 10 | `Điểm tích lũy` | `NUMERIC(12,2)` | DEFAULT 0 | Số điểm thưởng hiện có sau các giao dịch thanh toán |
 | 11 | `Tổng chi tiêu` | `NUMERIC(12,2)` | DEFAULT 0 | Tổng doanh số tích lũy để xét nâng hạng thẻ |
 | 12 | `Lần mua cuối` | `TEXT` | NULL | Thời điểm phát sinh giao dịch gần nhất |
@@ -80,7 +80,7 @@
 | 5 | `Khách hàng` | `TEXT` | FK -> KHACHHANG (logic) | Tên khách hàng thành viên hoặc Khách lẻ |
 | 6 | `Ngày` | `TEXT` | NOT NULL | Thời điểm lập hóa đơn (MM/DD/YYYY HH24:MI:SS) |
 | 7 | `Tổng tiền` | `NUMERIC(12,2)` | NOT NULL, DEFAULT 0 | Tổng giá trị thanh toán cuối cùng của hóa đơn |
-| 8 | `VAT` | `NUMERIC(12,2)` | DEFAULT 0 | Thuế giá trị gia tăng (nếu có áp dụng theo cài đặt mẫu in) |
+| 8 | `VAT` | `NUMERIC(12,2)` | DEFAULT 0 | Thuế giá trị gia tăng (mặc định TẮT `0%`, chỉ bật khi cấu hình thủ công) |
 | 9 | `Giảm giá` | `NUMERIC(12,2)` | DEFAULT 0 | Tổng tiền chiết khấu hạng thẻ hoặc giảm thêm |
 | 10 | `Khách trả` | `NUMERIC(12,2)` | DEFAULT 0 | Số tiền khách hàng thực tế đưa tại quầy |
 | 11 | `Tiền thừa` | `NUMERIC(12,2)` | DEFAULT 0 | Tiền trả lại cho khách |
@@ -116,7 +116,7 @@
 | 6 | `Số lượng cảnh báo` | `NUMERIC(12,2)` | DEFAULT 0 | Ngưỡng tồn kho tối thiểu để hệ thống phát cảnh báo sắp hết hàng |
 | 7 | `Đơn vị cơ sở` | `TEXT` | NOT NULL | Đơn vị pha chế nhỏ nhất (Gram, Ml, Cái) |
 | 8 | `Hệ số quy đổi` | `NUMERIC(12,2)` | NOT NULL, > 0 | Tỷ lệ quy đổi từ Đơn vị tính sang Đơn vị cơ sở (VD: 1 Kg = 1000 Gram) |
-## A.8. CAUHINH (Cấu hình định mức công thức BOM — 4 bản ghi JSON mẫu)
+## A.8. CAUHINH (Cấu hình định mức công thức BOM — 18 định mức chuẩn Cloud DB / 4 dòng seed JSON tĩnh)
 
 | STT | Tên trường | Kiểu dữ liệu (SQL) | Khóa / Ràng buộc | Mô tả nghiệp vụ |
 |---|---|---|---|---|

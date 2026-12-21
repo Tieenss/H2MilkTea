@@ -46,5 +46,16 @@
 - **Không xả file rời ra thư mục gốc**: Tài liệu kỹ thuật/báo cáo mới phải đặt đúng nhóm trong `docs/{architecture,guides,planning,thesis,notes,agent,report}/`, script tiện ích đặt trong `scripts/` (hoặc `scripts/db/`).
 - **Không đổi tên/di chuyển file trong `tests/unit/` và `tests/e2e/` nếu chưa cập nhật `MASTER_AUTO_TEST_SUITES`** trong `src/lib/qa-bug-reporter.ts`, và giữ nguyên các file pinned tại `docs/` gốc (`erd.md`, `api-reference.md`, `traceability.md`, `QA_MANUAL_TEST_RUNNER.html`, `BAO_CAO_TEST_MANUAL_TOAN_DU_AN.md`).
 
+## 7. Spec-Driven Workflow, Definition of Done (DoD) & Quy ước UI
+- **Spec trước khi code (cho tính năng mới / nâng cấp lớn trên `master`)**: Sao chép mẫu [docs/stable/specs/_TEMPLATE.md](./docs/stable/specs/_TEMPLATE.md) thành `<feature>.md`, thống nhất phạm vi & mục *out-of-scope* với người dùng trước khi triển khai.
+- **Definition of Done (Điều kiện dừng & báo cáo hoàn tất)**: Một tác vụ chỉ được coi là hoàn thành khi đạt đủ các cổng phù hợp phạm vi:
+  1. Logic nghiệp vụ lõi đã có/cập nhật unit test và pass (`npm test`).
+  2. `npm run verify`, `npm run lint` và `npm run build` sạch lỗi.
+  3. Đã rà soát `git diff` (an toàn auth/RLS, không lộ secret, không file rác ngoài phạm vi).
+  4. **Circuit Breaker**: Nếu sửa cùng một lỗi 2 lần liên tiếp chưa dứt điểm, dừng lại, tóm tắt nguyên nhân gốc đang nghi ngờ và trao đổi với người dùng.
+  5. Báo cáo kèm bằng chứng thực tế (kết quả lệnh đã chạy, các file đã đổi, rủi ro còn lại).
+- **Quy ước thư viện UI (tránh trùng lặp trong `package.json`)**: Với code UI mới, chỉ dùng `sonner` cho toast notification và `recharts` cho biểu đồ (không import thêm `react-hot-toast`, `react-toastify` hay `chart.js` cho màn hình mới).
+
+
 
 

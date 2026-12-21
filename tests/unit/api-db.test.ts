@@ -226,4 +226,33 @@ describe('Cloud Database API Route (/api/db)', () => {
     expect(json.success).toBe(true);
     expect(json.softDeleted).toBe(true);
   });
+
+  it('GET /api/db enforces RBAC read matrix aligned with Postgres RLS (403 for Pending, Kitchen, and Cashier on restricted tables)', async () => {
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockResolvedValue({ data: [], error: null }),
+    });
+
+    // 1. Tài khoản Chờ duyệt bị chặn đọc mọi bảng
+    getStaffRole.mockResolvedValueOnce({ role: 'Chờ duyệt', isAdmin: false });
+    const pendingRes = await GET(new NextRequest('http://localhost:3000/api/db?table=DMHH'));
+    expect(pendingRes.status).toBe(403);
+
+    // 2. Pha chế bị chặn đọc HOADON, KHACHHANG, KHO_LEDGER
+    getStaffRole.mockResolvedValueOnce({ role: 'Pha chế', isAdmin: false });
+    const kitchenInvoiceRes = await GET(new NextRequest('http://localhost:3000/api/db?table=HOADON'));
+    expect(kitchenInvoiceRes.status).toBe(403);
+
+    getStaffRole.mockResolvedValueOnce({ role: 'Pha chế', isAdmin: false });
+    const kitchenCustomerRes = await GET(new NextRequest('http://localhost:3000/api/db?table=KHACHHANG'));
+    expect(kitchenCustomerRes.status).toBe(403);
+
+    // 3. Thu ngân bị chặn đọc KHO_LEDGER & NHACUNGCAP, nhưng được đọc HOADON
+    getStaffRole.mockResolvedValueOnce({ role: 'Thu ngân', isAdmin: false });
+    const cashierLedgerRes = await GET(new NextRequest('http://localhost:3000/api/db?table=KHO_LEDGER'));
+    expect(cashierLedgerRes.status).toBe(403);
+
+    getStaffRole.mockResolvedValueOnce({ role: 'Thu ngân', isAdmin: false });
+    const cashierInvoiceRes = await GET(new NextRequest('http://localhost:3000/api/db?table=HOADON'));
+    expect(cashierInvoiceRes.status).toBe(200);
+  });
 });

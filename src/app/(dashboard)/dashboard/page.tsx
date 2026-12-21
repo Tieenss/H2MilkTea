@@ -88,10 +88,12 @@ function estimateCartTotal(cart: RawCartItem[]): number {
     if (Number.isFinite(totalPrice) && totalPrice > 0) {
       return sum + totalPrice;
     }
-    const unit =
-      Number(item?.price) ||
-      Number(item?.unitPrice) ||
-      0;
+    const price = Number(item?.price);
+    if (Number.isFinite(price) && price > 0) {
+      // item.price từ POS (useCart.ts) đã bao gồm sizeAdjust + toppingPrice
+      return sum + price * qty;
+    }
+    const unit = Number(item?.unitPrice) || 0;
     const extras = (Number(item?.toppingPrice) || 0) + (Number(item?.sizeAdjust) || 0);
     return sum + (unit + extras) * qty;
   }, 0);
@@ -375,6 +377,12 @@ const DashboardPage = () => {
     return allDashboardItems.filter((item) => !primaryNames.has(item.name));
   }, [allDashboardItems, primaryApps]);
 
+  // Các chức năng phụ đã được gắn sao → ghim lên khu vực Truy cập nhanh
+  const pinnedSecondaryApps = useMemo(
+    () => secondaryApps.filter((item) => favoriteApps.includes(item.name)),
+    [secondaryApps, favoriteApps]
+  );
+
   const trimmedSearch = searchTerm.trim().toLowerCase();
   const visibleSecondaryApps = useMemo(() => {
     if (!trimmedSearch) return secondaryApps;
@@ -423,7 +431,7 @@ const DashboardPage = () => {
         <Link
           href={item.href || '#'}
           className={cn(
-            'flex items-center gap-3 bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors',
+            'flex items-center gap-3 h-full bg-white dark:bg-slate-900 rounded-theme-card border border-theme-subtle hover:border-theme-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-primary transition-colors',
             compact ? 'p-3' : 'p-3.5'
           )}
         >
@@ -435,8 +443,13 @@ const DashboardPage = () => {
           >
             <ThemeIcon href={item.href} itemName={item.name} className="w-5 h-5" aria-hidden="true" />
           </div>
-          <div className="min-w-0 flex-1 pr-6">
-            <div className="text-sm font-semibold text-stone-900 dark:text-slate-100 truncate group-hover:text-theme-primary transition-colors">
+          <div className={cn('min-w-0 flex-1', !compact && 'pr-6')}>
+            <div
+              className={cn(
+                'text-sm font-semibold text-stone-900 dark:text-slate-100 group-hover:text-theme-primary transition-colors',
+                compact ? 'leading-snug line-clamp-2 break-words' : 'truncate'
+              )}
+            >
               {item.name}
             </div>
             {!compact && item.description && (
@@ -649,9 +662,11 @@ const DashboardPage = () => {
 
                 <div className="space-y-0.5">
                   <div className="text-sm font-semibold text-stone-800 dark:text-slate-100 tabular-nums">
-                    {table.estimatedTotal > 0
-                      ? `${currencyFormatter.format(Math.round(table.estimatedTotal))} ₫`
-                      : 'Đang gọi món'}
+                    {canViewRevenue
+                      ? table.estimatedTotal > 0
+                        ? `${currencyFormatter.format(Math.round(table.estimatedTotal))} ₫`
+                        : 'Đang gọi món'
+                      : 'Đang phục vụ'}
                   </div>
                   <div className="flex items-center gap-1 text-[11px] text-stone-500 dark:text-slate-400">
                     <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -702,9 +717,21 @@ const DashboardPage = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-3">
           {primaryApps.map((item) => renderAppTile(item, true))}
         </div>
+
+        {pinnedSecondaryApps.length > 0 && (
+          <div className="pt-1 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-stone-500 dark:text-slate-400">
+              <Star className="w-3.5 h-3.5 text-amber-500 fill-current" aria-hidden="true" />
+              <span>Đã ghim yêu thích</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {pinnedSecondaryApps.map((item) => renderAppTile(item, false))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Các chức năng phụ ẩn mặc định để giảm nhiễu & giảm DOM */}

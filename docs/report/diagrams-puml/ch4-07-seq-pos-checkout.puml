@@ -5,6 +5,7 @@ skinparam sequenceMessageAlign center
 
 actor "Thu ngân" as Cashier
 boundary "Giao diện\nPOS" as UI
+participant "SePay\n(VietQR & Webhook)" as SePay
 control "Backend" as BE
 database "Database" as DB
 
@@ -12,8 +13,13 @@ Cashier -> UI : Chọn món, khách hàng & phương thức thanh toán
 activate UI
 
 opt Khách chọn chuyển khoản VietQR
-  UI -> UI : taoMaVietQRDong(soTien, maHoaDon)
-  UI --> Cashier : Hiển thị mã VietQR động để khách quét\nvà thu ngân kiểm tra tiền về
+  UI -> SePay : taoMaVietQRDong(soTien, maHoaDon)
+  SePay --> UI : Hiển thị mã VietQR động để khách quét
+  SePay -> BE : webhookDoiSoat(Apikey, soTien, noiDungCK)
+  note right of BE
+    Tự động đối soát qua Webhook SePay
+    (hoặc thu ngân xác nhận thủ công)
+  end note
 end
 
 Cashier -> UI : Nhấn "Xác nhận thanh toán"

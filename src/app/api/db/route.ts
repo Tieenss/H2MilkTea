@@ -185,13 +185,38 @@ export async function GET(request: NextRequest) {
     }
 
     const staffRole = await getStaffRole(supabase, staff);
+    const normalizedRole = normalizeRoleName(staffRole.role);
     const isAdmin = Boolean(staffRole.isAdmin);
     const isAdminOrManager = isAdmin || Boolean(staffRole.isManager) || isManagerRoleName(staffRole.role);
+    const isWarehouseStaff = ['thủ kho', 'thu kho'].includes(normalizedRole);
+    const isKitchen = !isAdminOrManager && isKitchenOnlyRole(normalizedRole, (staffRole as any).jobTitle);
+    const isPending = isPendingOrGuestRole(normalizedRole);
 
-    // 2. Chặn non-Admin đọc danh sách nhân viên DSNV (HTTP 403)
+    if (isPending) {
+      return NextResponse.json(
+        { success: false, error: 'Tài khoản chưa được phê duyệt quyền truy cập dữ liệu.' },
+        { status: 403 }
+      );
+    }
+
+    // 2. Ma trận RBAC cho quyền đọc (GET) đồng bộ với Postgres RLS
     if (table === 'DSNV' && !isAdmin) {
       return NextResponse.json(
         { success: false, error: 'Chỉ Quản trị viên (Admin) mới có quyền xem danh sách nhân sự.' },
+        { status: 403 }
+      );
+    }
+
+    if (['KHO_LEDGER', 'NHAPXUATKHO', 'KIEMKEKHO', 'NHACUNGCAP'].includes(table) && !isAdminOrManager && !isWarehouseStaff) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản lý, Admin hoặc Thủ kho mới có quyền xem dữ liệu kho và nhà cung cấp.' },
+        { status: 403 }
+      );
+    }
+
+    if (['HOADON', 'HOADONDETAIL', 'KHACHHANG'].includes(table) && isKitchen) {
+      return NextResponse.json(
+        { success: false, error: 'Tài khoản Bếp/Pha chế không có quyền xem hóa đơn hoặc dữ liệu khách hàng.' },
         { status: 403 }
       );
     }
