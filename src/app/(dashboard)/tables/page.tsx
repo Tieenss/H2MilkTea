@@ -335,18 +335,20 @@ export default function TablePage() {
         </h3>
         
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {isQrOrderEnabled && <BulkQRCodeGenerator tables={tables} />}
-          
-          {(isAdmin || isManager) && (
-            <Button
-              variant="outline"
-              onClick={() => setIsBulkDialogOpen(true)}
-              className="flex items-center gap-2 border-indigo-200 text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300 font-semibold"
-            >
-              <Layers className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              ⚡ Tạo bàn nhanh
-            </Button>
-          )}
+          <div className="hidden md:flex items-center gap-2">
+            {isQrOrderEnabled && <BulkQRCodeGenerator tables={tables} />}
+
+            {(isAdmin || isManager) && (
+              <Button
+                variant="outline"
+                onClick={() => setIsBulkDialogOpen(true)}
+                className="flex items-center gap-2 border-indigo-200 text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300 font-semibold"
+              >
+                <Layers className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                ⚡ Tạo bàn nhanh
+              </Button>
+            )}
+          </div>
 
           <Dialog
             open={isDialogOpen}
@@ -398,8 +400,23 @@ export default function TablePage() {
         </div>
       </div>
 
-      {/* Stats */}
-      <TableStats tables={tables} />
+      {/* Stats: PC/Tablet hiện 4 thẻ đầy đủ; Mobile hiện 1 dòng tóm tắt gọn */}
+      <div className="hidden md:block">
+        <TableStats tables={tables} />
+      </div>
+      <div className="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs tabular-nums">
+        <span className="font-semibold text-gray-800 dark:text-slate-100">
+          Tổng: {tables.length} bàn
+        </span>
+        <div className="flex items-center gap-3 text-gray-600 dark:text-slate-300">
+          <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+            Hoạt động: {tablesByStatus['Đang hoạt động'].length}
+          </span>
+          <span className="text-rose-600 dark:text-rose-400 font-medium">
+            Bảo trì: {tablesByStatus['Bảo trì'].length}
+          </span>
+        </div>
+      </div>
 
       {/* Area Filter Tabs (Khớp phong cách POS TableModal) */}
       <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-gray-200 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto shadow-2xs">
@@ -445,7 +462,7 @@ export default function TablePage() {
         <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base">Bộ lọc, sắp xếp và tìm kiếm</CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="hidden sm:block text-xs">
               Sắp xếp thứ tự bàn tự nhiên (A → Z / Z → A), lọc theo trạng thái, sức chứa hoặc đổi kiểu hiển thị
             </CardDescription>
           </div>

@@ -134,6 +134,19 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isMobileScreen, setIsMobileScreen] = useState(false);
+  const [mobileEditUnlocked, setMobileEditUnlocked] = useState(false);
+
+  useEffect(() => {
+    const syncViewport = () => {
+      setIsMobileScreen(window.innerWidth < 768);
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    return () => window.removeEventListener('resize', syncViewport);
+  }, []);
+
+  const effectiveCanEdit = canEdit && (!isMobileScreen || mobileEditUnlocked);
 
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [selectedFixtureId, setSelectedFixtureId] = useState<string | null>(null);
@@ -316,7 +329,7 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
     (e: React.PointerEvent<HTMLButtonElement>, table: FloorPlanTableItem) => {
       setSelectedTableId(table.id);
       setSelectedFixtureId(null);
-      if (!canEdit) return;
+      if (!effectiveCanEdit) return;
       e.preventDefault();
       dragSessionRef.current = {
         kind: 'table',
@@ -331,14 +344,14 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
       };
       setDraggingId(`table:${table.id}`);
     },
-    [canEdit]
+    [effectiveCanEdit]
   );
 
   const handleFixturePointerDown = useCallback(
     (e: React.PointerEvent<HTMLElement>, fixture: FloorPlanFixture) => {
       setSelectedFixtureId(fixture.id);
       setSelectedTableId(null);
-      if (!canEdit) return;
+      if (!effectiveCanEdit) return;
       e.preventDefault();
       dragSessionRef.current = {
         kind: 'fixture',
@@ -353,7 +366,7 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
       };
       setDraggingId(`fixture:${fixture.id}`);
     },
-    [canEdit]
+    [effectiveCanEdit]
   );
 
   const findFreeSpot = useCallback(
@@ -619,7 +632,22 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
         </div>
       )}
 
-      {canEdit && (
+      {canEdit && isMobileScreen && !mobileEditUnlocked && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/80 dark:bg-indigo-950/30 text-xs text-indigo-900 dark:text-indigo-200">
+          <span>
+            Thiết kế kéo-thả sơ đồ thuận tiện nhất trên máy tính/tablet. Hiện đang khóa kéo để tránh vuốt nhầm làm lệch bàn.
+          </span>
+          <button
+            type="button"
+            onClick={() => setMobileEditUnlocked(true)}
+            className="px-2.5 py-1 rounded-md font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0"
+          >
+            Mở khóa kéo thả
+          </button>
+        </div>
+      )}
+
+      {effectiveCanEdit && (
         <FloorPlanEditorToolbar
           snapToGrid={snapToGrid}
           onToggleSnapToGrid={() => setSnapToGrid((prev) => !prev)}
@@ -679,9 +707,9 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
         width={canvasWidth}
         height={canvasHeight}
         gridSize={gridSize}
-        showGrid={snapToGrid}
+        showGrid={snapToGrid && effectiveCanEdit}
         guides={guides}
-        mode={canEdit ? 'edit' : 'view'}
+        mode={effectiveCanEdit ? 'edit' : 'view'}
         areaLabel={`Khu vực ${areaName} • ${placedTables.length}/${areaTables.length} bàn`}
         onScaleChange={(s) => {
           effectiveScaleRef.current = s;
@@ -696,7 +724,7 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
           <FloorPlanFixtureNode
             key={fixture.id}
             fixture={fixture}
-            mode={canEdit ? 'edit' : 'view'}
+            mode={effectiveCanEdit ? 'edit' : 'view'}
             isSelected={selectedFixtureId === fixture.id}
             isDragging={draggingId === `fixture:${fixture.id}`}
             onSelect={(f) => {
@@ -726,7 +754,7 @@ export const TableFloorPlanEditor: React.FC<TableFloorPlanEditorProps> = ({
             <FloorPlanTableNode
               key={t.id}
               table={item}
-              mode={canEdit ? 'edit' : 'view'}
+              mode={effectiveCanEdit ? 'edit' : 'view'}
               isDragging={draggingId === `table:${t.id}`}
               hasOverlapWarning={overlappingIds.has(t.id)}
               onSelect={(selected) => {

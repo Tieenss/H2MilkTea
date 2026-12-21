@@ -56,6 +56,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(['POS & Bán hàng']));
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const [showAdvancedMobileSections, setShowAdvancedMobileSections] = useState(false);
     const [unconfiguredBomCount, setUnconfiguredBomCount] = useState<number>(0);
     const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
     const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -618,30 +619,66 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                     )}
                 >
                     {groupedBySection.length > 0 ? (
-                        groupedBySection.map(({ section, items }) => (
-                            <div key={section.id} className="space-y-1">
-                                {!collapsed ? (
-                                    <div
-                                        className="px-2 pt-1.5 pb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none"
-                                        title={section.description}
-                                    >
-                                        <span className="flex items-center gap-1.5">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-theme-primary opacity-75" />
-                                            <span>{section.label}</span>
-                                        </span>
-                                    </div>
-                                ) : (
-                                    <div
-                                        className="mx-auto w-6 border-t border-slate-200 dark:border-slate-800 my-1"
-                                        title={section.label}
-                                    />
-                                )}
+                        <>
+                            {groupedBySection.map(({ section, items }) => {
+                                const isAdvancedSection = section.id !== 'core';
+                                const hideOnMobileDrawer =
+                                    mobileOpen &&
+                                    isAdvancedSection &&
+                                    !showAdvancedMobileSections &&
+                                    !searchQuery.trim();
 
-                                <div className="space-y-1">
-                                    {items.map(item => renderNavigationItem(item))}
+                                return (
+                                    <div
+                                        key={section.id}
+                                        className={cn('space-y-1', hideOnMobileDrawer && 'hidden lg:block')}
+                                    >
+                                        {!collapsed ? (
+                                            <div
+                                                className="px-2 pt-1.5 pb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none"
+                                                title={section.description}
+                                            >
+                                                <span className="flex items-center gap-1.5">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-theme-primary opacity-75" />
+                                                    <span>{section.label}</span>
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div
+                                                className="mx-auto w-6 border-t border-slate-200 dark:border-slate-800 my-1"
+                                                title={section.label}
+                                            />
+                                        )}
+
+                                        <div className="space-y-1">
+                                            {items.map(item => renderNavigationItem(item))}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+
+                            {mobileOpen && !searchQuery.trim() && groupedBySection.some(({ section }) => section.id !== 'core') && (
+                                <div className="lg:hidden pt-2 border-t border-slate-200 dark:border-slate-800">
+                                    <button
+                                        type="button"
+                                        aria-expanded={showAdvancedMobileSections}
+                                        onClick={() => setShowAdvancedMobileSections((prev) => !prev)}
+                                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                                    >
+                                        <span>
+                                            {showAdvancedMobileSections
+                                                ? 'Ẩn mục quản trị (khuyên dùng PC)'
+                                                : 'Mở thêm Quản lý & Cài đặt (PC)'}
+                                        </span>
+                                        {showAdvancedMobileSections ? (
+                                            <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                        ) : (
+                                            <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                        )}
+                                    </button>
                                 </div>
-                            </div>
-                        ))
+                            )}
+                        </>
                     ) : (
                         <div className="text-center text-gray-500 text-xs py-8 px-2">
                             {searchQuery ? (
@@ -669,9 +706,9 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                     )}
                 </nav>
 
-                {/* Machine Feature State Control (Mục #8) */}
+                {/* Machine Feature State Control (Mục #8) — ẩn trên mobile drawer để rộng chỗ */}
                 {!collapsed && (
-                    <div className="p-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-900/60 flex items-center justify-between text-[11px]">
+                    <div className="hidden lg:flex p-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-900/60 items-center justify-between text-[11px]">
                         <div className="flex items-center space-x-1.5">
                             <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
                             <span className="text-gray-500 dark:text-gray-400 font-medium">Theo máy này</span>

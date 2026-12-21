@@ -66,6 +66,7 @@ export const TableModal: React.FC<TableModalProps> = ({
   const [viewMode, setViewMode] = useState<'map' | 'grid' | 'list'>('grid');
   const [floorPlanLayouts, setFloorPlanLayouts] = useState<Record<string, FloorPlanAreaLayout>>({});
   const [canViewRevenue, setCanViewRevenue] = useState(false);
+  const [showMobileSearchSort, setShowMobileSearchSort] = useState(false);
 
   useEffect(() => {
     const user = authUtils.getUserData();
@@ -74,8 +75,11 @@ export const TableModal: React.FC<TableModalProps> = ({
 
     try {
       const saved = localStorage.getItem('h2_pos_table_view_mode');
-      if (saved === 'map' || saved === 'grid' || saved === 'list') {
+      const isNarrowPhone = window.innerWidth < 640;
+      if (saved === 'list' || saved === 'grid') {
         setViewMode(saved);
+      } else if (saved === 'map' && !isNarrowPhone) {
+        setViewMode('map');
       }
     } catch {
       // ignore
@@ -400,7 +404,7 @@ export const TableModal: React.FC<TableModalProps> = ({
                 </Badge>
               )}
             </h2>
-            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+            <p className="hidden sm:block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
               Chọn bàn để gọi món, xem giỏ hàng và theo dõi khách quét QR theo thời gian thực
             </p>
           </div>
@@ -503,8 +507,18 @@ export const TableModal: React.FC<TableModalProps> = ({
               </span>
             )}
 
+            {/* Nút bật/tắt Tìm kiếm & Sắp xếp trên màn hình điện thoại nhỏ */}
+            <button
+              type="button"
+              onClick={() => setShowMobileSearchSort((prev) => !prev)}
+              aria-expanded={showMobileSearchSort}
+              className="sm:hidden px-2 py-1 text-xs font-medium rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+            >
+              {showMobileSearchSort ? 'Ẩn lọc' : 'Tìm / Xếp'}
+            </button>
+
             {/* Bộ chọn Sắp xếp A -> Z / Z -> A / Ưu tiên bàn có khách */}
-            <div className="flex items-center gap-1 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-2 py-1">
+            <div className={`${showMobileSearchSort ? 'flex' : 'hidden sm:flex'} items-center gap-1 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg px-2 py-1`}>
               <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Xếp:</span>
               <select
@@ -525,8 +539,9 @@ export const TableModal: React.FC<TableModalProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm tên bàn..."
-              className="text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 flex-1 min-w-[136px] sm:flex-none sm:w-40 text-slate-800 dark:text-slate-100"
+              placeholder="Tìm tên bàn…"
+              aria-label="Tìm tên bàn"
+              className={`${showMobileSearchSort ? 'block w-full' : 'hidden sm:block'} text-xs px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:flex-none sm:w-40 text-slate-800 dark:text-slate-100`}
             />
 
             {/* Nút chuyển đổi dạng Sơ đồ ⇄ Lưới (Grid) ⇄ Danh sách (List) cho Chọn Bàn */}
@@ -606,6 +621,16 @@ export const TableModal: React.FC<TableModalProps> = ({
             </div>
           ) : viewMode === 'map' ? (
             <div className="space-y-3">
+              <div className="sm:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+                <span>Màn hình nhỏ: dùng dạng Lưới sẽ bấm nhanh hơn.</span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleViewMode('grid')}
+                  className="font-semibold text-indigo-700 dark:text-indigo-300 underline shrink-0"
+                >
+                  Đổi Lưới
+                </button>
+              </div>
               <FloorPlanCanvas
                 width={activeAreaLayout?.canvas_width || DEFAULT_CANVAS_WIDTH}
                 height={activeAreaLayout?.canvas_height || DEFAULT_CANVAS_HEIGHT}

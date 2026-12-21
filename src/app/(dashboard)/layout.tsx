@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import authUtils from '@/utils/authUtils';
 import { Header } from '@/components/ui/header';
 import { Sidebar } from '@/components/ui/sidebar';
+import { MobileBottomNav } from '@/components/ui/mobile-bottom-nav';
 import { ScrollToTop } from '@/components/ui/scroll-to-top';
 import { RouteProgress } from '@/components/ui/route-progress';
 import { cn } from '@/lib/utils';
@@ -13,6 +14,7 @@ import { GlobalPosSyncProvider } from '@/components/providers/GlobalPosSyncProvi
 import dynamic from 'next/dynamic';
 import { useSingleActiveSession } from '@/hooks/useSingleActiveSession';
 import { ModuleRouteGuard } from '@/components/providers/ModuleRouteGuard';
+import { MobileViewportGuard } from '@/components/providers/MobileViewportGuard';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 
 const GlobalAssistant = dynamic(
@@ -148,18 +150,27 @@ export default function DashboardLayout({
             )}
             data-scroll-container
           >
-            <div className={cn(pathname === '/pos' ? "p-1.5 sm:p-2.5 lg:p-3 h-full flex flex-col min-h-0 overflow-hidden" : "p-2.5 sm:p-4 lg:p-6")}>
+            <div className={cn(pathname === '/pos' ? "p-1.5 sm:p-2.5 lg:p-3 h-full flex flex-col min-h-0 overflow-hidden" : "p-2.5 sm:p-4 lg:p-6 pb-20 md:pb-6")}>
               <ModuleRouteGuard>{children}</ModuleRouteGuard>
             </div>
           </main>
         </div>
       </div>
       
+      <MobileViewportGuard />
+      <MobileBottomNav onOpenMenu={handleMobileMenuToggle} />
       <ScrollToTop />
-      {/* Trợ lý AI toàn hệ thống nhận diện ngữ cảnh từng trang (Lazy-loaded, ẩn khi tắt Hệ sinh thái AI) */}
-      {isAiSuiteEnabled && <GlobalAssistant />}
-      {/* Công cụ Bắt lỗi & Checklist Kiểm thử QA (Chỉ nạp cho Admin) */}
-      {isAdminUser && <QABugReporter />}
+      {/* Ẩn các bong bóng nổi trên điện thoại (< 768px) để không che nút Thanh toán / Lưu */}
+      {isAiSuiteEnabled && (
+        <div className="hidden md:block">
+          <GlobalAssistant />
+        </div>
+      )}
+      {isAdminUser && (
+        <div className="hidden md:block">
+          <QABugReporter />
+        </div>
+      )}
       </GlobalPosSyncProvider>
     </TodayOrdersProvider>
   );

@@ -317,7 +317,7 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                                 className="w-7 h-7 sm:w-9 sm:h-9 object-cover rounded-full"
                             />
                         </div>
-                        <div className="min-w-0">
+                        <div className="hidden sm:block min-w-0">
                             <span className="font-bold text-xs sm:text-base text-gray-800 dark:text-slate-100 whitespace-nowrap truncate block">
                                 H2 MilkTea
                             </span>
@@ -351,7 +351,7 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                                         <span className="text-slate-400 hidden md:inline shrink-0">▸</span>
                                     </>
                                 )}
-                                <span className="font-bold text-indigo-700 dark:text-indigo-300 truncate max-w-[85px] xs:max-w-[120px] sm:max-w-[160px] lg:max-w-[220px]">
+                                <span className="font-bold text-indigo-700 dark:text-indigo-300 truncate max-w-[165px] sm:max-w-[180px] lg:max-w-[220px]">
                                     {activeNav.activeItem.name.trim()}
                                 </span>
                                 {activeNav.sectionMeta && (
@@ -382,15 +382,14 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
 
                 {/* Right side */}
                 <div className="flex items-center gap-1 sm:gap-2 lg:gap-3 shrink-0">
-                    {/* Nút Đơn hàng hôm nay (TodayOrdersBadge) nhanh trên Header */}
+                    {/* Nút Đơn hàng hôm nay (TodayOrdersBadge) — ẩn trên mobile vì đã có Bottom Nav */}
                     <button
                         type="button"
                         onClick={() => router.push('/orders')}
-                        className="hidden xs:inline-flex items-center gap-1 px-2 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 transition-colors shrink-0 cursor-pointer"
+                        className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 transition-colors shrink-0 cursor-pointer"
                         title="Xem danh sách đơn hàng hôm nay"
                     >
-                        <span className="hidden sm:inline">Đơn hôm nay</span>
-                        <span className="sm:hidden">Đơn</span>
+                        <span>Đơn hôm nay</span>
                         <TodayOrdersBadge />
                     </button>
 
@@ -416,31 +415,31 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                         </div>
                     )}
 
-                    {/* Quick Senior / Elderly Accessibility Mode Toggle */}
+                    {/* Quick Senior / Elderly Accessibility Mode Toggle — ẩn trên mobile (đưa vào menu Tài khoản) */}
                     <button
                         type="button"
                         onClick={toggleElderlyMode}
                         aria-label={elderlyMode ? 'Tắt chế độ dễ nhìn' : 'Bật chế độ dễ nhìn'}
-                        className={`flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 h-8 sm:h-9 rounded-full text-xs font-bold transition-colors shadow-xs cursor-pointer shrink-0 ${
+                        className={`hidden md:flex items-center justify-center gap-1.5 px-2.5 py-1.5 h-9 rounded-full text-xs font-bold transition-colors shadow-xs cursor-pointer shrink-0 ${
                             elderlyMode
                                 ? 'bg-amber-100 text-amber-900 border-2 border-amber-500 dark:bg-amber-950 dark:text-amber-200 ring-2 ring-amber-400/40'
                                 : 'bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-700'
                         }`}
                         title={elderlyMode ? 'Đang bật Chế độ Người cao tuổi (Click để tắt)' : 'Bật Chế độ Người cao tuổi / Dễ nhìn (Chữ to, nút lớn, độ tương phản cao)'}
                     >
-                        <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                        <span className="hidden md:inline whitespace-nowrap">
+                        <Eye className="h-4 w-4 shrink-0" />
+                        <span className="whitespace-nowrap">
                             {elderlyMode ? 'Dễ nhìn: Bật' : 'Chế độ Dễ nhìn'}
                         </span>
                     </button>
 
-                    {/* Quick Dark Mode Toggle */}
+                    {/* Quick Dark Mode Toggle — ẩn trên mobile nhỏ (đưa vào menu Tài khoản) */}
                     <Button
                         variant="ghost"
                         size="icon"
                         type="button"
                         onClick={toggleQuickDarkMode}
-                        className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 transition-colors text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+                        className="hidden sm:inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 transition-colors text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
                         title={colorMode === 'dark' ? 'Chuyển sang Giao diện Sáng' : 'Chuyển sang Giao diện Tối (Dark Mode)'}
                     >
                         {colorMode === 'dark' ? (
@@ -645,6 +644,24 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                                 >
                                     <User className="h-4 w-4 mr-3 text-gray-500" />
                                     <span>Thông tin cá nhân</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    className="md:hidden mx-2 px-3 py-2 cursor-pointer focus:bg-gray-50 transition-colors duration-150 rounded-md"
+                                    onClick={toggleQuickDarkMode}
+                                >
+                                    {colorMode === 'dark' ? (
+                                        <Sun className="h-4 w-4 mr-3 text-amber-500" />
+                                    ) : (
+                                        <Moon className="h-4 w-4 mr-3 text-indigo-600" />
+                                    )}
+                                    <span>{colorMode === 'dark' ? 'Chuyển Giao diện Sáng' : 'Chuyển Giao diện Tối'}</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    className="md:hidden mx-2 px-3 py-2 cursor-pointer focus:bg-gray-50 transition-colors duration-150 rounded-md"
+                                    onClick={toggleElderlyMode}
+                                >
+                                    <Eye className="h-4 w-4 mr-3 text-amber-600" />
+                                    <span>{elderlyMode ? 'Tắt Chế độ Dễ nhìn' : 'Bật Chế độ Dễ nhìn'}</span>
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator className="my-2" />
 
