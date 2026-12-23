@@ -33,6 +33,8 @@ import {
     RefreshCw,
     Info,
     Eye,
+    Trash2,
+    CheckCheck,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
@@ -63,6 +65,7 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
     const [currentTime, setCurrentTime] = useState<Date | null>(null);
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
     const [notificationDropdownOpen, setNotificationDropdownOpen] = useState(false);
+    const [notificationFilter, setNotificationFilter] = useState<'all' | 'unread'>('all');
     const [notifications, setNotifications] = useState<AppNotification[]>([]);
     const [googleDriveStatus, setGoogleDriveStatus] = useState<{
         connected: boolean;
@@ -81,6 +84,13 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
     const visibleNotifications = useMemo(
         () => filterNotificationsByFeatures(notifications, isFeatureEnabled),
         [notifications, isFeatureEnabled]
+    );
+    const filteredNotifications = useMemo(
+        () =>
+            notificationFilter === 'unread'
+                ? visibleNotifications.filter((n) => n.unread)
+                : visibleNotifications,
+        [visibleNotifications, notificationFilter]
     );
 
     // Dark Mode & Elderly Accessibility Mode Toggle Logic
@@ -232,13 +242,13 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
     const getNotificationColor = (type: string) => {
         switch (type) {
             case 'warning':
-                return 'text-amber-600 bg-amber-50';
+                return 'text-amber-600 bg-amber-50 dark:text-amber-300 dark:bg-amber-950/60';
             case 'success':
-                return 'text-emerald-600 bg-emerald-50';
+                return 'text-emerald-600 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/60';
             case 'info':
-                return 'text-blue-600 bg-blue-50';
+                return 'text-blue-600 bg-blue-50 dark:text-blue-300 dark:bg-blue-950/60';
             default:
-                return 'text-gray-600 bg-gray-50';
+                return 'text-slate-600 bg-slate-100 dark:text-slate-300 dark:bg-slate-800';
         }
     };
 
@@ -462,61 +472,109 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                                 )}
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-[calc(100vw-1.5rem)] sm:w-96 max-w-md p-0 shadow-2xl rounded-2xl border border-gray-200 overflow-hidden" sideOffset={8}>
+                        <DropdownMenuContent
+                            align="end"
+                            className="w-[calc(100vw-1.5rem)] sm:w-96 max-w-md p-0 shadow-2xl rounded-2xl border border-stone-200/90 dark:border-slate-700/80 bg-white/98 dark:bg-slate-900/98 backdrop-blur-md overflow-hidden"
+                            sideOffset={8}
+                        >
                             {/* Header */}
-                            <div className="px-4 py-3 border-b bg-gray-50/80">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-2">
-                                        <h3 className="font-bold text-gray-800 text-sm">Thông báo</h3>
+                            <div className="px-4 pt-3.5 pb-2.5 border-b border-stone-200/80 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-900/90 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                                            Thông báo
+                                        </h3>
                                         {unreadCount > 0 && (
-                                            <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 border-0 text-xs font-semibold">
+                                            <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border-0 text-[11px] font-semibold px-2 py-0.5">
                                                 {unreadCount} mới
                                             </Badge>
                                         )}
                                     </div>
-                                    <div className="flex items-center space-x-1">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                const updated = markAllAsRead();
-                                                setNotifications(updated);
-                                                toast.success('Đã đánh dấu đã đọc');
-                                            }}
-                                            className="text-xs text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded hover:bg-blue-50 transition-colors"
-                                        >
-                                            Đã đọc hết
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                const updated = clearAllNotifications();
-                                                setNotifications(updated);
-                                                toast.success('Đã dọn dẹp thông báo');
-                                            }}
-                                            className="text-xs text-gray-400 hover:text-red-600 font-medium px-2 py-1 rounded hover:bg-red-50 transition-colors"
-                                        >
-                                            Dọn dẹp
-                                        </button>
+                                    <div className="flex items-center gap-1">
+                                        {unreadCount > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    const updated = markAllAsRead();
+                                                    setNotifications(updated);
+                                                    toast.success('Đã đánh dấu đã đọc tất cả');
+                                                }}
+                                                className="inline-flex items-center gap-1 text-xs text-theme-primary hover:opacity-80 font-medium px-2 py-1 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                                title="Đánh dấu toàn bộ là đã đọc"
+                                            >
+                                                <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                                <span>Đã đọc hết</span>
+                                            </button>
+                                        )}
+                                        {visibleNotifications.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    const updated = clearAllNotifications();
+                                                    setNotifications(updated);
+                                                    toast.success('Đã dọn dẹp thông báo');
+                                                }}
+                                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                                                title="Xóa tất cả thông báo"
+                                                aria-label="Xóa tất cả thông báo"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                            </button>
+                                        )}
                                     </div>
+                                </div>
+
+                                {/* Bộ lọc nhanh Tất cả / Chưa đọc */}
+                                <div className="inline-flex p-0.5 rounded-lg bg-stone-200/70 dark:bg-slate-800/90 text-xs">
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setNotificationFilter('all');
+                                        }}
+                                        className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                                            notificationFilter === 'all'
+                                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                                        }`}
+                                    >
+                                        Tất cả ({visibleNotifications.length})
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setNotificationFilter('unread');
+                                        }}
+                                        className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                                            notificationFilter === 'unread'
+                                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                                        }`}
+                                    >
+                                        Chưa đọc ({unreadCount})
+                                    </button>
                                 </div>
                             </div>
 
                             {/* Notifications list */}
-                            <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
-                                {visibleNotifications.length === 0 ? (
-                                    <div className="p-8 text-center text-gray-400 text-sm">
-                                        Không có thông báo nào
+                            <div className="max-h-80 overflow-y-auto divide-y divide-stone-100 dark:divide-slate-800/80">
+                                {filteredNotifications.length === 0 ? (
+                                    <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-sm">
+                                        {notificationFilter === 'unread'
+                                            ? 'Bạn đã đọc hết mọi thông báo'
+                                            : 'Không có thông báo nào'}
                                     </div>
                                 ) : (
-                                    visibleNotifications.map((notification) => {
+                                    filteredNotifications.map((notification) => {
                                         const Icon = notification.type === 'warning' ? AlertCircle : notification.type === 'success' ? CheckCircle : Package;
                                         return (
                                             <div
                                                 key={notification.id}
-                                                className={`flex items-start space-x-3 p-3.5 hover:bg-gray-50/80 cursor-pointer transition-colors duration-150 ${
-                                                    notification.unread ? 'bg-emerald-50/30' : ''
+                                                className={`flex items-start gap-3 p-3.5 hover:bg-stone-50 dark:hover:bg-slate-800/70 cursor-pointer transition-colors duration-150 ${
+                                                    notification.unread ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
                                                 }`}
                                                 onClick={() => {
                                                     markAsRead(notification.id);
@@ -530,22 +588,22 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                                                     <Icon className="h-4 w-4" />
                                                 </div>
                                                 <div className="flex-1 min-w-0">
-                                                    <div className="flex items-center justify-between">
-                                                        <p className="text-sm font-semibold text-gray-800 truncate">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                                                             {notification.title}
                                                         </p>
                                                         {notification.unread && (
-                                                            <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full ml-2 flex-shrink-0 animate-pulse shadow-sm" title="Mới chưa đọc" />
+                                                            <div className="w-2 h-2 bg-emerald-500 rounded-full flex-shrink-0" title="Mới chưa đọc" />
                                                         )}
                                                     </div>
-                                                    <p className="text-xs text-gray-600 mt-1 leading-relaxed line-clamp-2">
+                                                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed line-clamp-2">
                                                         {notification.message}
                                                     </p>
-                                                    <div className="flex items-center justify-between mt-2 pt-1">
-                                                        <span className="text-[11px] text-gray-400">
+                                                    <div className="flex items-center justify-between mt-2">
+                                                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
                                                             {notification.time}
                                                         </span>
-                                                        <span className="text-[11px] text-blue-600 font-medium hover:underline flex items-center">
+                                                        <span className="text-[11px] text-theme-primary font-semibold hover:underline flex items-center">
                                                             {notification.actionLabel || 'Xem ngay'} &rarr;
                                                         </span>
                                                     </div>
@@ -557,7 +615,7 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                             </div>
 
                             {/* Footer */}
-                            <div className="px-4 py-2.5 border-t bg-gray-50/80">
+                            <div className="px-3 py-2 border-t border-stone-200/80 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-900/90">
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -565,7 +623,7 @@ export function Header({ onToggleSidebar, sidebarCollapsed, onMobileMenuToggle }
                                         setNotificationDropdownOpen(false);
                                         router.push('/notifications');
                                     }}
-                                    className="w-full text-center text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+                                    className="w-full text-center text-xs font-semibold text-theme-primary hover:bg-stone-100 dark:hover:bg-slate-800 transition-colors"
                                 >
                                     Xem và quản lý tất cả thông báo
                                 </Button>

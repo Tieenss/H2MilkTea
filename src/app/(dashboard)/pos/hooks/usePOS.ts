@@ -371,20 +371,16 @@ export const usePOS = () => {
   const showNotification = useCallback((message: string, type: 'success' | 'error' | 'warning' | 'info' = 'success') => {
     if (type === 'success') {
       toast.success(message, {
-        position: "bottom-left",
         duration: CONFIG.timeouts.notification,
       });
     } else if (type === 'error') {
       toast.error(message, {
-        position: "bottom-left",
-        duration: CONFIG.timeouts.notification,
+        duration: Math.max(CONFIG.timeouts.notification, 3200),
       });
     } else if (type === 'warning' || type === 'info') {
       toast(message, {
         icon: type === 'info' ? 'ℹ️' : '⚠️',
-        position: "bottom-left",
         duration: CONFIG.timeouts.notification,
-        style: { background: '#fffbe6', color: '#ad8b00' }
       });
     }
   }, []);
@@ -1550,8 +1546,6 @@ export const usePOS = () => {
           fetchCustomers(),
           fetchAllCartDrafts(),
         ]);
-
-        showNotification('Khởi tạo POS thành công!');
       } catch (error) {
         console.error('Lỗi khởi tạo:', error);
         showNotification('Không thể khởi tạo POS. Vui lòng thử lại!', 'error');

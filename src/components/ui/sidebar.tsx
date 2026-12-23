@@ -33,6 +33,11 @@ import {
     recordFeatureVisit,
     resetFeatureTracker,
 } from '@/utils/featureTracker';
+import {
+    HOVER_CARD_CLOSE_DELAY_MS,
+    HOVER_CARD_OPEN_DELAY_MS,
+    computeSafeHoverCardPosition,
+} from '@/lib/popup-ux';
 
 interface SidebarProps {
     collapsed: boolean;
@@ -46,6 +51,7 @@ interface HoverCardState {
     parentGroup?: NavigationItem | null;
     top: number;
     left: number;
+    arrowTop: number;
 }
 
 export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: SidebarProps) {
@@ -60,6 +66,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     const [unconfiguredBomCount, setUnconfiguredBomCount] = useState<number>(0);
     const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
     const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const hoverOpenTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const { isFeatureEnabled } = useFeatureFlags();
     const isBomModuleEnabled = isFeatureEnabled('module_bom_recipe');
@@ -69,11 +76,34 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
     // Cập nhật trạng thái tính năng khi chuyển trang (Mục #8) + đóng hover card
     useEffect(() => {
+        if (hoverOpenTimeoutRef.current) {
+            clearTimeout(hoverOpenTimeoutRef.current);
+            hoverOpenTimeoutRef.current = null;
+        }
         setHoverCard(null);
         if (pathname) {
             recordFeatureVisit(pathname);
         }
     }, [pathname]);
+
+    // Tự đóng Hover Card khi nhấn Escape và dọn dẹp timer khi unmount
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                if (hoverOpenTimeoutRef.current) {
+                    clearTimeout(hoverOpenTimeoutRef.current);
+                    hoverOpenTimeoutRef.current = null;
+                }
+                setHoverCard(null);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            if (hoverOpenTimeoutRef.current) clearTimeout(hoverOpenTimeoutRef.current);
+            if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+        };
+    }, []);
 
     // Lắng nghe sự kiện cập nhật trạng thái tính năng trên máy & số món chưa cấu hình BOM
     useEffect(() => {
@@ -283,7 +313,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         });
     };
 
-    // Quản lý hiển thị Smart Floating Hover Card (không bị cắt bởi overflow-y-auto)
+    // Quản lý hiển thị Smart Floating Hover Card (hover intent 350ms, tự định vị an toàn)
     const handleMouseEnterItem = (
         e: React.MouseEvent<HTMLElement>,
         item: NavigationItem,
@@ -293,26 +323,52 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             clearTimeout(hoverTimeoutRef.current);
             hoverTimeoutRef.current = null;
         }
+        if (hoverOpenTimeoutRef.current) {
+            clearTimeout(hoverOpenTimeoutRef.current);
+            hoverOpenTimeoutRef.current = null;
+        }
+
         const rect = e.currentTarget.getBoundingClientRect();
         const sidebarWidth = collapsed ? 64 : 256;
-        const maxTop = typeof window !== 'undefined' ? Math.max(72, window.innerHeight - 310) : rect.top;
-        const safeTop = Math.min(Math.max(68, rect.top - 6), maxTop);
+        const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
+        const showCollapsedChildren = collapsed && Boolean(item.isGroup && item.children && item.children.length > 0);
+        const estimatedCardHeight = showCollapsedChildren
+            ? Math.min(340, 128 + (item.children?.length || 0) * 44)
+            : 148;
 
-        setHoverCard({
-            item,
-            parentGroup: parentGroup || null,
-            top: safeTop,
-            left: Math.max(rect.right + 10, sidebarWidth + 10)
+        const { top, left, arrowTop } = computeSafeHoverCardPosition({
+            anchorTop: rect.top,
+            anchorHeight: rect.height,
+            anchorRight: rect.right,
+            sidebarWidth,
+            viewportHeight,
+            estimatedCardHeight,
         });
+
+        // Nếu đang mở sẵn 1 thẻ thì chuyển mượt nhanh hơn (120ms), còn mới rê chuột vào thì chờ 350ms
+        const openDelay = hoverCard ? 120 : HOVER_CARD_OPEN_DELAY_MS;
+        hoverOpenTimeoutRef.current = setTimeout(() => {
+            setHoverCard({
+                item,
+                parentGroup: parentGroup || null,
+                top,
+                left,
+                arrowTop,
+            });
+        }, openDelay);
     };
 
     const handleMouseLeaveItem = () => {
+        if (hoverOpenTimeoutRef.current) {
+            clearTimeout(hoverOpenTimeoutRef.current);
+            hoverOpenTimeoutRef.current = null;
+        }
         if (hoverTimeoutRef.current) {
             clearTimeout(hoverTimeoutRef.current);
         }
         hoverTimeoutRef.current = setTimeout(() => {
             setHoverCard(null);
-        }, 130);
+        }, HOVER_CARD_CLOSE_DELAY_MS);
     };
 
     const handleMouseEnterHoverCard = () => {
@@ -613,6 +669,13 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
                 {/* Navigation List chia theo 3 Phân khu Chính / Quản lý / Cài đặt */}
                 <nav
+                    onScroll={() => {
+                        if (hoverOpenTimeoutRef.current) {
+                            clearTimeout(hoverOpenTimeoutRef.current);
+                            hoverOpenTimeoutRef.current = null;
+                        }
+                        if (hoverCard) setHoverCard(null);
+                    }}
                     className={cn(
                         "flex-1 px-2.5 py-3 space-y-4",
                         "overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent"
@@ -708,15 +771,15 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
                 {/* Machine Feature State Control (Mục #8) — ẩn trên mobile drawer để rộng chỗ */}
                 {!collapsed && (
-                    <div className="hidden lg:flex p-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-900/60 items-center justify-between text-[11px]">
+                    <div className="hidden lg:flex p-3 border-t border-stone-200/80 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-900/70 items-center justify-between text-[11px]">
                         <div className="flex items-center space-x-1.5">
-                            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-                            <span className="text-gray-500 dark:text-gray-400 font-medium">Theo máy này</span>
+                            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <span className="text-slate-500 dark:text-slate-400 font-medium">Theo máy này</span>
                             <div className="relative group cursor-help inline-flex items-center">
-                                <HelpCircle className="w-3.5 h-3.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors" />
-                                <div className="absolute bottom-full left-0 mb-2 w-56 p-2 bg-gray-900 text-white text-[10.5px] rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none leading-relaxed border border-gray-700">
-                                    <div className="font-semibold text-amber-300 mb-0.5">Chú thích tính năng:</div>
-                                    Xóa lịch sử lượt click trên trình duyệt máy này để khôi phục lại các huy hiệu <strong>[Mới]</strong>, <strong>[Hot]</strong> trên thanh menu về mặc định ban đầu.
+                                <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors" />
+                                <div className="absolute bottom-full left-0 mb-2 w-60 p-2.5 bg-white/98 dark:bg-slate-900/98 text-slate-700 dark:text-slate-200 text-[11px] rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none leading-relaxed border border-stone-200/90 dark:border-slate-700/80 backdrop-blur-md">
+                                    <div className="font-semibold text-slate-900 dark:text-white mb-0.5">Trạng thái huy hiệu theo máy</div>
+                                    Đặt lại lịch sử truy cập trên trình duyệt này để hiển thị lại các nhãn <strong>Mới</strong> / <strong>Hot</strong> trên menu.
                                 </div>
                             </div>
                         </div>
@@ -726,134 +789,127 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                                 resetFeatureTracker();
                                 toast.success('Đã khôi phục trạng thái huy hiệu tính năng về mặc định!');
                             }}
-                            className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold hover:underline flex items-center gap-1 transition-colors cursor-pointer"
+                            className="text-theme-primary hover:opacity-80 font-semibold hover:underline flex items-center gap-1 transition-opacity cursor-pointer"
                             title="Khôi phục trạng thái Hot/Mới ban đầu cho máy này"
                         >
                             <RotateCcw className="w-3 h-3" />
-                            Reset chức năng
+                            Reset
                         </button>
                     </div>
                 )}
             </aside>
 
-            {/* SMART FLOATING HOVER INFO CARD (Position Fixed - Không bao giờ bị cắt bởi overflow-y-auto) */}
-            {hoverCard && (
-                <div
-                    onMouseEnter={handleMouseEnterHoverCard}
-                    onMouseLeave={handleMouseLeaveItem}
-                    style={{
-                        top: `${hoverCard.top}px`,
-                        left: `${hoverCard.left}px`,
-                        backgroundColor: '#0f172a',
-                    }}
-                    className="hidden lg:block fixed z-[9999] w-80 rounded-2xl bg-slate-900 dark:bg-slate-950 text-white shadow-2xl shadow-black/50 border border-slate-700/80 p-3.5 animate-in fade-in zoom-in-95 duration-150"
-                >
-                    {/* Header của Hover Card */}
-                    <div className="flex items-start gap-2.5 pb-2.5 border-b border-slate-800">
-                        <div className={cn("w-8 h-8 bg-theme-active/30 border border-white/20 flex items-center justify-center shrink-0 mt-0.5", activeTheme.iconContainerClass)}>
-                            <ThemeIcon href={hoverCard.item.href} itemName={hoverCard.item.name} className="w-4 h-4 text-white" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-1.5">
-                                <h4 className="font-bold text-sm text-white truncate">
-                                    {hoverCard.item.name.trim()}
-                                </h4>
-                                {isItemActive(hoverCard.item) && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
-                                        <CheckCircle2 className="w-2.5 h-2.5" />
-                                        Đang mở
-                                    </span>
+            {/* SMART FLOATING HOVER INFO CARD — Đồng bộ Sáng/Tối, gọn gàng, chỉ hiện danh sách con khi Sidebar thu gọn */}
+            {hoverCard && (() => {
+                const showCollapsedChildren =
+                    collapsed &&
+                    Boolean(hoverCard.item.isGroup && hoverCard.item.children && hoverCard.item.children.length > 0);
+                return (
+                    <div
+                        onMouseEnter={handleMouseEnterHoverCard}
+                        onMouseLeave={handleMouseLeaveItem}
+                        style={{
+                            top: `${hoverCard.top}px`,
+                            left: `${hoverCard.left}px`,
+                        }}
+                        className={cn(
+                            "hidden lg:block fixed z-[9999] rounded-2xl bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 shadow-[0_14px_36px_-8px_rgba(15,23,42,0.22)] border border-stone-200/90 dark:border-slate-700/80 backdrop-blur-md p-3 animate-in fade-in zoom-in-95 duration-150",
+                            showCollapsedChildren ? "w-72" : "w-64"
+                        )}
+                    >
+                        {/* Mũi tên chỉ đúng vào mục đang hover */}
+                        <span
+                            aria-hidden="true"
+                            style={{ top: `${hoverCard.arrowTop - 6}px` }}
+                            className="absolute -left-[6px] w-3 h-3 rotate-45 bg-white/95 dark:bg-slate-900/95 border-l border-b border-stone-200/90 dark:border-slate-700/80"
+                        />
+
+                        {/* Header gọn */}
+                        <div className="flex items-start gap-2.5 pb-2 border-b border-stone-100 dark:border-slate-800">
+                            <div
+                                className={cn(
+                                    "w-8 h-8 bg-theme-soft text-theme-primary border border-theme-subtle flex items-center justify-center shrink-0 mt-0.5",
+                                    activeTheme.iconContainerClass
                                 )}
+                            >
+                                <ThemeIcon
+                                    href={hoverCard.item.href}
+                                    itemName={hoverCard.item.name}
+                                    className="w-4 h-4"
+                                />
                             </div>
-                            <div className="flex items-center flex-wrap gap-1.5 mt-1">
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-indigo-500/25 text-indigo-200 border border-indigo-400/30">
-                                    {hoverCard.item.tierLabel || (hoverCard.item.isGroup ? 'Nhóm chức năng chính' : 'Chức năng nghiệp vụ')}
-                                </span>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <h4 className="font-bold text-[13px] text-slate-900 dark:text-white truncate">
+                                        {hoverCard.item.name.trim()}
+                                    </h4>
+                                    {isItemActive(hoverCard.item) && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0">
+                                            <CheckCircle2 className="w-2.5 h-2.5" />
+                                            Đang mở
+                                        </span>
+                                    )}
+                                </div>
                                 {hoverCard.parentGroup && (
-                                    <span className="text-[10px] text-slate-400 truncate">
-                                        • Nhóm: <strong className="text-slate-200">{hoverCard.parentGroup.name}</strong>
-                                    </span>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                        Nhóm: <span className="font-medium text-slate-700 dark:text-slate-300">{hoverCard.parentGroup.name}</span>
+                                    </div>
                                 )}
                             </div>
                         </div>
-                    </div>
 
-                    {/* Mô tả chi tiết chức năng */}
-                    <div className="py-2.5 space-y-2 text-xs">
-                        <p className="text-slate-200 leading-relaxed">
-                            {hoverCard.item.description || 'Chức năng quản lý và vận hành hệ thống H2MilkTea.'}
-                        </p>
+                        {/* Mô tả ngắn gọn tối đa 2 dòng */}
+                        <div className="pt-2 space-y-2 text-xs">
+                            <p className="text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                                {hoverCard.item.description || 'Chức năng quản lý và vận hành hệ thống H2MilkTea.'}
+                            </p>
 
-                        {/* Các điểm nổi bật (Highlights) */}
-                        {hoverCard.item.highlights && hoverCard.item.highlights.length > 0 && (
-                            <div className="space-y-1 pt-1">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1">
-                                    <Sparkles className="w-3 h-3" />
-                                    Tính năng nổi bật:
-                                </div>
-                                <ul className="space-y-1 text-[11px] text-slate-300">
-                                    {hoverCard.item.highlights.map((hl, idx) => (
-                                        <li key={idx} className="flex items-start gap-1.5">
-                                            <span className="text-indigo-400 font-bold">•</span>
-                                            <span>{hl}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-
-                        {/* Nếu đang di chuột vào Nhóm (Group): liệt kê luôn các chức năng con để bấm nhanh 1 chạm */}
-                        {hoverCard.item.isGroup && hoverCard.item.children && hoverCard.item.children.length > 0 && (
-                            <div className="pt-1.5 border-t border-slate-800 space-y-1">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                                    Chức năng trong nhóm ({hoverCard.item.children.length}) — Bấm để mở:
-                                </div>
-                                <div className="grid grid-cols-1 gap-1 max-h-48 overflow-y-auto pr-1">
-                                    {hoverCard.item.children.map((child) => {
-                                        const childActive = isItemActive(child);
-                                        return (
-                                            <Link
-                                                key={child.name}
-                                                href={child.href || '#'}
-                                                onClick={() => {
-                                                    setHoverCard(null);
-                                                    onMobileClose();
-                                                }}
-                                                className={cn(
-                                                    "flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors",
-                                                    childActive
-                                                        ? "bg-theme-active font-semibold"
-                                                        : "bg-slate-800/80 text-slate-200 hover:bg-slate-800 hover:text-white"
-                                                )}
-                                            >
-                                                <ThemeIcon href={child.href} itemName={child.name} className="w-3.5 h-3.5 shrink-0 text-white/90" />
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="truncate font-medium">{child.name.trim()}</div>
-                                                    {child.description && (
-                                                        <div className="text-[10px] text-slate-400 truncate">
-                                                            {child.description}
-                                                        </div>
+                            {/* Chỉ liệt kê danh sách chức năng con khi Sidebar đang thu gọn để bấm nhanh 1 chạm */}
+                            {showCollapsedChildren && hoverCard.item.children && (
+                                <div className="pt-2 border-t border-stone-100 dark:border-slate-800 space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">
+                                        Mở nhanh ({hoverCard.item.children.length})
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-1 max-h-48 overflow-y-auto pr-0.5">
+                                        {hoverCard.item.children.map((child) => {
+                                            const childActive = isItemActive(child);
+                                            return (
+                                                <Link
+                                                    key={child.name}
+                                                    href={child.href || '#'}
+                                                    onClick={() => {
+                                                        setHoverCard(null);
+                                                        onMobileClose();
+                                                    }}
+                                                    className={cn(
+                                                        "flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors",
+                                                        childActive
+                                                            ? "bg-theme-soft text-theme-primary font-semibold border border-theme-subtle"
+                                                            : "text-slate-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-800"
                                                     )}
-                                                </div>
-                                            </Link>
-                                        );
-                                    })}
+                                                >
+                                                    <ThemeIcon href={child.href} itemName={child.name} className="w-3.5 h-3.5 shrink-0" />
+                                                    <span className="truncate font-medium">{child.name.trim()}</span>
+                                                </Link>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
+                            )}
+                        </div>
+
+                        {/* Footer gợi ý quyền sử dụng */}
+                        {hoverCard.item.roleHint && (
+                            <div className="mt-2 pt-2 border-t border-stone-100 dark:border-slate-800 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
+                                <span className="truncate">
+                                    Dành cho: <strong className="font-medium text-slate-700 dark:text-slate-200">{hoverCard.item.roleHint}</strong>
+                                </span>
                             </div>
                         )}
                     </div>
-
-                    {/* Footer gợi ý quyền sử dụng */}
-                    {hoverCard.item.roleHint && (
-                        <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[10.5px] text-slate-400">
-                            <span className="flex items-center gap-1">
-                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                <span>Dành cho: <strong className="text-slate-200">{hoverCard.item.roleHint}</strong></span>
-                            </span>
-                        </div>
-                    )}
-                </div>
-            )}
+                );
+            })()}
         </>
     );
 }
