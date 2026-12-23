@@ -7,7 +7,6 @@ import { Header } from '@/components/ui/header';
 import { Sidebar } from '@/components/ui/sidebar';
 import { MobileBottomNav } from '@/components/ui/mobile-bottom-nav';
 import { ScrollToTop } from '@/components/ui/scroll-to-top';
-import { RouteProgress } from '@/components/ui/route-progress';
 import { cn } from '@/lib/utils';
 import { TodayOrdersProvider } from '@/context/TodayOrdersContext';
 import { GlobalPosSyncProvider } from '@/components/providers/GlobalPosSyncProvider';
@@ -129,8 +128,6 @@ export default function DashboardLayout({
           sidebarCollapsed={sidebarCollapsed}
           onMobileMenuToggle={handleMobileMenuToggle}
         />
-        {/* Thanh tiến độ nhỏ gọn ngay dưới Header */}
-        <RouteProgress />
         
         <Sidebar 
           collapsed={sidebarCollapsed}

@@ -4,6 +4,7 @@ import { Be_Vietnam_Pro, Inter, Lexend, Roboto } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/providers/ToastProvider";
 import { AppearanceProvider } from "@/components/providers/AppearanceProvider";
+import { RouteProgress } from "@/components/ui/route-progress";
 import { getThemeBootstrapScript } from "@/lib/themes/registry";
 import { Analytics } from "@vercel/analytics/next";
 
@@ -133,6 +134,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased min-h-screen text-gray-900 bg-gray-50 dark:bg-gray-950 dark:text-gray-100" suppressHydrationWarning>
         <AppearanceProvider />
+        <RouteProgress />
         {children}
         <ToastProvider />
         {process.env.NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS === 'true' && <Analytics />}

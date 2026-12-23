@@ -1160,5 +1160,37 @@ body.h2-bubble-dragging [data-scroll-container] {
   }
 }
 
+/* Global Route Progress Pill & Tactile Click Feedback */
+@keyframes h2NavPillIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.h2-nav-pill-in {
+  animation: h2NavPillIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Phản hồi nhấn nhẹ cho link điều hướng giúp giao diện đỡ thô cứng */
+nav a[href]:active,
+aside a[href]:active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h2-nav-pill-in {
+    animation: none;
+  }
+  nav a[href]:active,
+  aside a[href]:active {
+    transform: none;
+  }
+}
+
 
 
