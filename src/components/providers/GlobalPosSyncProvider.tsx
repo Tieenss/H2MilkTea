@@ -382,6 +382,12 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
       });
     };
 
+    const emitPosSyncUpdated = () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('h2:pos-sync-updated'));
+      }
+    };
+
     // 1. Kênh Realtime toàn cục h2:global-pos-sync
     const posSyncChannel = supabase
       .channel('h2:global-pos-sync')
@@ -392,12 +398,14 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
         const totalQty = Number(data.totalQty || itemCount || 0);
         const version = Number(data.version || 1);
         const tabId = String(data.tabId || '');
+        emitPosSyncUpdated();
         handleIncomingCartDraft({ tableId, itemCount, totalQty, version, tabId });
       })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'pos_cart_drafts' },
         (payload) => {
+          emitPosSyncUpdated();
           if (payload.eventType === 'DELETE') {
             const oldRow = (payload.old || {}) as Record<string, unknown>;
             const oldTableId = String(oldRow.table_id || '').trim();
@@ -434,6 +442,7 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
             String(row.table_name || row.table_id || row.order_number || 'Đơn mới')
           );
           refetch();
+          emitPosSyncUpdated();
           notifyPosEvent({
             title: 'Có đơn hàng mới!',
             body: `Nguồn: ${tableLabel}. Nhấn để kiểm tra trên POS.`,
@@ -450,6 +459,7 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
           const invoiceId = String(row.IDHOADON || 'Hóa đơn mới');
           const totalAmount = Number(row.TONGTIEN || 0);
           refetch();
+          emitPosSyncUpdated();
           notifyPosEvent({
             title: `Hóa đơn mới: ${invoiceId}`,
             body:

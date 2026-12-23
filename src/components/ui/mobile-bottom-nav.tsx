@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTodayOrdersContext } from '@/context/TodayOrdersContext';
-import { createClient } from '@/lib/supabase/client';
 
 interface MobileBottomNavProps {
   onOpenMenu: () => void;
@@ -85,29 +84,14 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
     fetchPendingBadges();
 
     const interval = setInterval(fetchPendingBadges, 20000);
-    const handleFocus = () => fetchPendingBadges();
-    window.addEventListener('focus', handleFocus);
-
-    let cleanupChannel: (() => void) | null = null;
-    try {
-      const supabase = createClient();
-      const channel = supabase
-        .channel('h2:global-pos-sync')
-        .on('broadcast', { event: 'global_cart_draft_updated' }, () => {
-          fetchPendingBadges();
-        })
-        .subscribe();
-      cleanupChannel = () => {
-        void supabase.removeChannel(channel);
-      };
-    } catch {
-      // Bỏ qua nếu chưa khởi tạo Supabase realtime
-    }
+    const handleRefresh = () => fetchPendingBadges();
+    window.addEventListener('focus', handleRefresh);
+    window.addEventListener('h2:pos-sync-updated', handleRefresh);
 
     return () => {
       clearInterval(interval);
-      window.removeEventListener('focus', handleFocus);
-      cleanupChannel?.();
+      window.removeEventListener('focus', handleRefresh);
+      window.removeEventListener('h2:pos-sync-updated', handleRefresh);
     };
   }, [fetchPendingBadges, pathname]);
 
