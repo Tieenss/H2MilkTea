@@ -1284,7 +1284,13 @@ export default function LandingPage() {
       >
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>© 2026 H2 MilkTea &amp; Roastery — Hệ thống Quản trị Chuỗi F&amp;B &amp; POS/ERP</span>
-          <span>Hỗ trợ kỹ thuật: 0985561909 · Trần Văn Tiến / Trần Văn Hà</span>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link href="/privacy" className="underline hover:opacity-80 font-semibold">
+              Chính sách bảo mật
+            </Link>
+            <span>·</span>
+            <span>Hỗ trợ kỹ thuật: 0985561909 · Trần Văn Tiến / Trần Văn Hà</span>
+          </div>
         </div>
       </footer>
     </div>

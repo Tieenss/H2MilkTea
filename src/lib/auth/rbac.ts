@@ -3,6 +3,7 @@ export const VALID_UI_ROUTES: readonly string[] = [
   '/',
   '/login',
   '/register',
+  '/privacy',
   '/dashboard',
   '/not-found',
   '/profile',
@@ -55,6 +56,7 @@ export const PUBLIC_UI_ROUTES: readonly string[] = [
   '/',
   '/login',
   '/register',
+  '/privacy',
   '/not-found',
   '/order',
 ];
