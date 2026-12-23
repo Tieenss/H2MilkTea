@@ -52,6 +52,7 @@ interface HoverCardState {
     top: number;
     left: number;
     arrowTop: number;
+    pinned?: boolean;
 }
 
 export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: SidebarProps) {
@@ -67,6 +68,8 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
     const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
     const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const hoverOpenTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const hoverCardRef = useRef<HTMLDivElement | null>(null);
+    const sidebarRef = useRef<HTMLElement | null>(null);
 
     const { isFeatureEnabled } = useFeatureFlags();
     const isBomModuleEnabled = isFeatureEnabled('module_bom_recipe');
@@ -86,7 +89,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         }
     }, [pathname]);
 
-    // Tự đóng Hover Card khi nhấn Escape và dọn dẹp timer khi unmount
+    // Tự đóng Hover Card khi nhấn Escape, bấm ra ngoài (khi đang ghim), và dọn dẹp timer khi unmount
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
@@ -97,9 +100,20 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                 setHoverCard(null);
             }
         };
+        const handlePointerDownOutside = (event: MouseEvent) => {
+            const target = event.target as Node | null;
+            if (!target) return;
+            const insideCard = hoverCardRef.current?.contains(target);
+            const insideSidebar = sidebarRef.current?.contains(target);
+            if (!insideCard && !insideSidebar) {
+                setHoverCard(null);
+            }
+        };
         window.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('mousedown', handlePointerDownOutside);
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
+            document.removeEventListener('mousedown', handlePointerDownOutside);
             if (hoverOpenTimeoutRef.current) clearTimeout(hoverOpenTimeoutRef.current);
             if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
         };
@@ -313,22 +327,13 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         });
     };
 
-    // Quản lý hiển thị Smart Floating Hover Card (hover intent 350ms, tự định vị an toàn)
-    const handleMouseEnterItem = (
-        e: React.MouseEvent<HTMLElement>,
+    const buildHoverCardState = (
+        anchorEl: HTMLElement,
         item: NavigationItem,
-        parentGroup?: NavigationItem | null
-    ) => {
-        if (hoverTimeoutRef.current) {
-            clearTimeout(hoverTimeoutRef.current);
-            hoverTimeoutRef.current = null;
-        }
-        if (hoverOpenTimeoutRef.current) {
-            clearTimeout(hoverOpenTimeoutRef.current);
-            hoverOpenTimeoutRef.current = null;
-        }
-
-        const rect = e.currentTarget.getBoundingClientRect();
+        parentGroup?: NavigationItem | null,
+        pinned = false
+    ): HoverCardState => {
+        const rect = anchorEl.getBoundingClientRect();
         const sidebarWidth = collapsed ? 64 : 256;
         const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
         const showCollapsedChildren = collapsed && Boolean(item.isGroup && item.children && item.children.length > 0);
@@ -345,15 +350,40 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             estimatedCardHeight,
         });
 
-        // Nếu đang mở sẵn 1 thẻ thì chuyển mượt nhanh hơn (120ms), còn mới rê chuột vào thì chờ 350ms
-        const openDelay = hoverCard ? 120 : HOVER_CARD_OPEN_DELAY_MS;
+        return {
+            item,
+            parentGroup: parentGroup || null,
+            top,
+            left,
+            arrowTop,
+            pinned,
+        };
+    };
+
+    // Quản lý hiển thị Smart Floating Hover Card (hover intent, tự định vị an toàn)
+    const handleMouseEnterItem = (
+        e: React.MouseEvent<HTMLElement>,
+        item: NavigationItem,
+        parentGroup?: NavigationItem | null
+    ) => {
+        if (hoverTimeoutRef.current) {
+            clearTimeout(hoverTimeoutRef.current);
+            hoverTimeoutRef.current = null;
+        }
+        if (hoverOpenTimeoutRef.current) {
+            clearTimeout(hoverOpenTimeoutRef.current);
+            hoverOpenTimeoutRef.current = null;
+        }
+
+        const nextState = buildHoverCardState(e.currentTarget, item, parentGroup, false);
+
+        // Khi Sidebar thu gọn hoặc đang mở sẵn thẻ thì mở nhanh (120ms); còn mở rộng mới rê chuột vào thì chờ 350ms
+        const openDelay = collapsed || hoverCard ? 120 : HOVER_CARD_OPEN_DELAY_MS;
         hoverOpenTimeoutRef.current = setTimeout(() => {
-            setHoverCard({
-                item,
-                parentGroup: parentGroup || null,
-                top,
-                left,
-                arrowTop,
+            setHoverCard((prev) => {
+                // Nếu người dùng đang ghim đúng mục này bằng click thì giữ nguyên trạng thái ghim
+                if (prev?.pinned && prev.item.name === item.name) return prev;
+                return nextState;
             });
         }, openDelay);
     };
@@ -367,7 +397,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             clearTimeout(hoverTimeoutRef.current);
         }
         hoverTimeoutRef.current = setTimeout(() => {
-            setHoverCard(null);
+            setHoverCard((prev) => (prev?.pinned ? prev : null));
         }, HOVER_CARD_CLOSE_DELAY_MS);
     };
 
@@ -376,6 +406,27 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             clearTimeout(hoverTimeoutRef.current);
             hoverTimeoutRef.current = null;
         }
+    };
+
+    const handleCollapsedGroupClick = (
+        e: React.MouseEvent<HTMLElement>,
+        item: NavigationItem
+    ) => {
+        if (hoverOpenTimeoutRef.current) {
+            clearTimeout(hoverOpenTimeoutRef.current);
+            hoverOpenTimeoutRef.current = null;
+        }
+        if (hoverTimeoutRef.current) {
+            clearTimeout(hoverTimeoutRef.current);
+            hoverTimeoutRef.current = null;
+        }
+        const anchorEl = (e.currentTarget.parentElement || e.currentTarget) as HTMLElement;
+        setHoverCard((prev) => {
+            if (prev?.pinned && prev.item.name === item.name) {
+                return null;
+            }
+            return buildHoverCardState(anchorEl, item, null, true);
+        });
     };
 
     const renderNavigationItem = (item: NavigationItem, level = 0, parentGroup?: NavigationItem) => {
@@ -413,7 +464,15 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
                         <button
                             type="button"
-                            onClick={() => toggleGroup(item.name)}
+                            onClick={(e) => {
+                                if (collapsed) {
+                                    handleCollapsedGroupClick(e, item);
+                                } else {
+                                    toggleGroup(item.name);
+                                }
+                            }}
+                            aria-expanded={collapsed ? Boolean(hoverCard?.item.name === item.name) : isExpanded}
+                            aria-label={collapsed ? `Mở menu nhóm ${item.name}` : undefined}
                             className={cn(
                                 "flex items-center flex-1 min-w-0 text-left cursor-pointer",
                                 collapsed ? "justify-center" : "gap-2.5"
@@ -620,6 +679,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
 
             {/* Sidebar Container */}
             <aside
+                ref={sidebarRef}
                 aria-label="Thanh điều hướng chức năng chính"
                 className={cn(
                     "fixed top-14 sm:top-16 left-0 bottom-0 z-30 flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-sm transition-all duration-300 ease-in-out safe-bottom-bar",
@@ -806,6 +866,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                     Boolean(hoverCard.item.isGroup && hoverCard.item.children && hoverCard.item.children.length > 0);
                 return (
                     <div
+                        ref={hoverCardRef}
                         onMouseEnter={handleMouseEnterHoverCard}
                         onMouseLeave={handleMouseLeaveItem}
                         style={{
@@ -817,6 +878,12 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                             showCollapsedChildren ? "w-72" : "w-64"
                         )}
                     >
+                        {/* Cầu nối hover vô hình lấp khoảng trống 12px giữa Sidebar và thẻ */}
+                        <span
+                            aria-hidden="true"
+                            className="absolute -left-4 top-0 bottom-0 w-4"
+                        />
+
                         {/* Mũi tên chỉ đúng vào mục đang hover */}
                         <span
                             aria-hidden="true"
@@ -840,9 +907,22 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-1.5">
-                                    <h4 className="font-bold text-[13px] text-slate-900 dark:text-white truncate">
-                                        {hoverCard.item.name.trim()}
-                                    </h4>
+                                    {hoverCard.item.href ? (
+                                        <Link
+                                            href={hoverCard.item.href}
+                                            onClick={() => {
+                                                setHoverCard(null);
+                                                onMobileClose();
+                                            }}
+                                            className="font-bold text-[13px] text-slate-900 dark:text-white hover:text-theme-primary truncate transition-colors"
+                                        >
+                                            {hoverCard.item.name.trim()}
+                                        </Link>
+                                    ) : (
+                                        <h4 className="font-bold text-[13px] text-slate-900 dark:text-white truncate">
+                                            {hoverCard.item.name.trim()}
+                                        </h4>
+                                    )}
                                     {isItemActive(hoverCard.item) && (
                                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0">
                                             <CheckCircle2 className="w-2.5 h-2.5" />
