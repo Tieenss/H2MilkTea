@@ -53,8 +53,17 @@ type ChecklistStateMap = Record<string, ChecklistRunRecord>;
 
 export function QABugReporter() {
   const pathname = usePathname();
+  const isPOS = pathname === '/pos';
+  const [isMobileScreen, setIsMobileScreen] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'capture' | 'checklist' | 'bugs'>('capture');
+
+  useEffect(() => {
+    const syncScreen = () => setIsMobileScreen(window.innerWidth < 768);
+    syncScreen();
+    window.addEventListener('resize', syncScreen);
+    return () => window.removeEventListener('resize', syncScreen);
+  }, []);
 
   const {
     elementRef: qaBubbleRef,
@@ -69,6 +78,8 @@ export function QABugReporter() {
     dragThreshold: 6,
     fallbackWidth: 44,
     fallbackHeight: 44,
+    topInset: 64,
+    bottomInset: isMobileScreen ? (isPOS ? 156 : 92) : 16,
   });
 
   // Context state
@@ -462,14 +473,13 @@ export function QABugReporter() {
     return null;
   }
 
-  const isPOS = pathname === '/pos';
   const isOrder = (pathname || '').startsWith('/order');
   const defaultPositionClass = !qaBubblePos
     ? isOrder
       ? 'right-3 bottom-52 sm:right-5 sm:bottom-36'
       : isPOS
-        ? 'right-3.5 bottom-[11.5rem] md:bottom-[9.5rem] lg:right-[calc(390px+1.5rem)] lg:bottom-[5.5rem]'
-        : 'right-3.5 bottom-[7.75rem] md:right-6 md:bottom-[5.5rem]'
+        ? 'right-3.5 bottom-[calc(12.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[9.5rem] lg:right-[calc(390px+1.5rem)] lg:bottom-[5.5rem]'
+        : 'right-3.5 bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))] md:right-6 md:bottom-[5.5rem]'
     : '';
 
   return (
@@ -487,7 +497,7 @@ export function QABugReporter() {
         }}
         title="Báo lỗi QA (Bấm để mở, nhấn giữ để kéo di chuyển — Phím tắt: Alt + B)"
         aria-label="Mở Báo lỗi QA"
-        className={`h2-floating-bubble fixed z-[45] flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-900/92 hover:bg-slate-800 text-amber-400 border border-slate-700/90 backdrop-blur-sm print:hidden cursor-grab active:cursor-grabbing ${
+        className={`h2-floating-bubble fixed z-[35] flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-900/92 hover:bg-slate-800 text-amber-400 border border-slate-700/90 backdrop-blur-sm print:hidden cursor-grab active:cursor-grabbing ${
           isDraggingQaBubble
             ? 'scale-105 shadow-2xl ring-2 ring-amber-400/60'
             : 'shadow-lg hover:scale-105 active:scale-95 transition-transform'

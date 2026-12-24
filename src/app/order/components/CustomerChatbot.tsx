@@ -26,6 +26,7 @@ import { useCart } from '../context/CartContext';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
 import { getSafeImageUrl } from '@/utils/imageUtils';
 import { useDraggableFloatingBubble } from '@/hooks/useDraggableFloatingBubble';
+import { useVoiceInput } from '@/hooks/useVoiceInput';
 
 function ChatbotProductThumb({ src, alt }: { src?: string; alt: string }) {
   const [imgError, setImgError] = useState(false);
@@ -166,7 +167,21 @@ function CustomerChatbotInner({
     return () => window.removeEventListener('h2_appearance_settings_updated', handleAppearanceUpdate);
   }, []);
 
-  const [isRecording, setIsRecording] = useState(false);
+  const handleSendMessageRef = useRef<((text?: string) => Promise<void>) | null>(null);
+  const {
+    isRecording,
+    isTranscribing,
+    recordingSeconds,
+    startOrStopVoice,
+  } = useVoiceInput({
+    context: 'customer',
+    onInterimTranscript: (text) => setInputMessage(text),
+    onFinalTranscript: (text) => {
+      setInputMessage(text);
+      void handleSendMessageRef.current?.(text);
+    },
+    onError: (msg) => toast.error(msg),
+  });
   const {
     elementRef: fabRef,
     position: fabPosition,
@@ -443,30 +458,7 @@ function CustomerChatbotInner({
     });
   };
 
-  const startVoice = () => {
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRec) {
-      alert('Trình duyệt của bạn chưa hỗ trợ nhận diện giọng nói.');
-      return;
-    }
-
-    const recognition = new SpeechRec();
-    recognition.lang = 'vi-VN';
-    recognition.interimResults = false;
-
-    recognition.onstart = () => setIsRecording(true);
-    recognition.onend = () => setIsRecording(false);
-    recognition.onerror = () => setIsRecording(false);
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      if (transcript) {
-        void handleSendMessage(transcript);
-      }
-    };
-
-    recognition.start();
-  };
+  handleSendMessageRef.current = handleSendMessage;
 
   return (
     <>
@@ -874,7 +866,7 @@ function CustomerChatbotInner({
             </div>
 
             {/* Input Bar */}
-            <div className="p-3 border-t border-slate-100 bg-white flex items-center gap-2">
+            <div className="p-3 pb-safe border-t border-slate-100 bg-white flex items-center gap-2">
               <input
                 type="text"
                 value={inputMessage}
@@ -882,20 +874,43 @@ function CustomerChatbotInner({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void handleSendMessage();
                 }}
-                placeholder={isRecording ? 'Đang lắng nghe bạn nói...' : 'Nhập câu hỏi hoặc yêu cầu món...'}
-                className="h2-chatbot-input flex-1 px-3 py-2 bg-slate-100 rounded-xl focus:outline-none focus:ring-1 focus:ring-orange-400 transition-all"
-                disabled={isLoading}
+                placeholder={
+                  isTranscribing
+                    ? 'Đang nhận diện giọng nói…'
+                    : isRecording
+                    ? `Đang ghi âm (${recordingSeconds}s)… Bấm micro để gửi`
+                    : 'Nhập câu hỏi hoặc yêu cầu món…'
+                }
+                className="h2-chatbot-input flex-1 px-3 py-2 bg-slate-100 rounded-xl focus:outline-none focus:ring-1 focus:ring-orange-400 transition-colors"
+                disabled={isLoading || isTranscribing}
               />
               <button
-                onClick={startVoice}
-                disabled={isLoading}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                type="button"
+                onClick={startOrStopVoice}
+                disabled={isLoading || isTranscribing}
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
                   isRecording ? 'bg-red-500 text-white animate-pulse' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
-                title="Nói câu hỏi của bạn"
-                aria-label="Nhập giọng nói"
+                title={
+                  isTranscribing
+                    ? 'Đang nhận diện giọng nói…'
+                    : isRecording
+                    ? 'Bấm để dừng và gửi'
+                    : 'Nói câu hỏi của bạn'
+                }
+                aria-label={
+                  isTranscribing
+                    ? 'Đang nhận diện giọng nói'
+                    : isRecording
+                    ? 'Dừng ghi âm và gửi'
+                    : 'Nhập giọng nói'
+                }
               >
-                <Mic className="w-4 h-4" />
+                {isTranscribing ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+                ) : (
+                  <Mic className="w-4 h-4" />
+                )}
               </button>
               <Button
                 onClick={() => void handleSendMessage()}

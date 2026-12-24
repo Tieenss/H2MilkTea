@@ -40,6 +40,19 @@ describe('Floating Bubbles UX (QA Feedback & Agent AI)', () => {
         y: 10,
       });
     });
+
+    it('respects topInset and bottomInset so bubbles stay clear of Header and mobile bottom bars', () => {
+      // Màn iPhone 390x844, Header topInset=64, POS bottomInset=156, margin=10
+      // minY = 74, maxY = 844 - 44 - 10 - 156 = 634
+      expect(clampBubblePosition(330, 800, 44, 44, 390, 844, 10, 156, 64)).toEqual({
+        x: 330,
+        y: 634,
+      });
+      expect(clampBubblePosition(380, 12, 44, 44, 390, 844, 10, 156, 64)).toEqual({
+        x: 336,
+        y: 74,
+      });
+    });
   });
 
   describe('Shared Drag & Scroll Isolation Wiring', () => {

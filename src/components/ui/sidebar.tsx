@@ -654,7 +654,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         return (
             <div
                 className={cn(
-                    "fixed top-14 sm:top-16 left-0 bottom-0 z-30 flex flex-col bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-800 shadow-sm transition-all duration-300 ease-in-out",
+                    "fixed inset-y-0 lg:top-16 left-0 bottom-0 z-50 lg:z-30 flex flex-col bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-800 shadow-sm transition-all duration-300 ease-in-out",
                     collapsed ? "w-16" : "w-64 max-w-[82vw]",
                     mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
                     className
@@ -672,7 +672,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
             {/* Mobile overlay */}
             {mobileOpen && (
                 <div
-                    className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+                    className="fixed inset-0 z-[49] bg-black/50 backdrop-blur-[1px] lg:hidden"
                     onClick={onMobileClose}
                 />
             )}
@@ -682,19 +682,23 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                 ref={sidebarRef}
                 aria-label="Thanh điều hướng chức năng chính"
                 className={cn(
-                    "fixed top-14 sm:top-16 left-0 bottom-0 z-30 flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-sm transition-all duration-300 ease-in-out safe-bottom-bar",
+                    "fixed inset-y-0 lg:top-16 left-0 bottom-0 z-50 lg:z-30 flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-xl lg:shadow-sm transition-all duration-300 ease-in-out safe-bottom-bar",
                     collapsed ? "w-16" : "w-64 max-w-[82vw]",
                     mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
                     className
                 )}
             >
-                {/* Mobile close button */}
-                <div className="lg:hidden absolute top-3 right-3 z-40">
+                {/* Header riêng cho Mobile Drawer (tránh nút × đè lên ô tìm kiếm) */}
+                <div className="lg:hidden flex items-center justify-between px-3.5 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+                    <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                        Menu chức năng
+                    </span>
                     <Button
                         variant="ghost"
                         size="icon"
                         onClick={onMobileClose}
-                        className="h-8 w-8"
+                        aria-label="Đóng menu điều hướng"
+                        className="h-8 w-8 text-slate-600 dark:text-slate-300"
                     >
                         <X className="h-4 w-4" />
                     </Button>
@@ -711,7 +715,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Tìm nhanh chức năng…"
-                                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                className="w-full pl-8 pr-8 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                             />
                             {searchQuery && (
                                 <button
@@ -737,7 +741,7 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
                         if (hoverCard) setHoverCard(null);
                     }}
                     className={cn(
-                        "flex-1 px-2.5 py-3 space-y-4",
+                        "flex-1 px-2.5 py-3 pb-8 pb-safe space-y-4",
                         "overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent"
                     )}
                 >

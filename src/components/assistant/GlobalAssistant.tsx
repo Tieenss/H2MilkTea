@@ -60,6 +60,7 @@ import {
 } from '@/lib/ai/supportDiagnostics';
 import { SupportActionCard, type SupportCardPayload } from '@/components/assistant/SupportActionCard';
 import { useDraggableFloatingBubble } from '@/hooks/useDraggableFloatingBubble';
+import { useVoiceInput } from '@/hooks/useVoiceInput';
 import { AssistantChatHeader } from './AssistantChatHeader';
 import { buildDisambiguationReply } from './disambiguationHelper';
 import {
@@ -344,7 +345,21 @@ export function GlobalAssistant() {
 
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
+  const handleSendMessageRef = useRef<((text?: string) => Promise<void>) | null>(null);
+  const {
+    isRecording,
+    isTranscribing,
+    recordingSeconds,
+    startOrStopVoice,
+  } = useVoiceInput({
+    context: isPOS ? 'pos' : 'general',
+    onInterimTranscript: (text) => setInputValue(text),
+    onFinalTranscript: (text) => {
+      setInputValue(text);
+      void handleSendMessageRef.current?.(text);
+    },
+    onError: (message) => toast.error(message),
+  });
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [agentPermissions, setAgentPermissions] = useState<AIAgentPermissions>(
     () => ({ ...DEFAULT_AI_AGENT_PERMISSIONS })
@@ -429,6 +444,8 @@ export function GlobalAssistant() {
     dragThreshold: 6,
     fallbackWidth: 52,
     fallbackHeight: 52,
+    topInset: 64,
+    bottomInset: isMobile ? (isPOS ? 156 : 92) : 16,
   });
 
   // Kéo di chuyển cửa sổ Chat (Draggable Window)
@@ -1600,31 +1617,8 @@ export function GlobalAssistant() {
     toast('Đã hủy thao tác xóa giỏ hàng.', { icon: 'ℹ️' });
   };
 
-  // 6. NHẬN DIỆN GIỌNG NÓI
-  const startVoiceInput = () => {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      toast.error('Trình duyệt chưa hỗ trợ nhận diện giọng nói.');
-      return;
-    }
-
-    const recognition = new SpeechRec();
-    recognition.lang = 'vi-VN';
-    recognition.interimResults = false;
-
-    recognition.onstart = () => setIsRecording(true);
-    recognition.onend = () => setIsRecording(false);
-    recognition.onerror = () => setIsRecording(false);
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      if (transcript) {
-        void handleSendMessage(transcript);
-      }
-    };
-
-    recognition.start();
-  };
+  // 6. NHẬN DIỆN GIỌNG NÓI (liên kết ref tới handleSendMessage mới nhất cho useVoiceInput)
+  handleSendMessageRef.current = handleSendMessage;
 
   // 7. XỬ LÝ LINK ĐIỀU HƯỚNG & MARKDOWN CƠ BẢN (**in đậm**, `code`) TRONG TIN NHẮN
   const renderInlineFormatting = (text: string, keyPrefix: string) => {
@@ -1749,7 +1743,7 @@ export function GlobalAssistant() {
                   right: '16px',
                 }
           }
-          className={`h2-chatbot-scope fixed z-50 flex flex-col bg-white shadow-2xl overflow-hidden ${
+          className={`h2-chatbot-scope fixed z-[60] flex flex-col bg-white shadow-2xl overflow-hidden ${
             isMobile
               ? 'rounded-t-3xl rounded-b-none border-t border-x-0 border-b-0 border-indigo-200 bottom-sheet-shadow'
               : 'rounded-3xl border border-indigo-200/80'
@@ -2622,26 +2616,45 @@ export function GlobalAssistant() {
                     setTimeout(() => scrollToBottom(true), 300);
                   }
                 }}
-                disabled={isLoading}
+                disabled={isLoading || isTranscribing}
                 placeholder={
-                  isRecording
-                    ? 'Đang lắng nghe giọng nói của bạn...'
-                    : `Hỏi bất kỳ điều gì về ${pageContext.name}...`
+                  isTranscribing
+                    ? 'Đang nhận diện giọng nói…'
+                    : isRecording
+                    ? `Đang ghi âm (${recordingSeconds}s)… Bấm micro để gửi`
+                    : `Hỏi bất kỳ điều gì về ${pageContext.name}…`
                 }
                 className="h2-chatbot-input flex-1 rounded-xl border border-gray-200 bg-gray-50/80 px-3.5 py-2.5 text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 select-text"
               />
 
-              {/* Nút Giọng nói */}
+              {/* Nút Giọng nói (hỗ trợ cả iPhone/iOS lẫn Android/Desktop) */}
               <Button
                 type="button"
                 size="sm"
                 variant={isRecording ? 'destructive' : 'outline'}
-                onClick={startVoiceInput}
-                disabled={isLoading}
+                onClick={startOrStopVoice}
+                disabled={isLoading || isTranscribing}
                 className="h-9 w-9 p-0 rounded-xl shrink-0"
-                title="Nhập bằng giọng nói"
+                title={
+                  isTranscribing
+                    ? 'Đang nhận diện giọng nói…'
+                    : isRecording
+                    ? 'Bấm để dừng và gửi giọng nói'
+                    : 'Nhập bằng giọng nói'
+                }
+                aria-label={
+                  isTranscribing
+                    ? 'Đang nhận diện giọng nói'
+                    : isRecording
+                    ? 'Dừng ghi âm và gửi'
+                    : 'Nhập bằng giọng nói'
+                }
               >
-                <Mic className={`h-4 w-4 ${isRecording ? 'animate-pulse text-white' : 'text-gray-600'}`} />
+                {isTranscribing ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                ) : (
+                  <Mic className={`h-4 w-4 ${isRecording ? 'animate-pulse text-white' : 'text-gray-600'}`} />
+                )}
               </Button>
 
               {/* Nút Gửi */}
@@ -2669,15 +2682,15 @@ export function GlobalAssistant() {
           if (consumeFabDragFlag()) return;
           setIsOpen((prev) => !prev);
         }}
-        className={`h2-floating-bubble fixed z-40 flex h-11 w-11 sm:h-12 sm:w-12 md:h-13 md:w-13 items-center justify-center rounded-full bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-indigo-600/30 cursor-grab active:cursor-grabbing ${
+        className={`h2-floating-bubble fixed z-[35] flex h-11 w-11 sm:h-12 sm:w-12 md:h-13 md:w-13 items-center justify-center rounded-full bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-indigo-600/30 cursor-grab active:cursor-grabbing ${
           isDraggingFab
             ? 'scale-105 shadow-2xl ring-2 ring-indigo-300/80'
             : 'shadow-lg hover:scale-105 active:scale-95 transition-transform'
         } ${
           !fabPosition
             ? isPOS
-              ? 'bottom-[8.25rem] right-3 md:bottom-[5.25rem] lg:bottom-5 lg:right-[calc(390px+1.25rem)]'
-              : 'bottom-[4.5rem] right-3 md:bottom-5 md:right-5'
+              ? 'bottom-[calc(9.5rem+env(safe-area-inset-bottom,0px))] right-3 md:bottom-[5.25rem] lg:bottom-5 lg:right-[calc(390px+1.25rem)]'
+              : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-3 md:bottom-5 md:right-5'
             : ''
         }`}
         title="Nhấn giữ để kéo di chuyển nút Trợ lý AI khắp màn hình"

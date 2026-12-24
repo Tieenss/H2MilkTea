@@ -128,7 +128,7 @@ export const ProductGrid: React.FC<ProductGridProps> = memo(({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 sm:p-2.5 lg:p-3 pb-24 lg:pb-4 hide-scrollbar h2-smooth-scroll">
+      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 sm:p-2.5 lg:p-3 pb-44 md:pb-24 lg:pb-4 hide-scrollbar h2-smooth-scroll">
         {viewMode === 'grid' ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 sm:gap-2.5 lg:gap-3 auto-rows-fr">
             {products.map((product) => (

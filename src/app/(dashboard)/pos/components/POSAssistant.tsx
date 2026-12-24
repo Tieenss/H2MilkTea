@@ -12,6 +12,7 @@ import {
   purgeLegacyUnscopedChatStorage,
 } from '@/lib/ai/chatStorage';
 import { isInactiveTableStatus } from '@/lib/ai/table';
+import { useVoiceInput } from '@/hooks/useVoiceInput';
 import type { Table, Product } from '../types/pos';
 
 interface SpeechRecognitionResultItem {
@@ -95,17 +96,34 @@ export function POSAssistant({
   const [action, setAction] = useState<'add' | 'remove' | 'select_table' | 'qa' | 'none'>('none');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [enabled, setEnabled] = useState(true);
-  const [recording, setRecording] = useState(false);
   const [currentLogId, setCurrentLogId] = useState<string | null>(null);
 
   // Settings
   const [autoSubmitVoice, setAutoSubmitVoice] = useState(true);
-  const [voiceSilenceTimeoutMs, setVoiceSilenceTimeoutMs] = useState(1500);
+  const analyzeOrderRef = useRef<((text?: string) => Promise<void>) | null>(null);
+  const {
+    isRecording: recording,
+    isTranscribing,
+    recordingSeconds,
+    startOrStopVoice,
+  } = useVoiceInput({
+    context: 'pos',
+    onInterimTranscript: (text) => setMessage(text),
+    onFinalTranscript: (text) => {
+      setMessage(text);
+      if (autoSubmitVoice && text.trim()) {
+        void analyzeOrderRef.current?.(text);
+      }
+    },
+    onError: (errMsg) => {
+      setReply(errMsg);
+      setMessages((current) => [...current, { role: 'assistant', content: errMsg }]);
+    },
+  });
 
   const [accountKey, setAccountKey] = useState<string | null>(null);
   const [loadedStorageKey, setLoadedStorageKey] = useState<string | null>(null);
   const storageKey = accountKey ? getPosChatStorageKey(accountKey, selectedTableName) : null;
-  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     const syncAccount = () => {
@@ -154,7 +172,6 @@ export function POSAssistant({
           if (result.settings) {
             setEnabled(result.settings.enabled);
             setAutoSubmitVoice(result.settings.autoSubmitVoice ?? true);
-            setVoiceSilenceTimeoutMs(result.settings.voiceSilenceTimeoutMs ?? 1500);
           } else if (typeof result.enabled === 'boolean') {
             setEnabled(result.enabled);
           }
@@ -338,55 +355,7 @@ export function POSAssistant({
     setMessages((current) => [...current, { role: 'assistant', content: cancelMsg }]);
   }
 
-  function startVoiceInput() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setReply('Trình duyệt này chưa hỗ trợ nhập giọng nói.');
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'vi-VN';
-    recognition.interimResults = true;
-
-    recognition.onstart = () => {
-      setRecording(true);
-    };
-
-    recognition.onend = () => {
-      setRecording(false);
-    };
-
-    recognition.onerror = () => {
-      setRecording(false);
-      setReply('Không nhận diện được giọng nói. Vui lòng thử lại.');
-    };
-
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let finalTranscript = '';
-      for (let i = 0; i < event.results.length; i += 1) {
-        finalTranscript += event.results[i][0].transcript;
-      }
-
-      setMessage(finalTranscript);
-
-      // Nếu bật Auto-submit, tự động gửi sau khi dứt câu
-      if (autoSubmitVoice && finalTranscript.trim()) {
-        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-        silenceTimerRef.current = setTimeout(() => {
-          try {
-            recognition.stop();
-          } catch {
-            // bỏ qua nếu đã stop
-          }
-          setRecording(false);
-          void analyzeOrder(finalTranscript);
-        }, voiceSilenceTimeoutMs);
-      }
-    };
-
-    recognition.start();
-  }
+  analyzeOrderRef.current = analyzeOrder;
 
   if (!enabled) return null;
 
@@ -597,12 +566,18 @@ export function POSAssistant({
               onKeyDown={(event) => {
                 if (event.key === 'Enter') void analyzeOrder();
               }}
-              placeholder={recording ? 'Đang lắng nghe bạn nói...' : 'Ví dụ: 3 trà sữa nướng vào bàn 3...'}
-              disabled={loading}
+              placeholder={
+                isTranscribing
+                  ? 'Đang nhận diện giọng nói…'
+                  : recording
+                  ? `Đang ghi âm (${recordingSeconds}s)… Bấm micro để dừng`
+                  : 'Ví dụ: 3 trà sữa nướng vào bàn 3…'
+              }
+              disabled={loading || isTranscribing}
             />
             <Button
               onClick={() => void analyzeOrder()}
-              disabled={loading || !message.trim()}
+              disabled={loading || isTranscribing || !message.trim()}
               size="sm"
               className="bg-indigo-600 hover:bg-indigo-700 text-white h-8 px-2.5"
               aria-label="Gửi yêu cầu"
@@ -610,14 +585,24 @@ export function POSAssistant({
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
             <Button
-              onClick={startVoiceInput}
-              disabled={loading || recording}
+              onClick={startOrStopVoice}
+              disabled={loading || isTranscribing}
               size="sm"
               variant={recording ? 'destructive' : 'outline'}
               className="h-8 px-2.5"
-              aria-label="Nhập bằng giọng nói"
+              aria-label={
+                isTranscribing
+                  ? 'Đang nhận diện giọng nói'
+                  : recording
+                  ? 'Dừng ghi âm'
+                  : 'Nhập bằng giọng nói'
+              }
             >
-              <Mic className={`h-4 w-4 ${recording ? 'animate-pulse text-white' : 'text-slate-600'}`} />
+              {isTranscribing ? (
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+              ) : (
+                <Mic className={`h-4 w-4 ${recording ? 'animate-pulse text-white' : 'text-slate-600'}`} />
+              )}
             </Button>
           </div>
         </div>
