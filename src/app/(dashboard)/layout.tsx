@@ -157,17 +157,10 @@ export default function DashboardLayout({
       <MobileViewportGuard />
       <MobileBottomNav onOpenMenu={handleMobileMenuToggle} />
       <ScrollToTop />
-      {/* Ẩn các bong bóng nổi trên điện thoại (< 768px) để không che nút Thanh toán / Lưu */}
-      {isAiSuiteEnabled && (
-        <div className="hidden md:block">
-          <GlobalAssistant />
-        </div>
-      )}
-      {isAdminUser && (
-        <div className="hidden md:block">
-          <QABugReporter />
-        </div>
-      )}
+      {/* Trợ lý AI toàn hệ thống nhận diện ngữ cảnh từng trang (Lazy-loaded, tối ưu vị trí trên cả PC & Mobile) */}
+      {isAiSuiteEnabled && <GlobalAssistant />}
+      {/* Công cụ Bắt lỗi & Checklist Kiểm thử QA (Chỉ nạp cho Admin) */}
+      {isAdminUser && <QABugReporter />}
       </GlobalPosSyncProvider>
     </TodayOrdersProvider>
   );

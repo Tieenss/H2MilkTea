@@ -2669,12 +2669,16 @@ export function GlobalAssistant() {
           if (consumeFabDragFlag()) return;
           setIsOpen((prev) => !prev);
         }}
-        className={`h2-floating-bubble fixed z-40 flex h-12 w-12 sm:h-13 sm:w-13 items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/30 cursor-grab active:cursor-grabbing ${
+        className={`h2-floating-bubble fixed z-40 flex h-11 w-11 sm:h-12 sm:w-12 md:h-13 md:w-13 items-center justify-center rounded-full bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-indigo-600/30 cursor-grab active:cursor-grabbing ${
           isDraggingFab
             ? 'scale-105 shadow-2xl ring-2 ring-indigo-300/80'
             : 'shadow-lg hover:scale-105 active:scale-95 transition-transform'
         } ${
-          !fabPosition ? (isPOS ? 'bottom-[5.25rem] right-3 lg:bottom-5 lg:right-[calc(390px+1.25rem)]' : 'bottom-5 right-5') : ''
+          !fabPosition
+            ? isPOS
+              ? 'bottom-[8.25rem] right-3 md:bottom-[5.25rem] lg:bottom-5 lg:right-[calc(390px+1.25rem)]'
+              : 'bottom-[4.5rem] right-3 md:bottom-5 md:right-5'
+            : ''
         }`}
         title="Nhấn giữ để kéo di chuyển nút Trợ lý AI khắp màn hình"
         aria-label="Trợ lý AI H2"
