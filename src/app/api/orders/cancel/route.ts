@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { broadcastWithTimeout } from '@/lib/supabase/broadcast';
 
 export async function POST(request: NextRequest) {
   try {
@@ -56,22 +57,11 @@ export async function POST(request: NextRequest) {
         }, { status: 409 });
       }
 
-      // Broadcast realtime tới khách và POS
-      try {
-        const channel = supabase.channel(`qr-order:${trackingToken}`);
-        await new Promise<void>((resolve) => channel.subscribe((status) => { if (status === 'SUBSCRIBED') resolve(); }));
-        await channel.send({
-          type: 'broadcast',
-          event: 'order-status',
-          payload: {
-            order_status: 'cancelled_by_customer',
-            updated_at: updated.updated_at,
-          }
-        });
-        await supabase.removeChannel(channel);
-      } catch (broadcastError) {
-        console.warn('Broadcast customer cancel failed:', broadcastError);
-      }
+      // Broadcast realtime tới khách và POS (có timeout an toàn)
+      await broadcastWithTimeout(supabase, `qr-order:${trackingToken}`, 'order-status', {
+        order_status: 'cancelled_by_customer',
+        updated_at: updated.updated_at,
+      });
 
       return NextResponse.json({
         success: true,
@@ -123,24 +113,13 @@ export async function POST(request: NextRequest) {
         }, { status: 409 });
       }
 
-      // Broadcast realtime yêu cầu hủy tới POS & Bếp
-      try {
-        const channel = supabase.channel(`qr-order:${trackingToken}`);
-        await new Promise<void>((resolve) => channel.subscribe((status) => { if (status === 'SUBSCRIBED') resolve(); }));
-        await channel.send({
-          type: 'broadcast',
-          event: 'order-status',
-          payload: {
-            order_status: 'accepted',
-            cancellation_requested: true,
-            rejection_reason: cancelNote,
-            updated_at: updated.updated_at,
-          }
-        });
-        await supabase.removeChannel(channel);
-      } catch (broadcastError) {
-        console.warn('Broadcast cancellation request failed:', broadcastError);
-      }
+      // Broadcast realtime yêu cầu hủy tới POS & Bếp (có timeout an toàn)
+      await broadcastWithTimeout(supabase, `qr-order:${trackingToken}`, 'order-status', {
+        order_status: 'accepted',
+        cancellation_requested: true,
+        rejection_reason: cancelNote,
+        updated_at: updated.updated_at,
+      });
 
       return NextResponse.json({
         success: true,

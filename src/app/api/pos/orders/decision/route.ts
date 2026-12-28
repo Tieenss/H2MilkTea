@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
 import { getSafeStaffUuid } from '@/lib/supabase/uuid';
+import { broadcastWithTimeout } from '@/lib/supabase/broadcast';
 
 function subtractItems(currentCart: any[], itemsToRemove: any[]): any[] {
   if (!Array.isArray(currentCart) || currentCart.length === 0) return [];
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
         const { data: featRow } = await supabase
           .from('app_settings')
           .select('value')
-          .eq('key', 'h2_system_features_config')
+          .eq('key', 'system_features_config')
           .maybeSingle();
         if (featRow?.value && (featRow.value as any)?.flags?.pos_kitchen_print === false) {
           newKitchenStatus = 'served';
@@ -189,16 +190,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (updated.tracking_token) {
-      const channel = supabase.channel(`qr-order:${updated.tracking_token}`);
-      await new Promise<void>((resolve) => channel.subscribe((status) => { if (status === 'SUBSCRIBED') resolve(); }));
-      await channel.send({ type: 'broadcast', event: 'order-status', payload: {
+      await broadcastWithTimeout(supabase, `qr-order:${updated.tracking_token}`, 'order-status', {
         order_status: updated.order_status,
         kitchen_status: updated.kitchen_status,
         payment_status: updated.payment_status,
         rejection_reason: updated.rejection_reason,
         updated_at: updated.updated_at,
-      } });
-      await supabase.removeChannel(channel);
+      });
     }
     return NextResponse.json({ success: true, order: updated, draft: savedDraft, clearedTableId: decision === 'cancel' ? current.table_id : null });
   } catch (error) {

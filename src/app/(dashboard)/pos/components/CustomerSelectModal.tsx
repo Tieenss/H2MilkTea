@@ -97,6 +97,8 @@ export const CustomerSelectModal: React.FC<CustomerSelectModalProps> = ({
       'Trạng thái': 'Hoạt động',
       'Ngày tạo': nowStr,
       'Ngày cập nhật': nowStr,
+      'Hóa đơn liên quan': '',
+      'Ưu đãi hiện tại': '',
     };
 
     try {

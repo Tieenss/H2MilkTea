@@ -13,6 +13,7 @@ export interface ClientRoleFlags {
   isManager: boolean;
   isInventoryRole: boolean;
   isKitchenRole: boolean;
+  canOperatePos: boolean;
   canCreateStaff: boolean;
   canManageStaff: boolean;
   canCancelInvoice: boolean;
@@ -39,6 +40,7 @@ export function getClientRoleFlags(userData?: Record<string, any> | null): Clien
     isManager: canonical === 'manager',
     isInventoryRole: canRolePerform('inventory:write', userData),
     isKitchenRole: canonical === 'kitchen',
+    canOperatePos: canRolePerform('pos:operate', userData),
     canCreateStaff: canRolePerform('staff:create', userData),
     canManageStaff: canRolePerform('staff:manage', userData),
     canCancelInvoice: canRolePerform('invoice:cancel', userData),

@@ -124,6 +124,7 @@ describe('B0 UI Role Flags & DSNV Minimal Directory Guard', () => {
     const roles = ['Admin', 'Quản lý', 'Thủ kho', 'Pha chế', 'Thu ngân'];
 
     const actionToUiFlag: Record<PermissionAction, keyof ReturnType<typeof getClientRoleFlags>> = {
+      'pos:operate': 'canOperatePos',
       'staff:create': 'canCreateStaff',
       'staff:manage': 'canManageStaff',
       'invoice:cancel': 'canCancelInvoice',

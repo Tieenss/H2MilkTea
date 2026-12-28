@@ -236,26 +236,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Không lưu được đơn hàng. Vui lòng thử lại.' }, { status: 500 });
     }
 
-    // Phát tín hiệu Realtime tức thì cho toàn bộ quầy Thu ngân POS qua Broadcast Channel (bỏ qua RLS)
+    // Phát tín hiệu Realtime tức thì cho toàn bộ quầy Thu ngân POS qua Broadcast Channel (có timeout an toàn)
     if (source === 'QR_TABLE' && typeof supabase.channel === 'function') {
-      try {
-        const notifyChannel = supabase.channel('staff-pos-qr-orders');
-        await notifyChannel.send({
-          type: 'broadcast',
-          event: 'new_qr_order',
-          payload: {
-            id: order.id,
-            table_id: baseInsertPayload.table_id,
-            table_name: baseInsertPayload.table_name,
-            total_amount: totalAmount,
-            items_count: canonicalItems.length,
-            created_at: new Date().toISOString(),
-          },
-        });
-        await supabase.removeChannel(notifyChannel);
-      } catch (broadcastErr) {
-        console.warn('Realtime broadcast new_qr_order warning:', broadcastErr);
-      }
+      await broadcastWithTimeout(supabase, 'staff-pos-qr-orders', 'new_qr_order', {
+        id: order.id,
+        table_id: baseInsertPayload.table_id,
+        table_name: baseInsertPayload.table_name,
+        total_amount: totalAmount,
+        items_count: canonicalItems.length,
+        created_at: new Date().toISOString(),
+      });
     }
 
     return NextResponse.json({ success: true, orderId: order.id, trackingToken: order.tracking_token, status: order.order_status, totalAmount });

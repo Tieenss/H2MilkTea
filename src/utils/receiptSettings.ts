@@ -22,6 +22,10 @@ export interface ReceiptSettings {
         email: string;
         taxCode: string;
         website: string;
+        bankName?: string;
+        bankAccount?: string;
+        bankAccountHolder?: string;
+        sepayApiKey?: string;
       };
     };
     report: {

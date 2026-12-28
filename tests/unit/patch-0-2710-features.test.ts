@@ -92,7 +92,8 @@ describe('Patch 0.2710 - Application-Level Sync, Duplicate Prevention & Triggers
     expect(firstInvoice.IDHD).toBe(firstInvoice.IDHOADON);
 
     const parsedDate = authUtils.parseFlexibleDate(firstInvoice['Ngày']);
-    const daysDiff = Math.abs(Date.now() - parsedDate.getTime()) / (1000 * 60 * 60 * 24);
+    expect(parsedDate).not.toBeNull();
+    const daysDiff = Math.abs(Date.now() - (parsedDate as Date).getTime()) / (1000 * 60 * 60 * 24);
     expect(daysDiff).toBeLessThan(90);
 
     expect(details.length).toBeGreaterThan(0);

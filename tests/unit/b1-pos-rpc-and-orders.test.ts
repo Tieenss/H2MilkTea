@@ -7,6 +7,7 @@ const {
   mockGetAuthenticatedStaff,
   mockCreateAdminSupabaseClient,
   mockGetSafeStaffUuid,
+  mockGetStaffRole,
 } = vi.hoisted(() => ({
   mockGetAuthenticatedStaff: vi.fn(),
   mockCreateAdminSupabaseClient: vi.fn(),
@@ -16,12 +17,14 @@ const {
       ? val
       : null;
   }),
+  mockGetStaffRole: vi.fn(async () => ({ role: 'Thu ngân', isAdmin: false })),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
   getAuthenticatedStaff: mockGetAuthenticatedStaff,
   createAdminSupabaseClient: mockCreateAdminSupabaseClient,
   getSafeStaffUuid: mockGetSafeStaffUuid,
+  getStaffRole: mockGetStaffRole,
 }));
 
 import { POST as checkoutPOST } from '@/app/api/pos/checkout/route';

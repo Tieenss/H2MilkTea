@@ -2401,7 +2401,7 @@ class AuthUtils {
         return await this.apiRequest('NHACUNGCAP', 'delete', { IDNhaCungCap: idNhaCungCap });
     }
 
-    async uploadImage(file: File) {
+    async uploadImage(file: File, folder: 'avatars' | 'products' | 'receipts' | 'general' = 'general') {
         if (!file) {
             throw new Error('Không tìm thấy file');
         }
@@ -2411,47 +2411,35 @@ class AuthUtils {
         }
 
         if (!config.UPLOAD.ALLOWED_TYPES.includes(file.type)) {
-            throw new Error('Định dạng file không được hỗ trợ');
+            throw new Error('Định dạng file không được hỗ trợ (chỉ nhận JPG, PNG, WebP, GIF)');
         }
 
         try {
-            const base64Image = await this.getImageAsBase64(file);
-
-            const CLOUDINARY_CLOUD_NAME = config.CLOUD_NAME || 'dbwy4uh6d';
-            const CLOUDINARY_UPLOAD_PRESET = config.UPLOAD_PRESET || 'demo123';
-
             const formData = new FormData();
-            formData.append('file', base64Image);
-            formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+            formData.append('file', file);
+            formData.append('folder', folder);
 
-            const response = await fetch(
-                `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
-                {
-                    method: 'POST',
-                    body: formData
-                }
-            );
+            const response = await fetch('/api/upload', {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin',
+            });
 
-            if (!response.ok) {
-                throw new Error('Upload failed: ' + response.statusText);
+            const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+            if (!response.ok || !data.success || !data.url) {
+                const apiError = String(data.error || response.statusText || 'Upload thất bại');
+                throw new Error(apiError);
             }
 
-            const data = await response.json();
-
-            if (!data.secure_url) {
-                throw new Error('Invalid response from Cloudinary');
-            }
-
+            const metadata = (data.metadata as Record<string, unknown> | undefined) || {};
             return {
                 success: true,
-                url: data.secure_url,
-                public_id: data.public_id,
+                url: String(data.url),
+                public_id: String(data.public_id || ''),
                 metadata: {
-                    name: data.original_filename,
-                    size: data.bytes,
-                    format: data.format,
-                    width: data.width,
-                    height: data.height
+                    name: metadata.name || file.name,
+                    size: metadata.size || file.size,
+                    format: metadata.format || file.type,
                 }
             };
         } catch (error: any) {

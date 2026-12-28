@@ -306,7 +306,7 @@ describe('Print Bridge & Remote Phone-to-PC Print Dispatch', () => {
         },
       ],
       {
-        orderNumber: 'ORD-12',
+        orderId: 'ORD-12',
         tableName: 'Bàn 12',
         cashierName: 'NV Mobile',
         createdAt: new Date('2026-11-24T10:05:00Z'),

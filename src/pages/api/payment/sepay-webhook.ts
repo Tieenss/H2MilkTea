@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { broadcastWithTimeout } from '@/lib/supabase/broadcast';
 
 export interface SePayWebhookBody {
   id: number;
@@ -111,11 +112,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       // 4.1 Nếu tìm thấy mã hóa đơn trong nội dung chuyển khoản
       if (matchedInvoiceCode) {
-        // Tìm hóa đơn khớp chính xác hoặc khớp chuỗi
+        // Tìm hóa đơn khớp chính xác hoặc khớp chuỗi (lấy kèm Tạm tính, VAT, Giảm giá để đối soát thực thu)
+        const safeInvoiceCode = matchedInvoiceCode.replace(/[,()]/g, '');
         const { data: invoices } = await supabase
           .from('HOADON')
-          .select('IDHOADON, IDBAN, "Tổng tiền", "Trạng thái", "Ghi chú"')
-          .or(`IDHOADON.eq.${matchedInvoiceCode},IDHOADON.ilike.%${matchedInvoiceCode}%`)
+          .select('IDHOADON, IDBAN, "Tạm tính", "Tổng tiền", "VAT", "Giảm giá", "Trạng thái", "Ghi chú"')
+          .or(`IDHOADON.eq.${safeInvoiceCode},IDHOADON.ilike.%${safeInvoiceCode}%`)
           .limit(1);
 
         if (invoices && invoices.length > 0) {
@@ -136,6 +138,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             });
           }
 
+          // Đối soát số tiền chuyển khoản phải >= số tiền thực thu cần thanh toán
+          const hasSubtotalColumn = inv['Tạm tính'] !== null && inv['Tạm tính'] !== undefined;
+          const expectedNetTotal = hasSubtotalColumn
+            ? Math.max(0, Number(inv['Tổng tiền'] || 0))
+            : Math.max(
+                0,
+                Number(inv['Tổng tiền'] || 0) + Number(inv['VAT'] || 0) - Number(inv['Giảm giá'] || 0)
+              );
+
+          if (expectedNetTotal > 0 && transferAmount < expectedNetTotal) {
+            return res.status(400).json({
+              success: false,
+              error: `Số tiền chuyển khoản (${transferAmount}) nhỏ hơn số tiền cần thanh toán (${expectedNetTotal}).`,
+              expectedAmount: expectedNetTotal,
+              receivedAmount: transferAmount,
+              matchedInvoiceId: updatedInvoiceId,
+            });
+          }
+
           // Cập nhật trạng thái hóa đơn sang Đã thanh toán
           await supabase
             .from('HOADON')
@@ -143,7 +164,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
               'Trạng thái': 'Đã thanh toán',
               'Loại thanh toán': 'Chuyển khoản SePay',
               'Khách trả': transferAmount,
-              'Tiền thừa': Math.max(0, transferAmount - Number(inv['Tổng tiền'] || 0)),
+              'Tiền thừa': Math.max(0, transferAmount - expectedNetTotal),
               'Ghi chú': `Thanh toán tự động qua SePay GD #${payload.id || 'N/A'} lúc ${new Date().toLocaleString('vi-VN')}`,
             })
             .eq('IDHOADON', inv.IDHOADON);
@@ -178,26 +199,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .eq('payment_status', 'unpaid');
       }
 
-      // 5. Gửi Realtime Broadcast tới toàn bộ màn hình POS đang mở
-      try {
-        const channel = supabase.channel('pos-all-cart-drafts-global');
-        await channel.send({
-          type: 'broadcast',
-          event: 'sepay_payment_received',
-          payload: {
-            transactionId: payload.id,
-            gateway: payload.gateway,
-            accountNumber: payload.accountNumber,
-            amount: transferAmount,
-            content,
-            matchedTableId: resolvedTableId,
-            matchedInvoiceId: updatedInvoiceId,
-            timestamp: new Date().toISOString(),
-          },
-        });
-      } catch (broadcastErr) {
-        console.warn('[SePay Webhook] Broadcast error:', broadcastErr);
-      }
+      // 5. Gửi Realtime Broadcast tới toàn bộ màn hình POS đang mở (đồng bộ cả 2 kênh kèm timeout)
+      const broadcastPayload = {
+        transactionId: payload.id,
+        gateway: payload.gateway,
+        accountNumber: payload.accountNumber,
+        amount: transferAmount,
+        content,
+        matchedTableId: resolvedTableId,
+        matchedInvoiceId: updatedInvoiceId,
+        timestamp: new Date().toISOString(),
+      };
+      await Promise.all([
+        broadcastWithTimeout(supabase, 'h2:global-pos-sync', 'sepay_payment_received', broadcastPayload),
+        broadcastWithTimeout(supabase, 'pos-all-cart-drafts-global', 'sepay_payment_received', broadcastPayload),
+      ]);
     } catch (dbErr) {
       console.error('[SePay Webhook] Database processing error:', dbErr);
     }

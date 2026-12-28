@@ -1,14 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const { getAuthenticatedStaff, createAdminSupabaseClient } = vi.hoisted(() => ({
+const { getAuthenticatedStaff, createAdminSupabaseClient, getStaffRole } = vi.hoisted(() => ({
   getAuthenticatedStaff: vi.fn(),
   createAdminSupabaseClient: vi.fn(),
+  getStaffRole: vi.fn(async () => ({ role: 'Thu ngân', isAdmin: false })),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
   getAuthenticatedStaff,
   createAdminSupabaseClient,
+  getStaffRole,
 }));
 
 import { DELETE, GET, PUT } from '@/app/api/pos/cart-draft/route';
@@ -40,6 +42,18 @@ describe('cart draft API (Phase 2)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAuthenticatedStaff.mockResolvedValue({ id: 'staff-1' });
+    getStaffRole.mockResolvedValue({ role: 'Thu ngân', isAdmin: false });
+  });
+
+  it('rejects kitchen role with 403 on write operations (Wave 3 RBAC)', async () => {
+    getStaffRole.mockResolvedValue({ role: 'Pha chế', isAdmin: false });
+    createAdminSupabaseClient.mockReturnValue(makeSupabaseMock({ data: null, error: null }));
+    const res = await PUT(makeRequest('PUT', '/api/pos/cart-draft', {
+      tableId: 'B3',
+      cart: [{ id: 'SP001', quantity: 1 }],
+      expectedVersion: 0,
+    }));
+    expect(res.status).toBe(403);
   });
 
   it('rejects unauthenticated access', async () => {

@@ -623,7 +623,7 @@ export default function TablePage() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleDelete(table.IDBAN)}
+                                onClick={() => handleDelete(table)}
                                 className="h-8 px-2 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -725,7 +725,7 @@ export default function TablePage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleDelete(table.IDBAN)}
+                            onClick={() => handleDelete(table)}
                             className="h-8 px-2 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

@@ -4,6 +4,7 @@
  */
 
 import type { CatalogProduct, TableInfo } from './types';
+import { computeUnifiedMaterialStock } from '@/lib/inventory/stockValuation';
 
 // ============================================================================
 // Types & RBAC Helpers
@@ -492,9 +493,12 @@ export async function getInventoryAndLowStock(params: {
   }
 
   try {
-    const [nvlRes, txRes] = await Promise.all([
+    const [nvlRes, txRes, detailRes, bomRes, hdRes] = await Promise.all([
       params.supabaseAdmin.from('NGUYENLIEU').select('*').limit(1000),
       params.supabaseAdmin.from('NHAPXUATKHO').select('*').limit(2000),
+      params.supabaseAdmin.from('HOADONDETAIL').select('IDHOADON, IDSP, "Số lượng"').limit(5000),
+      params.supabaseAdmin.from('CAUHINH').select('*').limit(2000),
+      params.supabaseAdmin.from('HOADON').select('IDHOADON, "Trạng thái"').limit(5000),
     ]);
 
     if (nvlRes.error || !Array.isArray(nvlRes.data) || nvlRes.data.length === 0) {
@@ -507,47 +511,15 @@ export async function getInventoryAndLowStock(params: {
       };
     }
 
-    // Tính tồn kho ròng từ NHAPXUATKHO (hỗ trợ cả dạng có mảng ChiTiet lẫn dạng phẳng)
-    const netStockMap = new Map<string, number>();
-    const hasTxSet = new Set<string>();
-
-    if (!txRes.error && Array.isArray(txRes.data)) {
-      for (const tx of txRes.data as Array<Record<string, any>>) {
-        const txType = normalizeErpText(
-          String(tx.LoaiGiaoDich || tx['Loại giao dịch'] || tx.loai || '')
-        );
-        const isImport = txType.includes('nhap') || txType.includes('import') || txType.includes('in');
-        const isExport = txType.includes('xuat') || txType.includes('export') || txType.includes('out');
-        const sign = isImport ? 1 : isExport ? -1 : 0;
-        if (sign === 0) continue;
-
-        let details: any[] = [];
-        if (Array.isArray(tx.ChiTiet)) {
-          details = tx.ChiTiet;
-        } else if (typeof tx.ChiTiet === 'string' && tx.ChiTiet.trim().startsWith('[')) {
-          try {
-            details = JSON.parse(tx.ChiTiet);
-          } catch {
-            details = [];
-          }
-        }
-
-        if (details.length > 0) {
-          for (const d of details) {
-            const id = String(d.IDNguyenLieu || d.idNguyenLieu || '').trim();
-            if (!id) continue;
-            const qty = parseNumber(d.SoLuong ?? d['Số lượng']);
-            netStockMap.set(id, (netStockMap.get(id) || 0) + sign * qty);
-            hasTxSet.add(id);
-          }
-        } else if (tx.IDNguyenLieu) {
-          const id = String(tx.IDNguyenLieu).trim();
-          const qty = parseNumber(tx.SoLuong ?? tx['Số lượng']);
-          netStockMap.set(id, (netStockMap.get(id) || 0) + sign * qty);
-          hasTxSet.add(id);
-        }
-      }
-    }
+    // Sử dụng cùng 1 công thức chuẩn duy nhất với UI Kho/BOM:
+    // Nhập(Hoàn thành) - Xuất(Hoàn thành) - BOM(HOADON khác 'Đã hủy')
+    const unifiedRows = computeUnifiedMaterialStock({
+      materials: (nvlRes.data || []) as Record<string, unknown>[],
+      transactions: (!txRes.error && Array.isArray(txRes.data) ? txRes.data : []) as Record<string, unknown>[],
+      orderDetails: (!detailRes.error && Array.isArray(detailRes.data) ? detailRes.data : []) as Record<string, unknown>[],
+      productMaterials: (!bomRes.error && Array.isArray(bomRes.data) ? bomRes.data : []) as Record<string, unknown>[],
+      invoices: (!hdRes.error && Array.isArray(hdRes.data) ? hdRes.data : []) as Record<string, unknown>[],
+    });
 
     const lowStockItems: Array<{
       id: string;
@@ -557,27 +529,14 @@ export async function getInventoryAndLowStock(params: {
       unit: string;
     }> = [];
 
-    for (const nvl of nvlRes.data as Array<Record<string, any>>) {
-      const id = String(nvl.IDNguyenLieu || '').trim();
-      const name = String(nvl['Tên nguyên liệu'] || id).trim();
-      const unit = String(nvl['Đơn vị tính'] || 'đơn vị').trim();
-      const threshold = parseNumber(nvl['Số lượng cảnh báo']);
-
-      const fallbackStock =
-        nvl['Tồn kho'] !== undefined
-          ? parseNumber(nvl['Tồn kho'])
-          : nvl['Số lượng tồn'] !== undefined
-          ? parseNumber(nvl['Số lượng tồn'])
-          : 0;
-      const currentStock = hasTxSet.has(id) ? netStockMap.get(id) || 0 : fallbackStock;
-
-      if (threshold > 0 && currentStock <= threshold) {
+    for (const row of unifiedRows) {
+      if (row['Số lượng cảnh báo'] > 0 && row['Số lượng tồn'] <= row['Số lượng cảnh báo']) {
         lowStockItems.push({
-          id,
-          name,
-          stock: Math.round(currentStock * 100) / 100,
-          threshold,
-          unit,
+          id: row.IDNguyenLieu,
+          name: row['Tên nguyên liệu'],
+          stock: row['Số lượng tồn'],
+          threshold: row['Số lượng cảnh báo'],
+          unit: row['Đơn vị tính'] || 'đơn vị',
         });
       }
     }
