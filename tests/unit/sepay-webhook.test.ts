@@ -153,7 +153,8 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
       expect(jsonResult.success).toBe(true);
       expect(jsonResult.matchedTableId).toBe('BAN01');
       expect(jsonResult.matchedInvoiceId).toBe('HD1024');
-      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      // Phát đồng bộ trên cả 2 kênh: h2:global-pos-sync & pos-all-cart-drafts-global
+      expect(broadcastMock).toHaveBeenCalledTimes(2);
     });
 
     it('enforces idempotency: ignores duplicate webhook replay for already processed transaction', async () => {
@@ -192,11 +193,11 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
         status: vi.fn(() => ({ json: (d: any) => { json1 = d; } })),
       };
 
-      // Lần gọi 1: Xử lý bình thường
+      // Lần gọi 1: Xử lý bình thường (broadcast 2 kênh)
       await sepayWebhookHandler(req, res1);
       expect(json1.success).toBe(true);
       expect(json1.isDuplicate).toBeUndefined();
-      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledTimes(2);
 
       // Lần gọi 2 (Duplicate replay với cùng transaction id: 88888)
       let json2: any = null;
@@ -213,7 +214,7 @@ describe('SePay Webhook & Auto Payment Matching (Phase 2)', () => {
       expect(json2.success).toBe(true);
       expect(json2.isDuplicate).toBe(true);
       // Không broadcast thêm lần nào nữa
-      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledTimes(2);
     });
 
     it('enforces idempotency: returns 200 without overwriting if invoice is already Đã thanh toán in DB', async () => {

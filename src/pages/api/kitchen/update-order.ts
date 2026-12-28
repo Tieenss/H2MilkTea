@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase/server';
+import { broadcastWithTimeout } from '@/lib/supabase/broadcast';
 
 const statusMap: Record<string, string> = {
   pending: 'queued', queued: 'queued', preparing: 'preparing', ready: 'ready', served: 'served',
@@ -25,16 +26,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }).eq('id', orderId).eq('status_version', current.status_version).select('*').maybeSingle();
   if (error || !updated) return res.status(409).json({ success: false, error: 'Order changed on another device.' });
   if (updated.tracking_token) {
-    const channel = supabase.channel(`qr-order:${updated.tracking_token}`);
-    await new Promise<void>((resolve) => channel.subscribe((status) => { if (status === 'SUBSCRIBED') resolve(); }));
-    await channel.send({ type: 'broadcast', event: 'order-status', payload: {
+    await broadcastWithTimeout(supabase, `qr-order:${updated.tracking_token}`, 'order-status', {
       order_status: updated.order_status,
       kitchen_status: updated.kitchen_status,
       payment_status: updated.payment_status,
       rejection_reason: updated.rejection_reason,
       updated_at: updated.updated_at,
-    } });
-    await supabase.removeChannel(channel);
+    });
   }
   return res.status(200).json({ success: true });
 }

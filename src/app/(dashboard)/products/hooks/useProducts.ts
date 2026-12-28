@@ -74,7 +74,7 @@ export const useProducts = () => {
 
   const updateProduct = useCallback(async (productId: string, formData: ProductFormData) => {
     try {
-      const result = await authUtils.apiRequest('DMHH', 'update', { IDSP: productId, ...formData });
+      const result = await authUtils.apiRequest('DMHH', 'update', { ...formData, IDSP: productId });
       if (result && !Array.isArray(result) && result.success === false) {
         throw new Error(result.message || 'Không thể cập nhật sản phẩm');
       }

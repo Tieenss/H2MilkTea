@@ -40,13 +40,14 @@ export const useProductMaterialInventory = () => {
     try {
       setLoading(true);
 
-      // Đọc trực tiếp từ Database qua authUtils.apiRequest (không đọc file tĩnh /data/*.json)
-      const [configsRes, orderDetailsRes, productsRes, materialsRes, transactionsRes] = await Promise.all([
-        authUtils.apiRequest('CAUHINH', 'getall', {}),
-        authUtils.apiRequest('HOADONDETAIL', 'getall', {}),
-        authUtils.apiRequest('DMHH', 'getall', {}),
-        authUtils.apiRequest('NGUYENLIEU', 'getall', {}),
-        authUtils.apiRequest('NHAPXUATKHO', 'getall', {}).catch(() => [])
+      // Đọc trực tiếp từ Database qua authUtils.apiRequest (lọc bỏ hóa đơn 'Đã hủy')
+      const [configsRes, orderDetailsRes, productsRes, materialsRes, transactionsRes, invoicesRes] = await Promise.all([
+        authUtils.apiRequest('CAUHINH', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('HOADONDETAIL', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('DMHH', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('NGUYENLIEU', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('NHAPXUATKHO', 'getall', {}).catch(() => []),
+        authUtils.apiRequest('HOADON', 'getall', {}).catch(() => []),
       ]);
 
       const productMaterialsData = Array.isArray(configsRes) ? configsRes : [];
@@ -54,6 +55,15 @@ export const useProductMaterialInventory = () => {
       const productsData = Array.isArray(productsRes) ? productsRes : [];
       const materialsData = Array.isArray(materialsRes) ? materialsRes : [];
       const transactionsData = Array.isArray(transactionsRes) ? transactionsRes : [];
+      const invoicesData = Array.isArray(invoicesRes) ? invoicesRes : [];
+
+      const cancelledInvoiceIds = new Set<string>();
+      invoicesData.forEach((hd: any) => {
+        if (String(hd?.['Trạng thái'] || '').trim() === 'Đã hủy') {
+          const id = String(hd?.IDHOADON || hd?.IDHD || '').trim();
+          if (id) cancelledInvoiceIds.add(id);
+        }
+      });
 
       // Map nguyên liệu theo IDNguyenLieu
       const materialMap = new Map<string, any>();
@@ -110,9 +120,11 @@ export const useProductMaterialInventory = () => {
         return acc;
       }, {});
 
-      // Tính tổng số lượng đã bán theo sản phẩm trước để tối ưu O(N)
+      // Tính tổng số lượng đã bán theo sản phẩm (bỏ qua hóa đơn đã hủy để hoàn kho nhất quán)
       const soldByProductMap = new Map<string, number>();
       orderDetailsData.forEach((detail: any) => {
+        const invId = String(detail?.IDHOADON || detail?.IDHD || '').trim();
+        if (invId && cancelledInvoiceIds.has(invId)) return;
         const productId = String(detail?.IDSP || '');
         if (!productId) return;
         const qty = parseDecimal(detail['Số lượng']);

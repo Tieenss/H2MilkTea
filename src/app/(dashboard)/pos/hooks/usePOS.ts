@@ -1530,8 +1530,8 @@ export const usePOS = () => {
             pushAppNotification({
               title: `Cảnh báo khấu trừ BOM (Đơn ${invoiceId})`,
               message: `${warnSummary}. Hóa đơn vẫn được ghi nhận doanh thu bình thường. Hãy kiểm tra tại Cấu hình nguyên liệu hoặc Nhập/Xuất kho.`,
-              type: 'inventory',
-              triggerDesktop: false,
+              type: 'warning',
+              route: '/menu/cauhinhnguyenlieu',
             });
           } catch {
             // ignore notification store error

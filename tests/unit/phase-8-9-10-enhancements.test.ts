@@ -125,11 +125,13 @@ describe('Phase 8, 9, 10 Enhancements Verification', () => {
 
     it('saves and restores appearance settings with dark mode from localStorage', () => {
       const customSettings = {
+        themeId: 'oolong-craft' as const,
         fontFamily: 'lexend' as const,
         fontSize: 'lg' as const,
         chatbotFontSize: 'lg' as const,
         themeColor: 'emerald' as const,
         colorMode: 'dark' as const,
+        elderlyMode: false,
         lastUpdated: new Date().toISOString(),
       };
 

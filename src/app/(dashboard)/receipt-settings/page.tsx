@@ -113,7 +113,11 @@ export default function ReceiptSettingsPage() {
         phone: '0399939240 - 0985561909',
         email: 'tiengame@gmail.com',
         taxCode: '0985561909',
-        website: 'https://h2milktea.vercel.app/'
+        website: 'https://h2milktea.vercel.app/',
+        bankName: '',
+        bankAccount: '',
+        bankAccountHolder: '',
+        sepayApiKey: '',
       }
     },
     report: {

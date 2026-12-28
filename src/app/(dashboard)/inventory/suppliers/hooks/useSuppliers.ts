@@ -63,6 +63,7 @@ export function useSuppliers() {
       const newSupplier: Supplier = {
         IDNhaCungCap: nextId,
         ...formData,
+        TrangThai: formData.TrangThai as Supplier['TrangThai'],
         LichSuDatHang: []
       };
 
@@ -91,9 +92,9 @@ export function useSuppliers() {
         throw new Error(result.message || 'Không thể cập nhật nhà cung cấp');
       }
 
-      const updatedSuppliers = suppliers.map(supplier =>
+      const updatedSuppliers: Supplier[] = suppliers.map(supplier =>
         supplier.IDNhaCungCap === supplierId
-          ? { ...supplier, ...formData }
+          ? { ...supplier, ...formData, TrangThai: formData.TrangThai as Supplier['TrangThai'] }
           : supplier
       );
 

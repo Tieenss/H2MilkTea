@@ -303,10 +303,10 @@ export default function StocktakePage() {
           <StocktakeDataTable
             stocktakes={filteredStocktakes}
             onViewDetails={handleViewDetails}
-            onEditStocktake={handleEditStocktake}
-            onDeleteStocktake={handleDeleteStocktake}
-            isAdmin={isAdmin}
-            isManager={canManageInventory}
+            onEdit={handleEditStocktake}
+            onDelete={handleDeleteStocktake}
+            canEdit={isAdmin || canManageInventory}
+            canDelete={isAdmin || canManageInventory}
           />
         </CardContent>
       </Card>

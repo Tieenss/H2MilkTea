@@ -78,9 +78,9 @@ export async function POST(request: NextRequest) {
 
     // 3. Tải danh mục món ăn (DMHH)
     const { data: liveProducts } = supabase
-      ? await supabase.from('DMHH').select('IDSP, Tên sản phẩm, Đơn giá, Trạng thái, Loại sản phẩm, Đơn vị tính')
+      ? await supabase.from('DMHH').select('IDSP, "Tên sản phẩm", "Đơn giá", "Trạng thái", "Loại sản phẩm", "Đơn vị tính"')
       : { data: null };
-    const rawProducts = liveProducts?.length ? liveProducts : menuData;
+    const rawProducts = (liveProducts?.length ? liveProducts : menuData) as Array<Record<string, any>>;
     const activeCatalogProducts = toActiveCatalog(rawProducts);
 
     // Đồng bộ snapshot live catalog vào RAG Engine (TTL 60s) để giá/menu mới phản ánh tức thì
@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
 
     if (tables.length === 0) {
       const { data: liveTables } = supabase
-        ? await supabase.from('DSBAN').select('IDBAN, Tên bàn, Trạng thái, Sức chứa tối đa')
+        ? await supabase.from('DSBAN').select('IDBAN, "Tên bàn", "Trạng thái", "Sức chứa tối đa"')
         : { data: null };
       const rawTables = liveTables?.length ? liveTables : tableData;
       tables = (rawTables as Array<{ IDBAN?: string; 'Tên bàn'?: string; 'Trạng thái'?: string }>)

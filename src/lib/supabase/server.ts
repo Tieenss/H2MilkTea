@@ -134,6 +134,8 @@ export async function getAuthenticatedStaff(
     return {
       id: user.id,
       email: user.email || dsnvRow?.Email || '',
+      username: resolvedUsername,
+      name: resolvedName,
       user_metadata: {
         ...(user.user_metadata || {}),
         username: resolvedUsername,
@@ -153,14 +155,17 @@ export async function getAuthenticatedStaff(
     const resolvedName = String(
       dsnvRow?.['Họ và Tên'] || parsedStaffCookie.name || parsedStaffCookie.username || 'Thu ngân'
     ).trim();
+    const resolvedCookieUsername = dsnvRow?.username || cookieUsername || 'staff';
     return {
       id: String(cookieUsername || 'staff_pos'),
       email: String(dsnvRow?.Email || cookieEmail),
+      username: resolvedCookieUsername,
+      name: resolvedName,
       user_metadata: {
         role: dsnvRow?.['Phân quyền'] || parsedStaffCookie.role || 'Thu ngân',
         name: resolvedName,
         fullName: resolvedName,
-        username: dsnvRow?.username || cookieUsername || 'staff',
+        username: resolvedCookieUsername,
       },
     };
   }
@@ -170,7 +175,9 @@ export async function getAuthenticatedStaff(
     return {
       id: 'staff_pos',
       email: 'staff@h2.com',
-      user_metadata: { role: 'Thu ngân', name: 'Thu ngân' },
+      username: 'staff_pos',
+      name: 'Thu ngân',
+      user_metadata: { role: 'Thu ngân', name: 'Thu ngân', username: 'staff_pos' },
     };
   }
 

@@ -12,6 +12,7 @@ export type CanonicalRole =
   | 'staff';
 
 export type PermissionAction =
+  | 'pos:operate'
   | 'staff:create'
   | 'staff:manage'
   | 'invoice:cancel'
@@ -56,6 +57,7 @@ const STAFF_LOW_ALIASES = new Set(['', 'nhân viên', 'nhan vien', 'staff', 'kh�
 const warnedUnknownRoles = new Set<string>();
 
 export const ROLE_PERMISSION_MATRIX: Record<PermissionAction, readonly CanonicalRole[]> = {
+  'pos:operate': ['admin', 'manager', 'cashier', 'staff'],
   'staff:create': ['admin'],
   'staff:manage': ['admin', 'manager'],
   'invoice:cancel': ['admin', 'manager'],

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminSupabaseClient, getAuthenticatedStaff, getSafeStaffUuid } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, getAuthenticatedStaff, getSafeStaffUuid, getStaffRole } from '@/lib/supabase/server';
+import { canRolePerform } from '@/lib/security/apiGuards';
 
 function isRpcUnavailableError(err: any): boolean {
   if (!err) return false;
@@ -36,6 +37,16 @@ export async function POST(request: NextRequest) {
     const supabase = createAdminSupabaseClient();
     if (!supabase) {
       return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
+    }
+
+    const roleInfo = typeof getStaffRole === 'function'
+      ? await getStaffRole(supabase, staff as any)
+      : { role: (staff as any)?.user_metadata?.role || 'Thu ngân', isAdmin: false };
+    if (!canRolePerform('pos:operate', roleInfo)) {
+      return NextResponse.json(
+        { success: false, error: 'Tài khoản không có quyền chuyển hoặc gộp bàn trên POS.' },
+        { status: 403 }
+      );
     }
 
     // 1. Thử gọi RPC pos_transfer_table_cart

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const { getAuthenticatedStaff, createAdminSupabaseClient, getSafeStaffUuid } = vi.hoisted(() => ({
+const { getAuthenticatedStaff, createAdminSupabaseClient, getSafeStaffUuid, getStaffRole } = vi.hoisted(() => ({
   getAuthenticatedStaff: vi.fn(),
   createAdminSupabaseClient: vi.fn(),
   getSafeStaffUuid: vi.fn((raw?: string | null) => {
@@ -10,12 +10,14 @@ const { getAuthenticatedStaff, createAdminSupabaseClient, getSafeStaffUuid } = v
       ? val
       : null;
   }),
+  getStaffRole: vi.fn(async () => ({ role: 'Thu ngân', isAdmin: false })),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
   getAuthenticatedStaff,
   createAdminSupabaseClient,
   getSafeStaffUuid,
+  getStaffRole,
 }));
 
 import { POST } from '@/app/api/pos/transfer-table/route';
@@ -32,6 +34,14 @@ describe('POS Transfer Table API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAuthenticatedStaff.mockResolvedValue({ id: 'staff-1' });
+    getStaffRole.mockResolvedValue({ role: 'Thu ngân', isAdmin: false });
+  });
+
+  it('rejects kitchen/warehouse role with 403 (Wave 3 RBAC)', async () => {
+    getStaffRole.mockResolvedValue({ role: 'Pha chế', isAdmin: false });
+    createAdminSupabaseClient.mockReturnValue({ rpc: vi.fn() });
+    const response = await POST(makeRequest({ sourceTableId: 'B1', targetTableId: 'B2' }));
+    expect(response.status).toBe(403);
   });
 
   it('rejects unauthenticated requests', async () => {
