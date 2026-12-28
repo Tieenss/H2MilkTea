@@ -5,6 +5,7 @@ import authUtils from '@/utils/authUtils';
 
 interface TodayOrdersContextType {
   todayOrdersCount: number;
+  todayRevenue: number;
   unreadOrdersCount: number;
   loading: boolean;
   refetch: () => void;
@@ -31,6 +32,7 @@ const EVENT_ORDERS_VIEWED = 'h2_orders_marked_as_read';
 
 export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ children }) => {
   const [todayOrdersCount, setTodayOrdersCount] = useState(0);
+  const [todayRevenue, setTodayRevenue] = useState(0);
   const [unreadOrdersCount, setUnreadOrdersCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -86,6 +88,23 @@ export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ childr
 
       setTodayOrdersCount(todayOrders.length);
 
+      // Tính tổng doanh thu thực thu hôm nay (loại trừ hóa đơn đã hủy)
+      const revenue = todayOrders.reduce((sum, invoice) => {
+        if (String(invoice?.['Trạng thái'] || '').trim() === 'Đã hủy') return sum;
+        const hasSubtotal =
+          invoice?.['Tạm tính'] !== null && invoice?.['Tạm tính'] !== undefined;
+        const net = hasSubtotal
+          ? Math.max(0, Number(invoice?.['Tổng tiền'] || 0))
+          : Math.max(
+              0,
+              Number(invoice?.['Tổng tiền'] || 0) +
+                Number(invoice?.['VAT'] || 0) -
+                Number(invoice?.['Giảm giá'] || 0)
+            );
+        return sum + net;
+      }, 0);
+      setTodayRevenue(Math.round(revenue));
+
       // Đơn mới chưa xem:
       // Là đơn tạo hôm nay mà ID chưa có trong viewedIds VÀ thời gian tạo > lastViewedTime
       // (Nếu lastViewedTime chưa có lần nào, coi các đơn hôm nay chưa có trong viewedIds là unread)
@@ -112,6 +131,7 @@ export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ childr
     } catch (error) {
       console.error('Error fetching today orders:', error);
       setTodayOrdersCount(0);
+      setTodayRevenue(0);
       setUnreadOrdersCount(0);
     } finally {
       setLoading(false);
@@ -173,6 +193,7 @@ export const TodayOrdersProvider: React.FC<TodayOrdersProviderProps> = ({ childr
 
   const value = {
     todayOrdersCount,
+    todayRevenue,
     unreadOrdersCount,
     loading,
     refetch: fetchTodayOrders,

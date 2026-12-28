@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AppearanceProvider } from "@/components/AppearanceProvider";
+import { RouteProgress } from "@/components/ui/route-progress";
 import { getThemeBootstrapScript } from "@/lib/themes/registry";
 import { Analytics } from "@vercel/analytics/next";
 
@@ -64,6 +65,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased min-h-screen text-gray-900 bg-gray-50 dark:bg-gray-950 dark:text-gray-100" suppressHydrationWarning>
         <AppearanceProvider />
+        <RouteProgress />
         {children}
         <ToastProvider />
         <Analytics />

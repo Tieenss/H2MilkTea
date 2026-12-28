@@ -282,27 +282,32 @@ export function GlobalPosSyncProvider({ children }: { children: React.ReactNode 
         (t) => (
           <div
             data-testid="global-pos-sync-toast"
-            className="flex items-start justify-between gap-3 min-w-[260px]"
+            className="flex items-center justify-between gap-3 min-w-[240px]"
           >
-            <div className="space-y-0.5">
-              <div className="font-semibold text-sm text-gray-900">🔔 {evt.title}</div>
-              <div className="text-xs text-gray-600">{evt.body}</div>
+            <div className="space-y-0.5 min-w-0">
+              <div className="font-semibold text-[13px] text-slate-900 dark:text-slate-100 truncate">
+                🔔 {evt.title}
+              </div>
+              <div className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                {evt.body}
+              </div>
             </div>
             {!isOnPos && (
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   toast.dismiss(t.id);
                   router.push('/pos');
                 }}
-                className="shrink-0 px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
+                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-theme-primary text-white text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Mở POS
               </button>
             )}
           </div>
         ),
-        { duration: 6500, id: evt.tag }
+        { duration: 6000, id: evt.tag }
       );
 
       if (!isOnPos || isUnfocused) {
