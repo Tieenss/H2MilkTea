@@ -19,6 +19,10 @@ export interface UseDraggableFloatingBubbleOptions {
   fallbackWidth?: number;
   /** Chiều cao dự phòng khi chưa đo được kích thước DOM thực tế */
   fallbackHeight?: number;
+  /** Khoảng vùng cấm phía dưới (px) — vd chiều cao Bottom Nav / POS Cart Bar */
+  bottomInset?: number;
+  /** Khoảng vùng cấm phía trên (px) — vd chiều cao Header */
+  topInset?: number;
 }
 
 /**
@@ -31,17 +35,22 @@ export function clampBubblePosition(
   bubbleHeight: number,
   viewportWidth: number,
   viewportHeight: number,
-  margin = 10
+  margin = 10,
+  bottomInset = 0,
+  topInset = 0
 ): BubblePosition {
   const safeW = Math.max(0, Number.isFinite(bubbleWidth) ? bubbleWidth : 0);
   const safeH = Math.max(0, Number.isFinite(bubbleHeight) ? bubbleHeight : 0);
   const safeMargin = Math.max(0, margin);
+  const safeTopInset = Math.max(0, Number.isFinite(topInset) ? topInset : 0);
+  const safeBottomInset = Math.max(0, Number.isFinite(bottomInset) ? bottomInset : 0);
 
   const maxX = Math.max(safeMargin, viewportWidth - safeW - safeMargin);
-  const maxY = Math.max(safeMargin, viewportHeight - safeH - safeMargin);
+  const minY = Math.max(safeMargin, safeMargin + safeTopInset);
+  const maxY = Math.max(minY, viewportHeight - safeH - safeMargin - safeBottomInset);
 
   const clampedX = Math.round(Math.max(safeMargin, Math.min(maxX, x)));
-  const clampedY = Math.round(Math.max(safeMargin, Math.min(maxY, y)));
+  const clampedY = Math.round(Math.max(minY, Math.min(maxY, y)));
 
   return { x: clampedX, y: clampedY };
 }
@@ -62,6 +71,8 @@ export function useDraggableFloatingBubble<T extends HTMLElement = HTMLButtonEle
     dragThreshold = 6,
     fallbackWidth = 48,
     fallbackHeight = 48,
+    bottomInset = 0,
+    topInset = 0,
   } = options;
 
   const elementRef = useRef<T | null>(null);
@@ -136,14 +147,42 @@ export function useDraggableFloatingBubble<T extends HTMLElement = HTMLButtonEle
           height,
           window.innerWidth,
           window.innerHeight,
-          margin
+          margin,
+          bottomInset,
+          topInset
         );
         setPosition(safe);
       }
     } catch {
       // Bỏ qua lỗi đọc localStorage
     }
-  }, [storageKey, fallbackWidth, fallbackHeight, margin]);
+  }, [storageKey, fallbackWidth, fallbackHeight, margin, bottomInset, topInset]);
+
+  // Tự động kẹp lại vị trí khi vùng cấm (bottomInset/topInset) thay đổi (ví dụ chuyển sang /pos)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setPosition((current) => {
+      if (!current) return current;
+      const rect = elementRef.current?.getBoundingClientRect();
+      const width = rect && rect.width > 0 ? rect.width : fallbackWidth;
+      const height = rect && rect.height > 0 ? rect.height : fallbackHeight;
+      const clamped = clampBubblePosition(
+        current.x,
+        current.y,
+        width,
+        height,
+        window.innerWidth,
+        window.innerHeight,
+        margin,
+        bottomInset,
+        topInset
+      );
+      if (clamped.x !== current.x || clamped.y !== current.y) {
+        return clamped;
+      }
+      return current;
+    });
+  }, [fallbackWidth, fallbackHeight, margin, bottomInset, topInset]);
 
   // Tự động giữ bong bóng trong viewport khi xoay màn hình hoặc đổi kích thước cửa sổ
   useEffect(() => {
@@ -161,7 +200,9 @@ export function useDraggableFloatingBubble<T extends HTMLElement = HTMLButtonEle
           height,
           window.innerWidth,
           window.innerHeight,
-          margin
+          margin,
+          bottomInset,
+          topInset
         );
         if (clamped.x !== current.x || clamped.y !== current.y) {
           return clamped;
@@ -176,7 +217,7 @@ export function useDraggableFloatingBubble<T extends HTMLElement = HTMLButtonEle
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
     };
-  }, [fallbackWidth, fallbackHeight, margin]);
+  }, [fallbackWidth, fallbackHeight, margin, bottomInset, topInset]);
 
   // Đảm bảo mở khóa scroll & dọn rAF nếu component unmount giữa chừng
   useEffect(() => {
@@ -334,7 +375,9 @@ export function useDraggableFloatingBubble<T extends HTMLElement = HTMLButtonEle
         dragStartRef.current.height,
         window.innerWidth,
         window.innerHeight,
-        margin
+        margin,
+        bottomInset,
+        topInset
       );
 
       dragStartRef.current.latestX = next.x;
@@ -348,7 +391,7 @@ export function useDraggableFloatingBubble<T extends HTMLElement = HTMLButtonEle
         });
       }
     },
-    [applyDOMPosition, dragThreshold, lockBackgroundScroll, margin]
+    [applyDOMPosition, dragThreshold, lockBackgroundScroll, margin, bottomInset, topInset]
   );
 
   const onPointerUp = useCallback(
