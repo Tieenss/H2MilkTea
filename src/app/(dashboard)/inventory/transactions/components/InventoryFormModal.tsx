@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Plus, Trash2 } from 'lucide-react';
@@ -333,21 +334,17 @@ export const InventoryFormModal: React.FC<InventoryFormModalProps> = ({
               <Label htmlFor="nhaCungCap">
                 Nhà cung cấp {formData.LoaiGiaoDich === 'Nhập kho' && '*'}
               </Label>
-              <Select
+              <SearchableSelect
                 value={formData.NhaCungCap}
                 onValueChange={(value) => setFormData(prev => ({ ...prev, NhaCungCap: value }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Chọn nhà cung cấp" />
-                </SelectTrigger>
-                <SelectContent>
-                  {suppliers.map(supplier => (
-                    <SelectItem key={supplier} value={supplier}>
-                      {supplier}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={suppliers.map((supplier) => ({
+                  value: supplier,
+                  label: supplier,
+                }))}
+                placeholder="Chọn nhà cung cấp"
+                searchPlaceholder="Tìm nhà cung cấp..."
+                emptyText="Không tìm thấy nhà cung cấp"
+              />
             </div>
           </div>
 
@@ -401,21 +398,20 @@ export const InventoryFormModal: React.FC<InventoryFormModalProps> = ({
                       return (
                         <TableRow key={index}>
                           <TableCell>
-                            <Select
+                            <SearchableSelect
                               value={item.IDNguyenLieu}
                               onValueChange={(value) => updateItem(index, 'IDNguyenLieu', value)}
-                            >
-                              <SelectTrigger className="w-[130px]">
-                                <SelectValue placeholder="Chọn" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {materials.map(material => (
-                                  <SelectItem key={material.IDNguyenLieu} value={material.IDNguyenLieu}>
-                                    {material.IDNguyenLieu} - {material.TenNguyenLieu}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                              options={materials.map((material) => ({
+                                value: material.IDNguyenLieu,
+                                label: `${material.IDNguyenLieu} - ${material.TenNguyenLieu}`,
+                                sublabel: material.DonViTinh ? `Đơn vị: ${material.DonViTinh}` : undefined,
+                              }))}
+                              placeholder="Chọn"
+                              searchPlaceholder="Tìm mã hoặc tên nguyên liệu..."
+                              emptyText="Không tìm thấy nguyên liệu"
+                              triggerClassName="w-[160px]"
+                              contentClassName="w-[300px] sm:w-[340px]"
+                            />
                           </TableCell>
                           <TableCell>
                             <Input
