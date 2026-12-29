@@ -16,6 +16,7 @@ export interface CatalogItem {
 export interface TableInfo {
   id: string;
   name: string;
+  status?: string;
 }
 
 export interface OrderItemRequest {
@@ -51,6 +52,8 @@ export interface CartDiffItem {
   afterQty: number;
   delta: number;
   unitPrice?: number;
+  tableId?: string;
+  tableName?: string;
 }
 
 export type ProductResolution =

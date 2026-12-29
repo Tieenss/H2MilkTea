@@ -5,6 +5,8 @@
 
 import type { CatalogProduct, TableInfo } from './types';
 import { computeUnifiedMaterialStock } from '@/lib/inventory/stockValuation';
+import { isInactiveBomStatus } from './catalog';
+import { isInactiveTableStatus, resolveTableFromMessage } from './table';
 
 // ============================================================================
 // Types & RBAC Helpers
@@ -125,12 +127,46 @@ function parseInvoiceDate(raw: unknown): Date | null {
   return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
+function getVietnamDateKey(date: Date): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    const shifted = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+    return shifted.toISOString().slice(0, 10);
+  }
+}
+
 function isSameCalendarDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
+  return getVietnamDateKey(a) === getVietnamDateKey(b);
+}
+
+function normalizeMeasureUnit(raw: string): 'g' | 'kg' | 'ml' | 'l' | string {
+  const norm = normalizeErpText(raw);
+  if (norm === 'g' || norm === 'gr' || norm === 'gram' || norm === 'gam') return 'g';
+  if (norm === 'kg' || norm === 'kilogram' || norm === 'ky' || norm === 'ki') return 'kg';
+  if (norm === 'ml' || norm === 'cc') return 'ml';
+  if (norm === 'l' || norm === 'lit' || norm === 'liter') return 'l';
+  return norm;
+}
+
+/**
+ * Quy đổi hệ số giữa đơn vị định mức BOM và đơn vị nhập kho của nguyên liệu.
+ * Trả về `null` nếu hai đơn vị khác bản chất (không thể nhân thẳng).
+ */
+function convertBomUnitMultiplier(bomUnitRaw: string, stockUnitRaw: string): number | null {
+  const bomUnit = normalizeMeasureUnit(bomUnitRaw);
+  const stockUnit = normalizeMeasureUnit(stockUnitRaw);
+  if (!bomUnit || !stockUnit || bomUnit === stockUnit) return 1;
+  if (bomUnit === 'g' && stockUnit === 'kg') return 0.001;
+  if (bomUnit === 'kg' && stockUnit === 'g') return 1000;
+  if (bomUnit === 'ml' && stockUnit === 'l') return 0.001;
+  if (bomUnit === 'l' && stockUnit === 'ml') return 1000;
+  return null;
 }
 
 function isCancelledInvoice(row: Record<string, any>): boolean {
@@ -171,10 +207,13 @@ export async function getRevenueAnalytics(params: {
   }
 
   try {
-    const { data, error } = await params.supabaseAdmin
+    const queryBuilder = params.supabaseAdmin
       .from('HOADON')
-      .select('IDHOADON, "Nhân viên", "Ngày", "Tổng tiền", "Khách trả", "Trạng thái", "Loại thanh toán"')
-      .limit(2000);
+      .select('IDHOADON, "Nhân viên", "Ngày", "Tổng tiền", "Khách trả", "Trạng thái", "Loại thanh toán"');
+    const orderedQuery = typeof queryBuilder.order === 'function'
+      ? queryBuilder.order('Ngày', { ascending: false })
+      : queryBuilder;
+    const { data, error } = await orderedQuery.limit(2000);
 
     if (error || !Array.isArray(data)) {
       return {
@@ -187,8 +226,7 @@ export async function getRevenueAnalytics(params: {
     }
 
     const now = new Date();
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
     let todayRevenue = 0;
     let todayCount = 0;
@@ -289,10 +327,27 @@ export async function getTopSellingProducts(params: {
   }
 
   try {
-    const { data, error } = await params.supabaseAdmin
-      .from('HOADONDETAIL')
-      .select('IDSP, "Tên sản phẩm", "Số lượng", "Đơn giá", "Thành tiền"')
-      .limit(3000);
+    const [detailRes, invRes] = await Promise.all([
+      params.supabaseAdmin
+        .from('HOADONDETAIL')
+        .select('IDHOADON, IDSP, "Tên sản phẩm", "Số lượng", "Đơn giá", "Thành tiền"')
+        .limit(3000),
+      params.supabaseAdmin
+        .from('HOADON')
+        .select('IDHOADON, "Trạng thái"')
+        .limit(3000),
+    ]);
+
+    const cancelledIds = new Set<string>();
+    if (!invRes?.error && Array.isArray(invRes?.data)) {
+      for (const inv of invRes.data as Array<Record<string, any>>) {
+        if (isCancelledInvoice(inv) && inv.IDHOADON) {
+          cancelledIds.add(String(inv.IDHOADON).trim());
+        }
+      }
+    }
+
+    const { data, error } = detailRes;
 
     if (error || !Array.isArray(data) || data.length === 0) {
       return {
@@ -306,6 +361,8 @@ export async function getTopSellingProducts(params: {
 
     const stats = new Map<string, { name: string; qty: number; revenue: number }>();
     for (const row of data as Array<Record<string, any>>) {
+      const invId = String(row.IDHOADON || '').trim();
+      if (invId && cancelledIds.has(invId)) continue;
       const id = String(row.IDSP || row['Tên sản phẩm'] || '').trim();
       const name = String(row['Tên sản phẩm'] || row.IDSP || 'Món chưa đặt tên').trim();
       if (!id && !name) continue;
@@ -511,8 +568,7 @@ export async function getInventoryAndLowStock(params: {
       };
     }
 
-    // Sử dụng cùng 1 công thức chuẩn duy nhất với UI Kho/BOM:
-    // Nhập(Hoàn thành) - Xuất(Hoàn thành) - BOM(HOADON khác 'Đã hủy')
+    // Thống nhất 1 công thức tồn kho chuẩn duy nhất với UI Kho/BOM (Wave 3)
     const unifiedRows = computeUnifiedMaterialStock({
       materials: (nvlRes.data || []) as Record<string, unknown>[],
       transactions: (!txRes.error && Array.isArray(txRes.data) ? txRes.data : []) as Record<string, unknown>[],
@@ -679,7 +735,7 @@ export async function getBomAndCogsAnalysis(params: {
     }
 
     const bomRows = (Array.isArray(bomRes.data) ? bomRes.data : []).filter((cfg: Record<string, any>) => {
-      if (cfg['Trạng thái'] && cfg['Trạng thái'] !== 'Hoạt động') return false;
+      if (isInactiveBomStatus(cfg['Trạng thái'])) return false;
       const cfgId = String(cfg.IDSP || '').trim();
       const cfgName = normalizeErpText(String(cfg['Tên sản phẩm'] || ''));
       return cfgId === targetProduct!.id || (cfgName && cfgName === normalizeErpText(targetProduct!.name));
@@ -714,6 +770,7 @@ export async function getBomAndCogsAnalysis(params: {
 
     let estimatedCogs = 0;
     let hasAllPrices = true;
+    const unitMismatchWarnings: string[] = [];
     const bomLines: string[] = [];
 
     for (const cfg of bomRows as Array<Record<string, any>>) {
@@ -721,17 +778,27 @@ export async function getBomAndCogsAnalysis(params: {
       const nvl = nvlMap.get(nvlId);
       const ingName = String(cfg['Tên nguyên liệu'] || nvl?.['Tên nguyên liệu'] || nvlId);
       const qty = parseNumber(cfg['Số lượng cần']);
-      const unit = String(cfg['Đơn vị sử dụng'] || nvl?.['Đơn vị tính'] || 'đơn vị');
+      const stockUnit = String(nvl?.['Đơn vị tính'] || 'đơn vị');
+      const unit = String(cfg['Đơn vị sử dụng'] || stockUnit);
       const unitCost = parseNumber(nvl?.['Đơn giá'] ?? nvl?.['Giá nhập']) || unitCostMap.get(nvlId) || 0;
 
       if (unitCost > 0) {
-        const lineCost = qty * unitCost;
-        estimatedCogs += lineCost;
-        bomLines.push(
-          canViewFinancial
-            ? `• **${ingName}**: ${qty} ${unit} (~${formatVnd(lineCost)})`
-            : `• **${ingName}**: ${qty} ${unit}`
-        );
+        const multiplier = convertBomUnitMultiplier(unit, stockUnit);
+        if (multiplier === null) {
+          hasAllPrices = false;
+          unitMismatchWarnings.push(
+            `⚠️ "${ingName}" lệch đơn vị (BOM: \`${unit}\`, kho: \`${stockUnit}\`) nên không tự quy đổi giá vốn.`
+          );
+          bomLines.push(`• **${ingName}**: ${qty} ${unit} *(cần chuẩn hóa quy đổi ${unit} ↔ ${stockUnit})*`);
+        } else {
+          const lineCost = qty * multiplier * unitCost;
+          estimatedCogs += lineCost;
+          bomLines.push(
+            canViewFinancial
+              ? `• **${ingName}**: ${qty} ${unit} (~${formatVnd(lineCost)})`
+              : `• **${ingName}**: ${qty} ${unit}`
+          );
+        }
       } else {
         hasAllPrices = false;
         bomLines.push(`• **${ingName}**: ${qty} ${unit}`);
@@ -743,6 +810,10 @@ export async function getBomAndCogsAnalysis(params: {
       `• **Giá bán hiện tại:** ${formatVnd(targetProduct.price)}`,
       ...bomLines,
     ];
+
+    if (canViewFinancial && unitMismatchWarnings.length > 0) {
+      lines.push('', ...unitMismatchWarnings);
+    }
 
     if (canViewFinancial) {
       if (estimatedCogs > 0) {
@@ -900,6 +971,18 @@ export async function getTableAndOrderLookup(params: {
 }): Promise<LiveErpToolResult> {
   const normMsg = normalizeErpText(params.message);
   const isInvoiceLookup = /(hoa don|don gan nhat|bill|thanh toan gan nhat)/i.test(normMsg);
+  const isSpecificTableCartLookup =
+    /(?:kiem\s*tra\s*gio\s*hang|xem\s*don|xem\s*gio\s*hang|dang\s*co\s*mon\s*gi|goi\s*mon\s*gi|co\s*mon\s*gi|co\s*don\s*gi).*(?:ban|sofa|phong\s*vip|quay\s*bar|khach\s*mua\s*ve)|\b(?:ban|sofa|phong\s*vip|quay\s*bar)\s*[a-z0-9\s]*\s*(?:dang\s*co\s*mon\s*gi|goi\s*mon\s*gi|co\s*mon\s*gi|co\s*don\s*gi)/i.test(
+      normMsg
+    );
+  const isOccupiedLookup =
+    /(ban nao.*(co don|dang co don|co khach|dang ngoi|dang mo|dang phuc vu|ban)|danh sach ban.*(co don|dang mo|co khach|dang phuc vu)|co don.*ban nao|tinh trang.*ban|trang thai.*ban)/i.test(
+      normMsg
+    );
+  const isSuggestEmptyLookup =
+    /(de xuat|goi y|chon|tim).*ban|ban trong|con ban nao|ban nao trong|ban.*(\d+)\s*nguoi/i.test(
+      normMsg
+    );
 
   if (!params.supabaseAdmin) {
     const tableNames = (params.tables || []).map((t) => t.name).join(', ');
@@ -914,38 +997,147 @@ export async function getTableAndOrderLookup(params: {
   }
 
   try {
-    const [tablesRes, unpaidInvRes] = await Promise.all([
+    const [tablesRes, draftsRes, activeOrdersRes, unpaidInvRes] = await Promise.all([
       params.supabaseAdmin.from('DSBAN').select('*').limit(500),
+      params.supabaseAdmin
+        .from('pos_cart_drafts')
+        .select('table_id, cart, updated_at')
+        .limit(500),
+      params.supabaseAdmin
+        .from('pos_orders')
+        .select('id, table_id, table_name, items, total_amount, payment_status, order_status, kitchen_status')
+        .limit(500),
       params.supabaseAdmin
         .from('HOADON')
         .select('IDHOADON, IDBAN, "Nhân viên", "Ngày", "Tổng tiền", "Trạng thái", "Trạng thái sự dụng bàn"')
         .limit(500),
     ]);
 
-    const allTables = (Array.isArray(tablesRes.data) ? tablesRes.data : []).filter(
-      (t: Record<string, any>) => !t['Trạng thái'] || t['Trạng thái'] === 'Đang hoạt động'
-    );
-    const allInvoices = Array.isArray(unpaidInvRes.data) ? (unpaidInvRes.data as Array<Record<string, any>>) : [];
+    const rawTables = Array.isArray(tablesRes?.data) ? (tablesRes.data as Array<Record<string, any>>) : [];
+    const allTables = rawTables.filter((t) => !isInactiveTableStatus(t['Trạng thái']));
+    const allDrafts = Array.isArray(draftsRes?.data) ? (draftsRes.data as Array<Record<string, any>>) : [];
+    const allPosOrders = Array.isArray(activeOrdersRes?.data)
+      ? (activeOrdersRes.data as Array<Record<string, any>>)
+      : [];
+    const allInvoices = Array.isArray(unpaidInvRes?.data)
+      ? (unpaidInvRes.data as Array<Record<string, any>>)
+      : [];
+
+    const tableMetaMap = new Map<string, Record<string, any>>();
+    for (const t of allTables) {
+      const id = String(t.IDBAN || '').trim();
+      if (id) tableMetaMap.set(id, t);
+    }
+
+    // Chuẩn hóa danh sách bàn hoạt động & bảo trì để dùng resolveTableFromMessage (không bao giờ nhầm Bàn 1 với BAN001)
+    const activeTableInfos: TableInfo[] = allTables.map((t) => ({
+      id: String(t.IDBAN || '').trim(),
+      name: String(t['Tên bàn'] || '').trim(),
+      status: String(t['Trạng thái'] || '').trim(),
+    }));
+    const inactiveTableInfos: TableInfo[] = rawTables
+      .filter((t) => isInactiveTableStatus(t['Trạng thái']))
+      .map((t) => ({
+        id: String(t.IDBAN || '').trim(),
+        name: String(t['Tên bàn'] || '').trim(),
+        status: String(t['Trạng thái'] || '').trim(),
+      }));
+
+    // Trường hợp A0: Tra cứu các món đang có của 1 bàn cụ thể ("bàn 1 đang có món gì?", "kiểm tra giỏ hàng bàn 3")
+    if (isSpecificTableCartLookup && !isInvoiceLookup) {
+      const resolvedTbl = resolveTableFromMessage(params.message, activeTableInfos, inactiveTableInfos);
+      if (resolvedTbl?.isNotFound) {
+        return {
+          matched: true,
+          action: 'qa',
+          message: resolvedTbl.isInactive
+            ? `⚠️ **${resolvedTbl.requestedName}** hiện đang ở trạng thái "${resolvedTbl.inactiveStatus}".`
+            : `⚠️ Không tìm thấy "${resolvedTbl.requestedName}" trong hệ thống bàn của quán.`,
+          toolUsed: 'table_order_lookup',
+        };
+      }
+      if (resolvedTbl?.table) {
+        const targetId = resolvedTbl.table.id;
+        const targetName = resolvedTbl.table.name;
+        const collectedItems: Array<{ name: string; qty: number; price: number; source: string }> = [];
+
+        const matchingDraft = allDrafts.find((d) => String(d.table_id || '').trim() === targetId);
+        if (matchingDraft && Array.isArray(matchingDraft.cart)) {
+          for (const it of matchingDraft.cart as Array<Record<string, any>>) {
+            const qty = Math.max(1, Number(it?.quantity || 1));
+            collectedItems.push({
+              name: String(it?.name || it?.productName || 'Món'),
+              qty,
+              price: Number(it?.price || 0),
+              source: 'Giỏ POS',
+            });
+          }
+        }
+
+        const matchingOrders = allPosOrders.filter((ord) => {
+          const paySt = normalizeErpText(String(ord.payment_status || ''));
+          const ordSt = normalizeErpText(String(ord.order_status || ''));
+          return (
+            String(ord.table_id || '').trim() === targetId &&
+            paySt === 'unpaid' &&
+            ordSt !== 'cancelled' &&
+            ordSt !== 'rejected' &&
+            ordSt !== 'completed'
+          );
+        });
+
+        for (const ord of matchingOrders) {
+          const itemsArr = Array.isArray(ord.items) ? ord.items : [];
+          for (const it of itemsArr as Array<Record<string, any>>) {
+            const qty = Math.max(1, Number(it?.quantity || 1));
+            collectedItems.push({
+              name: String(it?.productName || it?.name || 'Món'),
+              qty,
+              price: Number(it?.unitPrice || it?.price || 0),
+              source: ord.order_status === 'awaiting_confirmation' ? 'Đơn QR chờ duyệt' : 'Đơn đang phục vụ',
+            });
+          }
+        }
+
+        if (collectedItems.length === 0) {
+          return {
+            matched: true,
+            action: 'qa',
+            message: `🍽️ **${targetName}** hiện chưa có món nào trong giỏ POS hoặc đơn đang phục vụ trên hệ thống.`,
+            toolUsed: 'table_order_lookup',
+            data: { tableId: targetId, tableName: targetName, itemCount: 0 },
+          };
+        }
+
+        const itemLines = collectedItems.map(
+          (c, idx) =>
+            `${idx + 1}. **${c.qty}x ${c.name}**${c.price > 0 ? ` (${formatVnd(c.price)})` : ''} _[${c.source}]_`
+        );
+        return {
+          matched: true,
+          action: 'qa',
+          message: `🧾 **Món hiện tại của ${targetName} (Live DB):**\n\n${itemLines.join('\n')}`,
+          toolUsed: 'table_order_lookup',
+          data: { tableId: targetId, tableName: targetName, itemCount: collectedItems.length, items: collectedItems },
+        };
+      }
+    }
 
     // Trường hợp A: Tra cứu hóa đơn gần nhất của một bàn cụ thể
     if (isInvoiceLookup) {
-      const tableNumMatch = normMsg.match(/ban\s*0*(\d+)/);
-      const matchedTable = allTables.find((t: Record<string, any>) => {
-        const tName = normalizeErpText(String(t['Tên bàn'] || ''));
-        const tId = normalizeErpText(String(t.IDBAN || ''));
-        if (tableNumMatch) {
-          const num = tableNumMatch[1];
-          return (
-            tName === `ban ${num}` ||
-            tName === `ban 0${num}` ||
-            tId === `b00${num}` ||
-            tId === `ban0${num}` ||
-            tId === `ban00${num}` ||
-            tId === `b${num}`
-          );
-        }
-        return tName && normMsg.includes(tName);
-      });
+      const resolvedTbl = resolveTableFromMessage(params.message, activeTableInfos, inactiveTableInfos);
+      const matchedTable = resolvedTbl?.table
+        ? allTables.find((t) => String(t.IDBAN || '').trim() === resolvedTbl.table!.id)
+        : undefined;
+
+      if (resolvedTbl?.isNotFound) {
+        return {
+          matched: true,
+          action: 'qa',
+          message: `⚠️ Không tìm thấy bàn "${resolvedTbl.requestedName}" trong hệ thống.`,
+          toolUsed: 'table_order_lookup',
+        };
+      }
 
       if (matchedTable) {
         const tableInvoices = allInvoices
@@ -984,47 +1176,190 @@ export async function getTableAndOrderLookup(params: {
       }
     }
 
-    // Trường hợp B: Lọc bàn trống (có thể theo khu vực, ví dụ "bàn trống khu Vườn")
-    const occupiedIds = new Set<string>();
+    // Hợp nhất trạng thái các bàn đang có đơn / đang phục vụ từ 3 nguồn thật: pos_cart_drafts, pos_orders, DSBAN
+    const occupiedMap = new Map<
+      string,
+      { tableId: string; tableName: string; area: string; itemCount: number; subtotal: number; sourceLabels: string[] }
+    >();
+
+    const upsertOccupied = (
+      rawId: string,
+      fallbackName: string,
+      itemCount: number,
+      subtotal: number,
+      sourceLabel: string
+    ) => {
+      const id = String(rawId || '').trim();
+      if (!id) return;
+      const meta = tableMetaMap.get(id);
+      const tableName = String(meta?.['Tên bàn'] || fallbackName || id).trim();
+      const area = String(meta?.['Khu vực'] || '').trim();
+      const existing = occupiedMap.get(id);
+      if (existing) {
+        existing.itemCount = Math.max(existing.itemCount, itemCount);
+        existing.subtotal = Math.max(existing.subtotal, subtotal);
+        if (!existing.sourceLabels.includes(sourceLabel)) {
+          existing.sourceLabels.push(sourceLabel);
+        }
+      } else {
+        occupiedMap.set(id, {
+          tableId: id,
+          tableName,
+          area,
+          itemCount,
+          subtotal,
+          sourceLabels: [sourceLabel],
+        });
+      }
+    };
+
+    for (const draft of allDrafts) {
+      const cartItems = Array.isArray(draft.cart) ? draft.cart : [];
+      if (cartItems.length === 0) continue;
+      const qty = cartItems.reduce((sum: number, it: any) => sum + Math.max(1, Number(it?.quantity || 1)), 0);
+      const amt = cartItems.reduce(
+        (sum: number, it: any) => sum + Number(it?.price || 0) * Math.max(1, Number(it?.quantity || 1)),
+        0
+      );
+      upsertOccupied(String(draft.table_id || ''), String(draft.table_id || ''), qty, amt, 'Giỏ POS');
+    }
+
+    for (const ord of allPosOrders) {
+      const paySt = normalizeErpText(String(ord.payment_status || ''));
+      const ordSt = normalizeErpText(String(ord.order_status || ''));
+      if (paySt !== 'unpaid') continue;
+      if (ordSt === 'cancelled' || ordSt === 'rejected' || ordSt === 'completed') continue;
+      const ordItems = Array.isArray(ord.items) ? ord.items : [];
+      const qty = ordItems.reduce((sum: number, it: any) => sum + Math.max(1, Number(it?.quantity || 1)), 0);
+      const amt = parseNumber(ord.total_amount);
+      upsertOccupied(
+        String(ord.table_id || ''),
+        String(ord.table_name || ord.table_id || ''),
+        qty,
+        amt,
+        ordSt === 'awaiting_confirmation' ? 'Đơn QR chờ duyệt' : 'Đơn đang phục vụ'
+      );
+    }
+
+    for (const t of allTables) {
+      const st = normalizeErpText(String(t['Trạng thái'] || ''));
+      const usageSt = normalizeErpText(String(t['Trạng thái sử dụng'] || ''));
+      if (st.includes('dang su dung') || st.includes('co khach') || usageSt.includes('dang su dung')) {
+        upsertOccupied(String(t.IDBAN || ''), String(t['Tên bàn'] || ''), 0, 0, 'Trạng thái bàn');
+      }
+    }
+
     for (const inv of allInvoices) {
       if (isCancelledInvoice(inv)) continue;
       const st = normalizeErpText(String(inv['Trạng thái'] || ''));
       const tblSt = normalizeErpText(String(inv['Trạng thái sự dụng bàn'] || ''));
       if (st.includes('chua thanh toan') || tblSt.includes('dang su dung')) {
-        if (inv.IDBAN) occupiedIds.add(String(inv.IDBAN));
+        if (inv.IDBAN) {
+          upsertOccupied(
+            String(inv.IDBAN),
+            String(inv.IDBAN),
+            0,
+            parseNumber(inv['Tổng tiền']),
+            'Hóa đơn chưa thanh toán'
+          );
+        }
       }
     }
 
-    // Tách tên khu vực nếu người dùng hỏi (vd: "khu vườn", "tầng 1", "tầng 2", "sân thượng", "phòng lạnh")
+    const occupiedList = Array.from(occupiedMap.values());
+
+    // Tách tên khu vực & số người nếu người dùng hỏi (vd: "khu vườn", "cho 6 người")
     let areaFilter = '';
-    const areaMatch = normMsg.match(/(?:khu vuc|khu|tang)\s+([a-z0-9\s]+?)(?:\s+(?:con|co|khong|nao|trong|bay gio|hien tai)|$)/);
+    const areaMatch = normMsg.match(
+      /(?:khu vuc|khu|tang)\s+([a-z0-9\s]+?)(?:\s+(?:con|co|khong|nao|trong|bay gio|hien tai|cho)|$)/
+    );
     if (areaMatch && areaMatch[1]) {
       areaFilter = areaMatch[1].trim();
     }
+    const partySizeMatch = normMsg.match(/(\d+)\s*(?:nguoi|khach|cho)/);
+    const requestedCapacity = partySizeMatch ? Math.max(1, Number(partySizeMatch[1])) : 0;
 
-    const emptyTables = allTables.filter((t: Record<string, any>) => {
-      const id = String(t.IDBAN || '');
-      const name = normalizeErpText(String(t['Tên bàn'] || ''));
-      if (name.includes('mua ve') || name.includes('mang ve')) return false;
-      if (occupiedIds.has(id)) return false;
+    const emptyTables = allTables
+      .filter((t: Record<string, any>) => {
+        const id = String(t.IDBAN || '').trim();
+        const name = normalizeErpText(String(t['Tên bàn'] || ''));
+        if (name.includes('mua ve') || name.includes('mang ve')) return false;
+        if (occupiedMap.has(id)) return false;
 
-      if (areaFilter) {
-        const area = normalizeErpText(String(t['Khu vực'] || t['Ghi chú'] || t['Tên bàn'] || ''));
-        return area.includes(areaFilter);
+        if (areaFilter) {
+          const area = normalizeErpText(String(t['Khu vực'] || t['Ghi chú'] || t['Tên bàn'] || ''));
+          if (!area.includes(areaFilter)) return false;
+        }
+        if (requestedCapacity > 0) {
+          const cap = Number(t['Sức chứa tối đa'] || 4) || 4;
+          if (cap < requestedCapacity) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (requestedCapacity > 0) {
+          const capA = Number(a['Sức chứa tối đa'] || 4) || 4;
+          const capB = Number(b['Sức chứa tối đa'] || 4) || 4;
+          return capA - capB;
+        }
+        return String(a['Tên bàn'] || '').localeCompare(String(b['Tên bàn'] || ''), 'vi');
+      });
+
+    // Trường hợp B: Hỏi bàn nào đang có đơn / đang có khách / tình trạng các bàn
+    if (isOccupiedLookup) {
+      const lines: string[] = [];
+      if (occupiedList.length === 0) {
+        lines.push('🟢 Hiện tại **chưa có bàn nào đang mở đơn** trên POS.');
+      } else {
+        lines.push(`🟡 **Có ${occupiedList.length} bàn đang có đơn / đang phục vụ:**`);
+        for (const item of occupiedList.slice(0, 12)) {
+          const areaTag = item.area ? ` (${item.area})` : '';
+          const qtyTag = item.itemCount > 0 ? ` — **${item.itemCount} món**` : '';
+          const amtTag = item.subtotal > 0 ? ` · Tạm tính **${formatVnd(item.subtotal)}**` : '';
+          lines.push(`• **${item.tableName}**${areaTag}${qtyTag}${amtTag} _[${item.sourceLabels.join(', ')}]_`);
+        }
       }
-      return true;
-    });
 
+      if (emptyTables.length > 0) {
+        const suggested = emptyTables
+          .slice(0, 3)
+          .map((t) => `**${t['Tên bàn']}**${t['Khu vực'] ? ` (${t['Khu vực']})` : ''}`)
+          .join(', ');
+        lines.push(`\n🪑 **Bàn đang trống (${emptyTables.length} bàn):** Gợi ý nhanh ${suggested}.`);
+      }
+
+      lines.push('\n👉 Xem và thao tác tại [Máy bán hàng POS](/pos) hoặc [Quản lý Bàn](/tables).');
+      return {
+        matched: true,
+        action: 'qa',
+        message: lines.join('\n'),
+        toolUsed: 'table_order_lookup',
+        data: {
+          occupiedCount: occupiedList.length,
+          occupiedTables: occupiedList,
+          emptyCount: emptyTables.length,
+        },
+      };
+    }
+
+    // Trường hợp C: Lọc & đề xuất bàn trống (theo khu vực / sức chứa)
     const areaLabel = areaFilter ? ` tại khu vực "${areaFilter}"` : '';
+    const capLabel = requestedCapacity > 0 ? ` cho ${requestedCapacity} người` : '';
     if (emptyTables.length === 0) {
       return {
         matched: true,
         action: 'qa',
-        message: `🪑 Hiện không tìm thấy bàn trống nào${areaLabel}. Tổng số bàn đang phục vụ: **${occupiedIds.size}**.\n\n👉 Kiểm tra sơ đồ tại [Quản lý Bàn](/tables).`,
+        message: `🪑 Hiện không tìm thấy bàn trống nào${areaLabel}${capLabel}. Đang có **${occupiedList.length}** bàn phục vụ.\n\n👉 Kiểm tra sơ đồ tại [Quản lý Bàn](/tables).`,
         toolUsed: 'table_order_lookup',
-        data: { emptyCount: 0, occupiedCount: occupiedIds.size },
+        data: { emptyCount: 0, occupiedCount: occupiedList.length },
       };
     }
+
+    const topRecommended = emptyTables.slice(0, 3).map((t: Record<string, any>) => {
+      const area = t['Khu vực'] ? ` · Khu ${t['Khu vực']}` : '';
+      const cap = t['Sức chứa tối đa'] ? ` · ${t['Sức chứa tối đa']} chỗ` : '';
+      return `**${t['Tên bàn']}**${area}${cap}`;
+    });
 
     const listed = emptyTables
       .slice(0, 12)
@@ -1035,13 +1370,23 @@ export async function getTableAndOrderLookup(params: {
       .join(', ');
 
     const more = emptyTables.length > 12 ? ` và ${emptyTables.length - 12} bàn khác` : '';
+    const lines = [
+      `🪑 **Hiện có ${emptyTables.length} bàn đang trống${areaLabel}${capLabel}:** ${listed}${more}.`,
+    ];
+    if (isSuggestEmptyLookup || emptyTables.length > 0) {
+      lines.push(`✨ **Đề xuất chọn ngay:** ${topRecommended.join(' | ')}.`);
+    }
+    if (occupiedList.length > 0) {
+      lines.push(`🟡 Bàn đang có đơn (${occupiedList.length}): ${occupiedList.map((o) => o.tableName).join(', ')}.`);
+    }
+    lines.push('\n👉 Mở bàn nhanh tại [Máy bán hàng POS](/pos) hoặc [Sơ đồ Bàn](/tables).');
 
     return {
       matched: true,
       action: 'qa',
-      message: `🪑 **Bàn đang trống${areaLabel} (${emptyTables.length} bàn):** ${listed}${more}.\n\n👉 Mở bàn nhanh tại [Máy bán hàng POS](/pos) hoặc [Sơ đồ Bàn](/tables).`,
+      message: lines.join('\n'),
       toolUsed: 'table_order_lookup',
-      data: { emptyCount: emptyTables.length, occupiedCount: occupiedIds.size },
+      data: { emptyCount: emptyTables.length, occupiedCount: occupiedList.length },
     };
   } catch {
     return {
@@ -1260,9 +1605,9 @@ export async function tryExecuteLiveErpQuery(
     });
   }
 
-  // 9. Bàn trống (theo khu vực) hoặc tra cứu hóa đơn gần nhất của một bàn
+  // 9. Bàn đang có đơn, bàn trống, giỏ hàng/món của bàn, đề xuất bàn hoặc tra cứu hóa đơn gần nhất của một bàn
   if (
-    /(ban trong|con ban nao|ban nao trong|hoa don.*ban \d+|don gan nhat.*ban \d+|bill.*ban \d+)/i.test(
+    /(ban trong|con ban nao|ban nao trong|ban nao.*(co don|dang co don|co khach|dang ngoi|dang mo|dang phuc vu|ban)|danh sach ban.*(co don|trong|mo)|co don.*ban nao|tinh trang.*ban|trang thai.*ban|(de xuat|goi y|chon|tim).*ban|ban.*(\d+)\s*nguoi|hoa don.*ban \d+|don gan nhat.*ban \d+|bill.*ban \d+|(?:kiem tra gio hang|xem don|xem gio hang|dang co mon gi|co mon gi).*\b(?:ban|sofa|phong vip|quay bar)\b|\b(?:ban|sofa|phong vip|quay bar)\s*[a-z0-9\s]*\s*(?:dang co mon gi|goi mon gi|co mon gi|co don gi))/i.test(
       norm
     )
   ) {

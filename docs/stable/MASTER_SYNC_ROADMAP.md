@@ -11,12 +11,11 @@
 
 ## Tổng quan 3 Đợt Chuyển giao + 1 Cổng Chốt
 
-| Đợt | Nhánh trung gian | Trọng tâm | Ảnh hưởng DB | Mục tiêu Hội đồng & Quán thật |
+| Đợt | Nhánh trung gian | Trọng tâm | Ảnh hưởng DB | Trạng thái & Điểm sao lưu |
 |---|---|---|---|---|
-| **Wave 3** | `feat/wave3-core-stability-strict-build` | **Chốt Lõi Nghiệp vụ, Xóa Mock Data & Sạch Lỗi Build** | **0 migration DB** (Zero-downtime) | Sạch 100% lỗi lõi P0/P1 (BOM/Kho thống nhất, hủy hóa đơn hoàn kho, xóa mock data Dự báo kho, SePay thực thu, Upload Supabase, RBAC POS, timeout Realtime) + **0 lỗi TypeScript** & bật strict build. |
-| **Wave 4** | `feat/wave4-ux-mobile-polish` | **Trải nghiệm Thực chiến UX, Mobile & Điều hướng** | **0 migration DB** | RouteProgress + `%` tức thì, Toast chống treo Mobile, Chuông thông báo Light/Dark, Sidebar thu gọn bấm/ghim + Hover Card `350ms`, MobileBottomNav, `/profile` tối giản, Dashboard ca làm việc. |
-| **Wave 5** | `feat/wave5-ai-hardening-and-optional-modules` | **Trợ lý AI 2 tầng chuẩn hóa & Mở rộng chọn lọc** | **0 hoặc có chọn lọc** (hỏi duyệt riêng nếu đổi số bảng CSDL) | AI chống bịa món (ACK, đồng bộ giỏ thật, cô lập lịch sử chat, ERP tools, `eval:ai` 55/55 + `eval:adversarial`). Sơ đồ bàn / Module Flags chỉ đưa sang sau khi đối chiếu khớp con số 15 bảng của Báo cáo. |
-| **Pre-Defense Gate** | Báo cáo tổng kết trong `docs/stable/` | **Đối chiếu 1-1 Báo cáo ↔ `master` & Diễn tập Demo** | Không đổi | Chốt ma trận đối chiếu số bảng/API/test, diễn tập luồng Demo 5 phút trên Staging và xuất bằng chứng kiểm thử. |
+| **Wave 3** | `feat/wave3-core-stability-strict-build` | **Chốt Lõi Nghiệp vụ, Xóa Mock Data & Sạch Lỗi Build** | **0 migration DB** (Zero-downtime) | **HOÀN TẤT** — Merge `8f8f25f`, Tag `backup/master-pre-wave3-20261228` (`df3f9e3`), `412/412` test, strict build PASS. |
+| **Wave 4** | `feat/wave4-ux-mobile-polish` | **Trải nghiệm Thực chiến UX, Mobile & Điều hướng** | **0 migration DB** | **HOÀN TẤT** — Merge `9186f35`, Tag `backup/master-pre-wave4-20261228` (`8f8f25f`), `425/425` test, strict build PASS. |
+| **Wave 5 + Pre-Defense Gate** | `feat/wave5-ai-hardening-and-defense-gate` | **Trợ lý AI 2 tầng chuẩn hóa, Anti-Hallucination, ACK, Voice & Đối chiếu 1-1 Hội đồng** | **0 migration DB** (giữ nguyên 15 bảng CSDL, không đưa `module_flags` / `interactive_floor_plan`) | **SẴN SÀNG MERGE** — Tag `backup/master-pre-wave5-20261228` (`9186f35`), `468/468` test, `eval:ai` `47/55` (`85.5%`), `eval:adversarial` `39/39`, `eval:latency` p50 `1.6ms`, strict build PASS (`69/69` trang). |
 
 ---
 
