@@ -56,6 +56,9 @@ describe('Floating AI Bubbles UX (Wave 2)', () => {
       expect(globalSrc).toContain('useDraggableFloatingBubble');
       expect(globalSrc).toContain('h2-floating-bubble');
       expect(globalSrc).toContain('consumeFabDragFlag');
+      expect(globalSrc).toContain('z-[45]');
+      expect(globalSrc).toContain('window.innerWidth < 768');
+      expect(globalSrc).toContain('bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))]');
 
       const customerSrc = readSrc('src/app/order/components/CustomerChatbot.tsx');
       expect(customerSrc).toContain('useDraggableFloatingBubble');

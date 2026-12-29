@@ -331,6 +331,7 @@ export function GlobalAssistant() {
   const [isOpen, setIsOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [hasMobileBottomNav, setHasMobileBottomNav] = useState(false);
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
     width: 420,
     height: 560,
@@ -419,10 +420,11 @@ export function GlobalAssistant() {
     return () => window.removeEventListener('h2_appearance_settings_updated', handleAppearanceUpdate);
   }, []);
 
-  // Nhận diện màn hình di động (< 640px)
+  // Nhận diện màn hình di động (< 640px) và vùng hiển thị MobileBottomNav (< 768px, khớp md:hidden)
   useEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth < 640);
+      setHasMobileBottomNav(window.innerWidth < 768);
     };
 
     handleResize();
@@ -445,7 +447,7 @@ export function GlobalAssistant() {
     fallbackWidth: 52,
     fallbackHeight: 52,
     topInset: 64,
-    bottomInset: isMobile ? (isPOS ? 156 : 92) : 16,
+    bottomInset: hasMobileBottomNav ? (isPOS ? 156 : 84) : 16,
   });
 
   // Kéo di chuyển cửa sổ Chat (Draggable Window)
@@ -2682,7 +2684,7 @@ export function GlobalAssistant() {
           if (consumeFabDragFlag()) return;
           setIsOpen((prev) => !prev);
         }}
-        className={`h2-floating-bubble fixed z-[35] flex h-11 w-11 sm:h-12 sm:w-12 md:h-13 md:w-13 items-center justify-center rounded-full bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-indigo-600/30 cursor-grab active:cursor-grabbing ${
+        className={`h2-floating-bubble fixed z-[45] flex h-11 w-11 sm:h-12 sm:w-12 md:h-13 md:w-13 items-center justify-center rounded-full bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-indigo-600/30 cursor-grab active:cursor-grabbing ${
           isDraggingFab
             ? 'scale-105 shadow-2xl ring-2 ring-indigo-300/80'
             : 'shadow-lg hover:scale-105 active:scale-95 transition-transform'
@@ -2690,7 +2692,7 @@ export function GlobalAssistant() {
           !fabPosition
             ? isPOS
               ? 'bottom-[calc(9.5rem+env(safe-area-inset-bottom,0px))] right-3 md:bottom-[5.25rem] lg:bottom-5 lg:right-[calc(390px+1.25rem)]'
-              : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-3 md:bottom-5 md:right-5'
+              : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] right-3 md:bottom-5 md:right-5'
             : ''
         }`}
         title="Nhấn giữ để kéo di chuyển nút Trợ lý AI khắp màn hình"
