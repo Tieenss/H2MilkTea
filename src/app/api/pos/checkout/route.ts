@@ -3,6 +3,7 @@ import { createAdminSupabaseClient, getAuthenticatedStaff } from '@/lib/supabase
 import { broadcastWithTimeout } from '@/lib/supabase/broadcast';
 import dmhhData from '@/data/DMHH.json';
 import { parseFlexibleDecimal, validateDiscountInput } from '@/utils/numberValidation';
+import { isProductBomExempt, normalizeBomExemptIds } from '@/lib/inventory/bomExemption';
 
 function isRpcUnavailableError(err: any): boolean {
   if (!err) return false;
@@ -169,13 +170,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Dịch vụ dữ liệu chưa sẵn sàng.' }, { status: 503 });
     }
 
-    // Truy vấn danh mục DMHH, CAUHINH, NGUYENLIEU, DSNV từ Supabase trước (chỉ dùng dmhhData làm fallback nếu DB trống)
-    const [{ data: liveDmhh }, { data: liveCauhinh }, { data: liveNguyenlieu }, { data: liveDsnv }] = await Promise.all([
-      supabase.from('DMHH').select('*'),
-      supabase.from('CAUHINH').select('*'),
-      supabase.from('NGUYENLIEU').select('*'),
-      supabase.from('DSNV').select('username, "Họ và Tên", Email, "Phân quyền"'),
-    ]);
+    // Truy vấn danh mục DMHH, CAUHINH, NGUYENLIEU, DSNV và danh sách miễn BOM từ Supabase
+    const [{ data: liveDmhh }, { data: liveCauhinh }, { data: liveNguyenlieu }, { data: liveDsnv }, featureSettingRes] =
+      await Promise.all([
+        supabase.from('DMHH').select('*'),
+        supabase.from('CAUHINH').select('*'),
+        supabase.from('NGUYENLIEU').select('*'),
+        supabase.from('DSNV').select('username, "Họ và Tên", Email, "Phân quyền"'),
+        (async () => {
+          try {
+            const tableQuery = supabase.from('app_settings') as any;
+            const res = await tableQuery?.select?.('value')?.eq?.('key', 'system_features_config')?.maybeSingle?.();
+            return res || { data: null };
+          } catch {
+            return { data: null };
+          }
+        })(),
+      ]);
+    const bomExemptSet = new Set(
+      normalizeBomExemptIds((featureSettingRes as any)?.data?.value?.bomExemptProductIds)
+    );
 
     const staffEmailLower = String(staff.email || '').toLowerCase().trim();
     const staffEmailPrefix = staffEmailLower.includes('@') ? staffEmailLower.split('@')[0] : staffEmailLower;
@@ -323,9 +337,11 @@ export async function POST(request: NextRequest) {
         );
 
         if (productConfigs.length === 0) {
-          const msg = `${productName} (${soldQty} ${detail['Đơn vị tính'] || 'Ly'}) chưa có công thức định lượng BOM`;
-          if (!missingBomProducts.includes(msg)) {
-            missingBomProducts.push(msg);
+          if (!isProductBomExempt(detail.IDSP, bomExemptSet)) {
+            const msg = `${productName} (${soldQty} ${detail['Đơn vị tính'] || 'Ly'}) chưa có công thức định lượng BOM`;
+            if (!missingBomProducts.includes(msg)) {
+              missingBomProducts.push(msg);
+            }
           }
           continue;
         }

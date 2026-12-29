@@ -5,7 +5,7 @@ import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     Settings, Plus, Eye, Calculator, Package,
-    Beaker, ListChecks, AlertCircle
+    Beaker, ListChecks, AlertCircle, X, EyeOff, RotateCcw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,6 +27,9 @@ import type { ProductMaterial, ProductMaterialFormData } from './types/productMa
 import { INITIAL_PRODUCT_MATERIAL_FORM_DATA } from './utils/constants';
 import authUtils from '@/utils/authUtils';
 import toast from 'react-hot-toast';
+import { toast as sonnerToast } from 'sonner';
+import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
+import { filterUnconfiguredBomProducts, normalizeBomExemptIds } from '@/lib/inventory/bomExemption';
 import { formatNumber } from './utils/formatters';
 
 export default function ProductMaterialConfigPage() {
@@ -43,10 +46,16 @@ export default function ProductMaterialConfigPage() {
     } = useProductMaterials();
 
     const { inventoryStats, loading: inventoryLoading, refreshStats } = useProductMaterialInventory();
+    const {
+        config: featureConfig,
+        updateConfig: updateFeatureConfig,
+        isSaving: isSavingExemptions,
+    } = useFeatureFlags();
 
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
     const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+    const [showExemptList, setShowExemptList] = useState(false);
     const [editingConfig, setEditingConfig] = useState<ProductMaterial | null>(null);
     const [viewingConfig, setViewingConfig] = useState<ProductMaterial | null>(null);
     const [selectedProduct, setSelectedProduct] = useState<string>('ALL');
@@ -162,11 +171,77 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
         [products]
     );
 
+    const bomExemptIds = useMemo(
+        () => normalizeBomExemptIds(featureConfig?.bomExemptProductIds),
+        [featureConfig?.bomExemptProductIds]
+    );
+
     // Danh sách các món trong thực đơn (DMHH) chưa được cấu hình công thức nguyên liệu (CAUHINH)
-    const unconfiguredProducts = useMemo(() => {
-        const configuredIds = new Set(productMaterials.map(pm => String(pm.IDSP || '').trim()));
-        return products.filter(p => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
-    }, [products, productMaterials]);
+    // và chưa được đánh dấu miễn cảnh báo BOM (không phải đồ pha chế)
+    const unconfiguredProducts = useMemo(
+        () => filterUnconfiguredBomProducts(products as any[], productMaterials as any[], bomExemptIds),
+        [products, productMaterials, bomExemptIds]
+    );
+
+    // Danh sách các món không phải đồ pha chế đã được tắt cảnh báo BOM
+    const exemptProducts = useMemo(() => {
+        const configuredIds = new Set(productMaterials.map((pm) => String(pm.IDSP || '').trim()));
+        const exemptSet = new Set(bomExemptIds);
+        return products.filter((p) => {
+            const id = String(p.IDSP || '').trim();
+            return id && exemptSet.has(id) && !configuredIds.has(id);
+        });
+    }, [products, productMaterials, bomExemptIds]);
+
+    const handleSaveBomExemptions = async (nextIds: string[], successMessage: string) => {
+        if (!isAdmin && !isManager) {
+            sonnerToast.error('Chỉ Quản trị viên hoặc Quản lý mới có quyền thay đổi cảnh báo BOM.');
+            return;
+        }
+        const normalizedNext = normalizeBomExemptIds(nextIds);
+        const result = await updateFeatureConfig({
+            ...featureConfig,
+            bomExemptProductIds: normalizedNext,
+        });
+        if (result.success) {
+            sonnerToast.success(successMessage);
+        } else {
+            sonnerToast.error(result.error || 'Không thể lưu danh sách miễn cảnh báo BOM.');
+        }
+    };
+
+    const handleExemptSingleProduct = (prod: any) => {
+        const id = String(prod?.IDSP || '').trim();
+        if (!id) return;
+        handleSaveBomExemptions(
+            [...bomExemptIds, id],
+            `Đã tắt cảnh báo BOM cho "${prod['Tên sản phẩm'] || id}"`
+        );
+    };
+
+    const handleExemptAllUnconfigured = () => {
+        if (unconfiguredProducts.length === 0) return;
+        const allIds = unconfiguredProducts.map((p) => String(p.IDSP || '').trim()).filter(Boolean);
+        handleSaveBomExemptions(
+            [...bomExemptIds, ...allIds],
+            `Đã tắt cảnh báo BOM cho ${allIds.length} món không phải đồ pha chế`
+        );
+    };
+
+    const handleRestoreSingleProduct = (prod: any) => {
+        const id = String(prod?.IDSP || '').trim();
+        if (!id) return;
+        handleSaveBomExemptions(
+            bomExemptIds.filter((item) => item !== id),
+            `Đã bật lại cảnh báo BOM cho "${prod['Tên sản phẩm'] || id}"`
+        );
+    };
+
+    const handleRestoreAllExempt = () => {
+        if (exemptProducts.length === 0) return;
+        handleSaveBomExemptions([], 'Đã bật lại cảnh báo BOM cho tất cả các món đã ẩn');
+        setShowExemptList(false);
+    };
 
     // Tính toán Giá vốn định mức (COGS) & Tỷ suất Lợi nhuận gộp (%) của từng sản phẩm theo BOM (Chuẩn ERP)
     const productCogsAnalytics = useMemo(() => {
@@ -368,25 +443,119 @@ const handleSubmit = async (data: ProductMaterialFormData) => {
                                 Phát hiện {unconfiguredProducts.length}/{products.length} món trong thực đơn chưa cấu hình công thức pha chế (BOM)
                             </h4>
                         </div>
-                        <span className="text-xs text-red-700 font-medium">
-                            Nhấp vào món có chấm đỏ bên dưới để thiết lập định mức nguyên liệu ngay
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-red-700 font-medium hidden sm:inline">
+                                Bấm tên món để thêm BOM hoặc bấm ✕ nếu không phải đồ pha chế
+                            </span>
+                            {(isAdmin || isManager) && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isSavingExemptions}
+                                    onClick={handleExemptAllUnconfigured}
+                                    className="h-7 px-2.5 text-xs font-semibold border-red-300 bg-white text-red-800 hover:bg-red-100 hover:text-red-900"
+                                >
+                                    <EyeOff className="h-3.5 w-3.5 mr-1.5" />
+                                    Bỏ qua tất cả {unconfiguredProducts.length} món (Không cần BOM)
+                                </Button>
+                            )}
+                        </div>
                     </div>
-                    <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto pt-1">
+                    <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto pt-1">
                         {unconfiguredProducts.map((prod) => (
-                            <button
+                            <div
                                 key={prod.IDSP}
-                                type="button"
-                                onClick={() => handleQuickConfigureProduct(prod)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-red-200 text-gray-800 hover:bg-red-100 hover:border-red-300 transition-colors shadow-2xs"
-                                title="Bấm để cấu hình công thức cho món này"
+                                className="inline-flex items-center rounded-lg bg-white border border-red-200 shadow-2xs overflow-hidden"
                             >
-                                <span className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
-                                <span>{prod['Tên sản phẩm']}</span>
-                                <span className="text-[10px] text-gray-400">({prod.IDSP})</span>
-                            </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleQuickConfigureProduct(prod)}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-gray-800 hover:bg-red-50 transition-colors"
+                                    title="Bấm để cấu hình công thức BOM cho món này"
+                                >
+                                    <span className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
+                                    <span>{prod['Tên sản phẩm']}</span>
+                                    <span className="text-[10px] text-gray-400">({prod.IDSP})</span>
+                                </button>
+                                {(isAdmin || isManager) && (
+                                    <button
+                                        type="button"
+                                        disabled={isSavingExemptions}
+                                        onClick={() => handleExemptSingleProduct(prod)}
+                                        className="px-1.5 py-1 text-gray-400 hover:text-red-700 hover:bg-red-100 border-l border-red-100 transition-colors"
+                                        title="Không phải món pha chế — tắt cảnh báo BOM cho món này"
+                                        aria-label={`Tắt cảnh báo BOM cho ${prod['Tên sản phẩm']}`}
+                                    >
+                                        <X className="h-3.5 w-3.5" />
+                                    </button>
+                                )}
+                            </div>
                         ))}
                     </div>
+                </div>
+            )}
+
+            {/* Thanh gọn hiển thị các món không phải đồ pha chế đã tắt cảnh báo BOM */}
+            {exemptProducts.length > 0 && (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700 font-medium">
+                            <EyeOff className="h-4 w-4 text-slate-500 shrink-0" />
+                            <span>
+                                Đã tắt cảnh báo BOM cho <strong>{exemptProducts.length}</strong> món không phải đồ pha chế
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setShowExemptList((prev) => !prev)}
+                                className="h-7 px-2.5 text-xs text-slate-700 hover:bg-slate-200/70"
+                            >
+                                {showExemptList ? 'Thu gọn' : 'Xem / Khôi phục'}
+                            </Button>
+                            {showExemptList && (isAdmin || isManager) && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isSavingExemptions}
+                                    onClick={handleRestoreAllExempt}
+                                    className="h-7 px-2.5 text-xs text-slate-700 border-slate-300 bg-white hover:bg-slate-100"
+                                >
+                                    <RotateCcw className="h-3 w-3 mr-1" />
+                                    Bật lại tất cả
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                    {showExemptList && (
+                        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200/80 max-h-32 overflow-y-auto">
+                            {exemptProducts.map((prod) => (
+                                <span
+                                    key={prod.IDSP}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-white border border-slate-200 text-slate-700"
+                                >
+                                    <span>{prod['Tên sản phẩm']}</span>
+                                    <span className="text-[10px] text-slate-400">({prod.IDSP})</span>
+                                    {(isAdmin || isManager) && (
+                                        <button
+                                            type="button"
+                                            disabled={isSavingExemptions}
+                                            onClick={() => handleRestoreSingleProduct(prod)}
+                                            className="ml-0.5 text-slate-400 hover:text-indigo-600 transition-colors"
+                                            title="Bật lại cảnh báo BOM cho món này"
+                                            aria-label={`Bật lại cảnh báo BOM cho ${prod['Tên sản phẩm']}`}
+                                        >
+                                            <RotateCcw className="h-3 w-3" />
+                                        </button>
+                                    )}
+                                </span>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 

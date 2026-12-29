@@ -25,6 +25,7 @@ import {
     type NavigationSectionId
 } from '@/lib/navigation';
 import { useFeatureFlags } from '@/lib/settings/useFeatureFlags';
+import { filterUnconfiguredBomProducts } from '@/lib/inventory/bomExemption';
 import authUtils from '@/utils/authUtils';
 import { TodayOrdersBadge } from '@/components/TodayOrdersBadge';
 import { ThemeIcon, useActiveTheme } from '@/components/ThemeIcon';
@@ -147,21 +148,18 @@ export function Sidebar({ collapsed, mobileOpen, onMobileClose, className }: Sid
         };
 
         if (!readBomCount()) {
-            // Tính nhanh lần đầu nếu chưa mở trang Cấu hình nguyên liệu
+            // Tính nhanh lần đầu (hoặc khi danh sách miễn BOM thay đổi)
             Promise.all([
                 authUtils.apiRequest('DMHH', 'getAll', {}).catch(() => []),
                 authUtils.apiRequest('CAUHINH', 'getAll', {}).catch(() => []),
             ]).then(([productsRes, configsRes]) => {
                 const products = Array.isArray(productsRes) ? productsRes : [];
                 const configs = Array.isArray(configsRes) ? configsRes : [];
-                const configuredIds = new Set(
-                    configs.map((c: Record<string, unknown>) => String(c['IDSP'] || '').trim()).filter(Boolean)
-                );
-                const missingCount = products.filter((p: Record<string, unknown>) => {
-                    const id = String(p['IDSP'] || '').trim();
-                    const active = p['Hoạt động'] !== false && p['Hoạt động'] !== 'false';
-                    return id && active && !configuredIds.has(id);
-                }).length;
+                const missingCount = filterUnconfiguredBomProducts(
+                    products as Record<string, unknown>[],
+                    configs as Record<string, unknown>[],
+                    featureConfig?.bomExemptProductIds
+                ).length;
                 setUnconfiguredBomCount(missingCount);
                 try {
                     localStorage.setItem('h2_unconfigured_bom_count', String(missingCount));

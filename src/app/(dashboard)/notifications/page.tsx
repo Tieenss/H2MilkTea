@@ -34,6 +34,8 @@ import {
   playDesktopChime,
   type AppNotification,
 } from '@/utils/notificationStore';
+import { getStoredFeatureConfig } from '@/lib/settings/featureFlags';
+import { filterUnconfiguredBomProducts } from '@/lib/inventory/bomExemption';
 import authUtils from '@/utils/authUtils';
 import { getPrintDeviceConfig } from '@/utils/printBridgeClient';
 
@@ -153,8 +155,8 @@ export default function NotificationsPage() {
       const prods = Array.isArray(dmhhRes) ? dmhhRes : [];
       const boms = Array.isArray(bomRes) ? bomRes : [];
 
-      const configuredIds = new Set(boms.map((b: any) => String(b.IDSP || '').trim()));
-      const unconfiguredProds = prods.filter((p: any) => p.IDSP && !configuredIds.has(String(p.IDSP).trim()));
+      const bomExemptIds = getStoredFeatureConfig().bomExemptProductIds || [];
+      const unconfiguredProds = filterUnconfiguredBomProducts(prods, boms, bomExemptIds);
       try {
         localStorage.setItem('h2_unconfigured_bom_count', String(unconfiguredProds.length));
         window.dispatchEvent(new Event('h2_feature_state_updated'));

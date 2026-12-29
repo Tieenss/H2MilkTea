@@ -1,4 +1,5 @@
 import authUtils from '@/utils/authUtils';
+import { normalizeBomExemptIds } from '@/lib/inventory/bomExemption';
 
 export type SystemFeatureKey =
   | 'pos_barcode_scanner'
@@ -34,6 +35,8 @@ export interface SystemFeaturesPayload {
   flags: Record<SystemFeatureKey, boolean>;
   rolePermissions: Record<SystemFeatureKey, string[]>;
   staffOverrides: StaffFeatureOverrides;
+  /** Danh sách IDSP các món không phải đồ pha chế được miễn cảnh báo thiếu BOM */
+  bomExemptProductIds?: string[];
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -163,6 +166,7 @@ export function createDefaultFeatureConfig(): SystemFeaturesPayload {
     flags,
     rolePermissions,
     staffOverrides: {},
+    bomExemptProductIds: [],
   };
 }
 
@@ -209,6 +213,10 @@ export function normalizeFeatureConfig(raw?: Partial<SystemFeaturesPayload> | nu
       }
     }
     base.staffOverrides = cleanOverrides;
+  }
+
+  if (Array.isArray(raw.bomExemptProductIds)) {
+    base.bomExemptProductIds = normalizeBomExemptIds(raw.bomExemptProductIds);
   }
 
   if (raw.updatedAt) base.updatedAt = raw.updatedAt;
