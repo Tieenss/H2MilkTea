@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Product, Material, ProductMaterial } from '../types/productMaterial';
@@ -158,24 +158,19 @@ export const MaterialCalculator: React.FC<MaterialCalculatorProps> = ({
                   <Label className="text-sm font-medium text-gray-700">
                     Chọn sản phẩm <span className="text-red-500">*</span>
                   </Label>
-                  <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                    <SelectTrigger>
-                      <div className="flex items-center gap-2">
-                        <Package className="h-4 w-4 text-blue-500" />
-                        <SelectValue placeholder="Chọn sản phẩm để tính toán" />
-                      </div>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {products.map((product) => (
-                        <SelectItem key={product.IDSP} value={product.IDSP}>
-                          <div className="flex flex-col">
-                            <span className="font-medium">{product['Tên sản phẩm']}</span>
-                            <span className="text-xs text-gray-500">{product.IDSP} • {product['Loại sản phẩm']}</span>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <SearchableSelect
+                    value={selectedProduct}
+                    onValueChange={setSelectedProduct}
+                    options={products.map((product) => ({
+                      value: product.IDSP,
+                      label: product['Tên sản phẩm'],
+                      sublabel: `${product.IDSP} • ${product['Loại sản phẩm']}`,
+                    }))}
+                    placeholder="Chọn sản phẩm để tính toán"
+                    searchPlaceholder="Tìm tên hoặc mã sản phẩm..."
+                    emptyText="Không tìm thấy sản phẩm"
+                    icon={<Package className="h-4 w-4 text-blue-500" />}
+                  />
                 </div>
 
                 <div className="space-y-2">

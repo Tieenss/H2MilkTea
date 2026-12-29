@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { useForecast } from './hooks/useForecast';
 import { ForecastStatsComponent } from './components/ForecastStats';
@@ -261,19 +262,21 @@ export default function ForecastPage() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Nguyên liệu</label>
-              <Select value={selectedMaterial} onValueChange={setSelectedMaterial}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả nguyên liệu" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả nguyên liệu</SelectItem>
-                  {materialOptions.map((mat) => (
-                    <SelectItem key={mat.id} value={mat.id}>
-                      {mat.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                value={selectedMaterial}
+                onValueChange={setSelectedMaterial}
+                options={[
+                  { value: 'all', label: 'Tất cả nguyên liệu' },
+                  ...materialOptions.map((mat) => ({
+                    value: mat.id,
+                    label: mat.name,
+                    sublabel: mat.id,
+                  })),
+                ]}
+                placeholder="Tất cả nguyên liệu"
+                searchPlaceholder="Tìm nguyên liệu..."
+                emptyText="Không tìm thấy nguyên liệu"
+              />
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Khoảng thời gian</label>

@@ -5,7 +5,7 @@ import { ChevronDown, X, Plus, Package, Filter } from 'lucide-react';
 import type { Table } from '@tanstack/react-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -76,22 +76,24 @@ export function DataTableToolbar<TData>({
           />
 
           {/* Product Filter */}
-       <Select value={selectedProduct || "ALL"} onValueChange={onProductChange}>
-  <SelectTrigger className="h-8 w-[180px]">
-    <div className="flex items-center gap-2">
-      <Package className="h-4 w-4 text-blue-500" />
-      <SelectValue placeholder="Chọn sản phẩm" />
-    </div>
-  </SelectTrigger>
-  <SelectContent>
-    <SelectItem value="ALL">Tất cả sản phẩm</SelectItem>  
-    {products.map((product) => (
-      <SelectItem key={product.value} value={product.value}>
-        {product.label}
-      </SelectItem>
-    ))}
-  </SelectContent>
-</Select>
+          <SearchableSelect
+            value={selectedProduct || 'ALL'}
+            onValueChange={onProductChange}
+            options={[
+              { value: 'ALL', label: 'Tất cả sản phẩm' },
+              ...products.map((product) => ({
+                value: product.value,
+                label: product.label,
+                sublabel: product.value,
+              })),
+            ]}
+            placeholder="Chọn sản phẩm"
+            searchPlaceholder="Tìm sản phẩm theo tên hoặc mã..."
+            emptyText="Không tìm thấy sản phẩm"
+            icon={<Package className="h-4 w-4 text-blue-500" />}
+            triggerClassName="h-8 w-[200px]"
+            contentClassName="w-[280px]"
+          />
           
           {/* Status Filter */}
           {table.getColumn('Trạng thái') && (
